@@ -162,7 +162,8 @@ function receiptResults() {
 
 function reports() {
   const rows = filterReceipts();
-  return header('Sales reports','Review payments and export receipt data for a date range.',btn('Export CSV','export',true))+
+  return header('Sales reports','Review payments and export receipt data for a date range.',
+    btn('Draft sales recap','recap') + btn('Export CSV','export',true))+
     '<div class="filterbar">'+dates()+'</div><div class="payments">'+tenders.map(m=>{
       const paid=rows.filter(r=>r.method===m);
       return '<section class="panel metric"><div class="metric-label">'+m+'</div><strong>'+money(sum(paid))+'</strong><small>'+paid.length+' payments</small></section>';
@@ -264,6 +265,37 @@ function csv() {
   anchor.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+async function draftSalesRecap() {
+  const rows = filterReceipts();
+  if (!rows.length) {
+    openModal('Sales recap','<p>Choose a date range with paid receipts to generate a recap.</p>');
+    return;
+  }
+  const totals = {
+    from, to, count: rows.length, gross: sum(rows), tax: sum(rows,'tax'),
+    payments: tenders.map(method => sum(rows.filter(receipt => receipt.method === method)))
+  };
+  openModal('Sales recap','<p>AI draft for '+escape(totals.from)+' to '+escape(totals.to)+'. Verify amounts against the sales ledger.</p>'+
+    '<p class="recap-result" role="status">Drafting a recap with your local model…</p>');
+  const result = modal.querySelector('.recap-result');
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  modal.addEventListener('close', abort, { once: true });
+  try {
+    const response = await fetch('/api/sales-recap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(totals),
+      signal: controller.signal
+    });
+    const { summary, error } = await response.json();
+    result.textContent = response.ok ? summary : error;
+  } catch {
+    if (!controller.signal.aborted) result.textContent = 'Start the Eromart server on this device and try again.';
+  } finally {
+    modal.removeEventListener('close', abort);
+  }
+}
 function handleAction(action) {
   const [key,id]=action.split(':');
   switch(key) {
@@ -292,6 +324,7 @@ function handleAction(action) {
     case 'print': print(formatReceipt(state.receipts.find(r=>r.id===id))); break;
     case 'menu': menuEditor(id); break;
     case 'export': csv(); break;
+    case 'recap': draftSalesRecap(); break;
     case 'close': modal.close(); break;
     case 'install': installEvent?.prompt(); break;
   }

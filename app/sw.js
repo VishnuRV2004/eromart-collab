@@ -1,4 +1,4 @@
-const cacheName = 'eromart-pos-v1';
+const cacheName = 'eromart-pos-v2';
 const files = ['/', '/style.css', '/app.mjs', '/pos.mjs', '/menu.json', '/manifest.webmanifest', '/icons/app-192.png', '/icons/app-512.png'];
 
 self.addEventListener('install', event => {
