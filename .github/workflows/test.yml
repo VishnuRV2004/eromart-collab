@@ -1,0 +1,27 @@
+name: Eromart checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Check module syntax
+        run: |
+          node --input-type=module <<'JS'
+          import { execFileSync } from 'node:child_process';
+          const paths = execFileSync('git', ['ls-files', '-z'], {encoding:'utf8'}).split('\0');
+          for (const path of paths.filter(path => path.endsWith('.mjs'))) {
+            execFileSync(process.execPath, ['--check', path], {stdio:'inherit'});
+          }
+          JS

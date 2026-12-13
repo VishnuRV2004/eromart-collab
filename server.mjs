@@ -1,28 +1,93 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createCloud } from './cloud.mjs';
+import { razorpayGateway } from './razorpay.mjs';
 
 const types = {
   '/': 'text/html; charset=utf-8',
   '/style.css': 'text/css',
   '/app.mjs': 'text/javascript',
   '/pos.mjs': 'text/javascript',
+  '/accounts.mjs': 'text/javascript',
+  '/photos.mjs': 'text/javascript',
+  '/locale.mjs': 'text/javascript',
+  '/kitchen.mjs': 'text/javascript',
   '/menu.json': 'application/json',
+  '/eromart-logo.png': 'image/png',
   '/manifest.webmanifest': 'application/manifest+json',
   '/icons/app-192.png': 'image/png',
   '/icons/app-512.png': 'image/png',
-  '/sw.js': 'text/javascript'
+  '/icons/eromart-mark.svg': 'image/svg+xml',
+  '/images/milk-bread.jpg': 'image/jpeg',
+  '/images/multigrain-loaf.jpg': 'image/jpeg',
+  '/images/butter-bun.jpg': 'image/jpeg',
+  '/images/chocolate-cake.jpg': 'image/jpeg',
+  '/images/vanilla-cake.jpg': 'image/jpeg',
+  '/images/croissant.jpg': 'image/jpeg',
+  '/images/vegetable-puff.jpg': 'image/jpeg',
+  '/images/chocolate-cookie.jpg': 'image/jpeg',
+  '/images/idli.jpg': 'image/jpeg',
+  '/images/masala-dosa.jpg': 'image/jpeg',
+  '/images/medu-vada.jpg': 'image/jpeg',
+  '/images/onion-uttapam.jpg': 'image/jpeg',
+  '/images/paneer-rice.jpg': 'image/jpeg',
+  '/images/chicken-biryani.jpg': 'image/jpeg',
+  '/images/vegetable-meals.jpg': 'image/jpeg',
+  '/images/dal-rice.jpg': 'image/jpeg',
+  '/images/paneer-sandwich.jpg': 'image/jpeg',
+  '/images/masala-fries.jpg': 'image/jpeg',
+  '/images/samosa.jpg': 'image/jpeg',
+  '/images/filter-coffee.jpg': 'image/jpeg',
+  '/images/masala-chai.jpg': 'image/jpeg',
+  '/images/mint-lime-soda.jpg': 'image/jpeg',
+  '/images/cold-coffee.jpg': 'image/jpeg',
+  '/images/gulab-jamun.jpg': 'image/jpeg',
+  '/images/vanilla-scoop.jpg': 'image/jpeg',
+  '/images/ghee-pongal.jpg': 'image/jpeg',
+  '/images/credits.md': 'text/plain; charset=utf-8',
+  '/sw.js': 'text/javascript',
+  '/owner': 'text/html; charset=utf-8',
+  '/owner.mjs': 'text/javascript',
+  '/staff': 'text/html; charset=utf-8',
+  '/back-office': 'text/html; charset=utf-8',
+  '/operations.mjs': 'text/javascript'
 };
-const port = Number(process.env.EROMART_PORT || 4173);
-createServer(async (req, res) => {
+export function eromartServer({ gateway, registerOrigin=process.env.EROMART_REGISTER_ORIGIN, ...config } = {}) {
+  const api=createCloud({
+    directory:resolve(process.env.EROMART_DATA_DIR || '.eromart-data'),
+    registerKey:process.env.EROMART_REGISTER_KEY,ownerKey:process.env.EROMART_OWNER_KEY,...config,
+    gateway:gateway ?? razorpayGateway({key:process.env.RAZORPAY_KEY_ID,secret:process.env.RAZORPAY_KEY_SECRET,
+      mode:process.env.EROMART_PAYMENT_MODE || 'test'})
+  });
+  return createServer(async (req, res) => {
   const path = (req.url || '/').split('?')[0];
+  if (path.startsWith('/api/')) {
+    if (registerOrigin && req.headers.origin===registerOrigin) {
+      res.setHeader('Access-Control-Allow-Origin',registerOrigin);
+      res.setHeader('Vary','Origin');
+      res.setHeader('Access-Control-Allow-Methods','GET, POST');
+      res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
+      if (req.method==='OPTIONS') { res.writeHead(204).end(); return; }
+    }
+    await api(req,res,path);
+    return;
+  }
   if (!Object.hasOwn(types, path)) {
     res.writeHead(404).end('Not found');
     return;
   }
   try {
-    const content = await readFile(new URL('./app' + (path === '/' ? '/index.html' : path), import.meta.url));
+    const html={'/':'/index.html','/owner':'/owner.html','/staff':'/operations.html','/back-office':'/operations.html'};
+    const content = await readFile(new URL('./app' + (html[path] ?? path), import.meta.url));
     res.writeHead(200, { 'Content-Type': types[path], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }).end(content);
   } catch {
     res.writeHead(500).end('Could not read the application file');
   }
-}).listen(port, '127.0.0.1', () => console.log('Eromart POS · http://127.0.0.1:' + port));
+  });
+}
+if (process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
+  const port=Number(process.env.EROMART_PORT || 4173);
+  eromartServer().listen(port,'127.0.0.1',()=>console.log('Eromart POS · http://127.0.0.1:'+port));
+}
