@@ -9,6 +9,7 @@ import { defaultKitchen, mainKitchen, kitchenSettings, kitchenName, stockedDish,
 import { accountingJournal, kitchenWorkspaces, applyRegisterWork } from './accounts.mjs';
 import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto } from './photos.mjs';
 import { locales, registerLanguage, translate } from './locale.mjs';
+import { saleReceipt, collectionReceipt, kitchenReceipt } from './receipt.mjs';
 
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
@@ -878,8 +879,8 @@ function settings() {
     '<section class="panel setting"><h2>Sales tax</h2><form id="tax-form"><label>Tax rate (%)<input name="tax" type="number" min="0" max="100" step=".01" required value="'+state.taxBasisPoints/100+'"></label><button class="primary">Save tax rate</button></form></section>'+
     `<section class="panel setting"><h2>Receipt printing</h2><form id="receipt-settings">
       <label>Business name<input name="name" maxlength="80" value="${escape(receipt.name ?? 'Eromart POS')}" required></label>
-      <label>Address or contact<input name="address" maxlength="140" value="${escape(receipt.address)}"></label>
-      <label>Footer message<input name="footer" maxlength="120" value="${escape(receipt.footer)}"></label>
+      <label>Address or contact<textarea name="address" maxlength="140" rows="2">${escape(receipt.address)}</textarea></label>
+      <label>Footer message<textarea name="footer" maxlength="120" rows="2">${escape(receipt.footer)}</textarea></label>
       <label>Paper size<select name="paper">${['58 mm','80 mm','A4'].map(size=>`<option${size===(receipt.paper ?? '80 mm')?' selected':''}>${size}</option>`).join('')}</select></label>
       <label class="check"><input name="hsn" type="checkbox" ${receipt.hsn?'checked':''}> Show HSN</label>
       <button class="primary">Save print settings</button></form></section>`+
@@ -967,18 +968,8 @@ function moveSidebarItem(id,direction) {
   (button.disabled?row.querySelector('button:not(:disabled)'):button).focus();
 }
 function formatReceipt(r, isCopy = false) {
-  const config = state.receiptSettings ?? {};
-  const payments = receiptTenders(r).map(p=>p.method+' '+money(p.amount)).join(' · ');
   const refunds = state.refunds.filter(record=>record.receiptId===r.id);
-  return `<div class="print-body"><h2>${escape(config.name ?? 'Eromart POS')}</h2>${config.address?'<p>'+escape(config.address)+'</p>':''}`+
-    `<p>${isCopy?'Copy · ':''}${r.id} · ${modeLabel(r)}</p><p>${time(r.createdAt)}</p>${refunds.length?'<p>Refunds recorded · '+money(sum(refunds))+'</p>':''}<table><thead><tr><th>Item</th>${config.hsn?'<th>HSN</th>':''}<th>Qty</th><th class="numeric">Amount</th></tr></thead><tbody>`+
-    r.lines.map(l=>`<tr><td>${escape(l.name)}</td>${config.hsn?'<td>'+escape(l.hsn || '—')+'</td>':''}<td>${l.qty}</td><td class="numeric">${money(l.qty*l.price)}</td></tr>`).join('')+
-    `</tbody></table><p>Subtotal ${money(r.subtotal)}</p>${r.discount?'<p>Discount −'+money(r.discount)+'</p>':''}<p>Tax ${money(r.tax)}</p>`+
-    `<p><strong>Total ${money(r.total)}</strong></p><p>Payment ${payments}${r.change?' · Change '+money(r.change):''}</p>`+
-    (r.customerName?'<p>Customer '+escape(r.customerName)+(r.customerPhone?' · '+escape(r.customerPhone):'')+
-      (r.method==='Credit'?' · Outstanding '+money(creditDue(state,r)):'')+'</p>':'')+
-    (r.gateway?'<p>Razorpay reference '+escape(r.gateway.paymentId)+'</p>':'')+
-    (config.footer?'<p>'+escape(config.footer)+'</p>':'')+'</div>';
+  return saleReceipt(r,state.receiptSettings,{copy:isCopy,due:creditDue(state,r),refunded:sum(refunds)});
 }
 function print(content) {
   const printout = document.querySelector('#printout');
@@ -989,7 +980,7 @@ function print(content) {
 function viewReceipt(receipt, isCopy = true) {
   const refunds = state.refunds.filter(record=>record.receiptId===receipt.id);
   const collections=state.collections.filter(record=>record.receiptId===receipt.id);
-  openModal('Receipt '+receipt.id,formatReceipt(receipt,isCopy)+refunds.map(refund=>
+  openModal('Receipt '+receipt.id,'<div class="receipt-preview" data-paper="'+escape(state.receiptSettings?.paper ?? '80 mm')+'">'+formatReceipt(receipt,isCopy)+'</div>'+refunds.map(refund=>
     '<p><b>'+refund.id+'</b> · '+money(refund.total)+' · '+escape(refund.reason)+'</p>').join('')+
     collections.map(entry=>'<div class="controls"><span>'+entry.id+' · '+entry.method+' '+money(entry.total)+'</span>'+
       btn('Print collection','collection-print:'+entry.id)+'</div>').join('')+
@@ -1362,8 +1353,7 @@ function handleAction(action) {
     case 'collection-print': {
       const entry=state.collections.find(item=>item.id===id);
       const receipt=state.receipts.find(item=>item.id===entry.receiptId);
-      print('<div class="print-body"><h2>Credit payment '+entry.id+'</h2><p>'+escape(receipt.customerName)+'</p><p>'+time(entry.createdAt)+
-        '</p><p>Bill '+receipt.id+'</p><p>'+entry.method+' '+money(entry.total)+'</p></div>');
+      print(collectionReceipt(entry,receipt,state.receiptSettings,creditDue(state,receipt)));
       break;
     }
     case 'ingredient': ingredientEditor(id); break;
@@ -1397,7 +1387,7 @@ function handleAction(action) {
     }
     case 'ticket': {
       const t=state.tickets.find(ticket=>ticket.id===id);
-      print('<div class="print-body"><h2>'+(t.kind==='Cancellation'?'Kitchen cancellation ':'Kitchen ticket ')+t.id+'</h2><p>'+modeLabel(t)+'</p><p>'+time(t.createdAt)+'</p><ul>'+t.lines.map(l=>'<li>'+l.qty+' × '+escape(l.name)+(l.cancelled?' · '+l.cancelled+' cancelled':'')+'</li>').join('')+'</ul><p>'+escape(t.note)+'</p></div>');
+      print(kitchenReceipt(t,state.receiptSettings));
       break;
     }
     case 'cancel-ticket': {

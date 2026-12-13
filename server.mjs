@@ -10,6 +10,7 @@ const types = {
   '/style.css': 'text/css',
   '/app.mjs': 'text/javascript',
   '/pos.mjs': 'text/javascript',
+  '/receipt.mjs': 'text/javascript',
   '/accounts.mjs': 'text/javascript',
   '/photos.mjs': 'text/javascript',
   '/locale.mjs': 'text/javascript',
