@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102851">
+  <title>Eromart Owner</title>
+  <link rel="icon" href="/icons/eromart-mark.svg" type="image/svg+xml" sizes="any">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="portal">
+  <header class="top"><div class="portal-brand"><img src="/eromart-logo.png" width="403" height="162" alt="Eromart"><b>Owner</b></div><div class="controls"><a href="/back-office">Accounting and payroll</a><a href="/">Register</a></div></header>
+  <main>
+    <section class="page-heading"><div><h1>Store overview</h1><p>Sales and stock from the paired register.</p></div></section>
+    <form class="controls" id="owner-access">
+      <label>Owner access key <input type="password" name="key" required autocomplete="current-password"></label>
+      <button class="primary">Open dashboard</button>
+    </form>
+    <div class="controls" id="owner-actions" hidden>
+      <button type="button" id="owner-refresh">Refresh</button>
+      <button type="button" id="owner-signout">Sign out</button>
+    </div>
+    <p class="owner-status" id="owner-status" role="status"></p>
+    <div id="owner-dashboard" hidden></div>
+  </main>
+  <script type="module" src="/owner.mjs"></script>
+</body>
+</html>

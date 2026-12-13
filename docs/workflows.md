@@ -10,9 +10,9 @@ Reference inspection used the visible Windows Atlantic POS dashboard, order wind
 | Floor | Table groups, available/running orders, table and item search | Main dining and patio, occupied state, resume active table |
 | Order | Dine-in, pickup, delivery, quick bill, item lookup, quantity, KOT note | All four types, item search by name/code, quantity, kitchen note, active orders |
 | Kitchen | Order and KOT actions, save/print, preparation flow in the public demo | Save and print ticket, incremental tickets, New → Preparing → Ready → Served |
-| Payment | Billing panel, settlement, multiple payment options, reprinting | Cash/change, UPI, card, receipt details and browser printing |
-| Reports | Date ranges, sales/items/payment/tax/KOT/day close views, export | Sales ledger, tender totals, receipt CSV |
-| Other visible modules | Digital orders, outlet switching, operations, notifications, settings | Menu maintenance, register tax settings, desktop installation |
+| Payment | Billing panel, settlement, multiple payment options, reprinting | Cash/change, UPI, card, split payment, customer credit, partial returns and browser printing |
+| Reports | Date ranges, sales/items/payment/tax/KOT/day close views, export | Sales ledger, tender totals, receipt CSV, cash shifts and kitchen profit |
+| Other visible modules | Digital orders, outlet switching, operations, notifications, settings | Menu photos, regional languages, stock and recipes, purchasing, owner sync and staff workspace |
 
 ## Seed and record shapes
 
@@ -24,4 +24,4 @@ Money values are integer paise. Timestamps are ISO 8601. Tax is expressed in bas
 - **Receipt**: `id, orderId, mode, table, lines[], subtotal, tax, total, method, change, status, createdAt`. Settlement removes the open draft and preserves receipt line prices.
 - **Register state**: `menu, orders, tickets, receipts, nextNumber, nextTicket, taxBasisPoints`.
 
-For integration, map each local register and table to stable outlet/device identifiers. A server would own receipt numbering, durable backups, payment reconciliation, permission checks, and cross-device synchronization. Operational flows for reservations, split settlement, loyalty, outlet switching, inventory, aggregators, and day close remain follow-up scope.
+The optional Eromart server mirrors one register, verifies hosted payments and enforces owner/staff permissions. Orders, stock and receipt numbering remain local to the register. Shared multi-register numbering, outlet switching, reservations, loyalty and aggregator integrations require further work. Back up the browser profile and server data independently.

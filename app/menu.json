@@ -1,5 +1,77 @@
 [
   {
+    "id": "B01",
+    "name": "Milk bread loaf",
+    "category": "Breads",
+    "diet": "veg",
+    "price": 6500,
+    "active": true,
+    "stock": 18
+  },
+  {
+    "id": "B02",
+    "name": "Multigrain loaf",
+    "category": "Breads",
+    "diet": "veg",
+    "price": 9500,
+    "active": true,
+    "stock": 9
+  },
+  {
+    "id": "B03",
+    "name": "Butter bun",
+    "category": "Breads",
+    "diet": "veg",
+    "price": 3000,
+    "active": true,
+    "stock": 24
+  },
+  {
+    "id": "B04",
+    "name": "Chocolate cake slice",
+    "category": "Cakes",
+    "diet": "veg",
+    "price": 11000,
+    "active": true,
+    "stock": 12
+  },
+  {
+    "id": "B05",
+    "name": "Vanilla cake slice",
+    "category": "Cakes",
+    "diet": "veg",
+    "price": 9500,
+    "active": true,
+    "stock": 4
+  },
+  {
+    "id": "B06",
+    "name": "Butter croissant",
+    "category": "Pastries",
+    "diet": "veg",
+    "price": 9000,
+    "active": true,
+    "stock": 12
+  },
+  {
+    "id": "B07",
+    "name": "Vegetable puff",
+    "category": "Pastries",
+    "diet": "veg",
+    "price": 4800,
+    "active": true,
+    "stock": 16
+  },
+  {
+    "id": "B08",
+    "name": "Chocolate cookie",
+    "category": "Pastries",
+    "diet": "veg",
+    "price": 4500,
+    "active": true,
+    "stock": 25
+  },
+  {
     "id": "M11",
     "name": "Idli plate",
     "category": "South Indian",

@@ -1,14 +1,73 @@
 # Eromart Collab
 
-Eromart POS is a local-first restaurant register for Windows desktops and laptops. This demo ships with a synthetic INR menu and an empty order ledger.
+Eromart POS is a local-first bakery and restaurant register for Windows desktops and laptops. Fresh browser profiles start with a sample INR menu, stock counts for bakery items, and an empty order ledger.
+
+![Eromart dashboard with synthetic sample sales](docs/dashboard-preview.png)
+
+The compact dashboard shows sales, refunds, collections, credit, order channels, kitchen activity and stock alerts. Quick actions open billing, tables, the kitchen, supplier orders, customer creation and menu maintenance. Dates and register status share the page heading to leave more space for work. See the [validation notes](docs/validation.md) for coverage and current limits.
 
 ## Run on Windows
 
 Install Node.js 20 or newer, open the repo folder, and double-click **Start Eromart.cmd** or run `npm start`. Open http://127.0.0.1:4173 in Edge or Chrome. Use the browser's install option to open Eromart in its own desktop window. After the app loads and caches its files, it can reopen in the same browser profile without the internet or the local server. All demo records are kept in that profile.
 
-Open **Register** for a quick bill, pickup, or delivery. Open **Floor** for a table. Add items by name or menu code, save a kitchen ticket, and record payment. The receipt can be printed or reopened from **Receipts**. **Kitchen** tracks ticket status. **Reports** filters receipts and exports CSV.
+Open **Billing** for a quick bill, pickup, or delivery. Numbered bills stay open as drafts when you switch between them or reopen the app. Scan a barcode or enter an item code and press Enter to add it. Search by name to browse. Open **Tables** for dine-in and **Kitchen** for ticket status. Use **Cancel sent item** to send a kitchen cancellation before payment. Apply a bill discount before payment, then record cash, card, UPI, or a split payment.
 
-`npm test` checks kitchen ticket deltas, cash validation, receipt snapshots, and order settlement.
+In **Customers**, add an account and set a credit limit. Select **Credit** at checkout to charge a full bill to that account. Use **Collect payment** on the bill to record a full or partial payment and print a collection receipt. Credit returns clear the unpaid balance first and show any remaining refund by the methods used to collect payment.
+
+**Receipts** filters and reprints completed sales. Use **Return items** and enter the quantities to refund. The preview shows the amount to return to each original payment method. Select **Return items to stock** for sellable units. Each return is linked to the original receipt, which keeps its original totals.
+
+**Settings** controls the printed business header, multi-line address and footer, optional HSN details, and target paper width. The receipt preview shows the selected paper layout, aligned item amounts, quantity and unit rate, discounts, tax, total, tender breakdown, cash received and change. Kitchen tickets and credit-payment receipts share the same typography. Select the matching paper in the browser print dialog. See the [sample receipt](docs/receipt-preview.png). **Reports** shows bill, product, and category sales, prints the selected date range summary, and exports sales and refunds by tender. Use **Cash drawer shifts** to record opening float, cash in and out, and counted cash at close.
+
+Open **Stock** to enter a count, receive items, issue stock, or record waste. Include a supplier or movement reference when needed. A finalized bill deducts tracked items and records the movement with the receipt number. Low stock shows when five units or fewer are on hand. Use the stock count action to start tracking existing menu items. Stock counts represent finished items in whole units.
+
+In **Stock → Ingredients**, create ingredients in whole grams, millilitres, or pieces. You can save a purchase-unit conversion such as 1 kg = 1,000 g. Use **Set recipe** to enter the ingredient quantities and recipe yield. The default **On confirmed preparation** setting issues recipe ingredients when the kitchen marks a ticket ready or the cashier confirms manual preparation. Checkout issues any remaining ingredients or tracked finished items. The **At checkout** setting posts all bill usage at checkout.
+
+A prepared cancellation or cooked return contributes to waste. It leaves raw stock unchanged. For a sale that issued ingredients at checkout without confirmed preparation, select **Restore unused recipe ingredients** if those ingredients physically return to stock. Eromart uses the original bill’s quantities and costs.
+
+In **Stock → Suppliers**, add your supplier, then create and approve an order under **Purchase orders**. Post each delivery with its supplier reference and the quantities received. An approved order starts affecting stock with its first delivery. Optional batch and expiry details stay with that delivery. Cancelling the remaining order quantity preserves units already received.
+
+## Kitchen Inventory modes
+
+Open **Settings → Kitchen Inventory**. **Basic** starts with Main kitchen. Use **Stock → Purchases → Add purchase** for direct receipts, and **Stock → Profit & reports** to see net sales, weighted-average stock consumption, waste, and entered expenses. Dish margins are estimates. Shared expenses are allocated by portions sold in the selected period.
+
+**Advanced** adds locations, stock transfers, quality checks at receiving, supplier returns, reorder levels, recipe versions, and optional batches, production, margin targets, and count approvals. Transfers hold stock in transit until received. When batch tracking is on, normal issues use earliest-expiring usable stock first and block expired lots. Cost valuation remains weighted average.
+
+For production, configure a sub-recipe on an ingredient such as dough, or mark a dish recipe to sell prepared stock. Post the actual ingredients and usable output in **Stock → Production**. The output carries the input cost. Later sales consume the prepared item, leaving its original raw inputs unchanged. An output of zero with a reason records kitchen consumption or waste. Variants and add-ons are linked menu items with their own recipes and prices.
+
+An optional count threshold sends large adjustments to **Stock → Profit & reports → Count approvals**. Changes to the threshold and approval decisions require the configured owner key and a connection to the owner server. English and Tamil are available for Kitchen Inventory navigation.
+
+`npm test` checks kitchen tickets, receipt snapshots, sold-out items, split settlement, partial refunds and cash reconciliation, purchase receiving, credit limits and collections, and ingredient movements.
+
+## Owner sync and Razorpay
+
+Run one Eromart server per register with a persistent data directory and separate random access keys for the register and owner. You can generate each access key with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Set these environment variables in the server process.
+
+| Variable | Use |
+| --- | --- |
+| `EROMART_REGISTER_KEY` | Enter in **Settings → Owner sync** on the register. |
+| `EROMART_OWNER_KEY` | Enter at **/owner** to open the read-only owner dashboard. |
+| `EROMART_DATA_DIR` | Persistent directory for the owner snapshot and gateway attempts. Defaults to `.eromart-data`. |
+| `EROMART_REGISTER_ORIGIN` | Exact register origin if it connects to a different HTTPS server, such as `http://127.0.0.1:4173`. |
+| `EROMART_PAYMENT_MODE` | `test` by default. Set `live` only after testing a real merchant account in Test Mode. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Server-side merchant keys for the selected mode. |
+
+On the same server, leave **Server address** blank. To keep using an existing local register with a cloud owner dashboard, enter the cloud HTTPS origin in Settings and configure the local register origin on the cloud server. The server listens on loopback. Use an HTTPS reverse proxy for remote access. Keep the server data directory outside the public web root.
+
+Bills and stock changes are saved with a sync revision in the current browser profile. When the register is open and connected, it sends the latest saved revision. Reopening the register resumes any unacknowledged sync. The server accepts repeated revisions safely and stores the register’s stock balances directly. The owner dashboard is a read-only mirror for one register. Keep the register profile and server data directory backed up.
+
+With Razorpay configured, choose **Online payment link** in the payment dialog, open the hosted payment page, and confirm status in Eromart. Until the server verifies capture, the bill stays open and its stock is reserved. If the connection drops, reopen that bill and choose **Resume payment**. The register also checks pending payments after reconnection. Payment links require a connection. Cash billing remains available offline. For an online refund, first issue it in Razorpay and then record the return in Eromart.
+
+The automated integration tests use simulated Razorpay API responses. Run a merchant Test Mode payment to confirm your account configuration before enabling live keys.
+
+## Accounting, payroll, and staff kitchens
+
+1. Pair the register under **Settings → Owner sync**. Add kitchen locations in **Kitchen Inventory** and sync.
+2. Open **Accounting and payroll** from the owner dashboard and sign in with the owner access key. Under **Staff**, create each employee account, choose one assigned kitchen and a role, and enter an hourly rate. Role or assignment changes invalidate the employee’s current sessions.
+3. Staff sign in at **/staff** using their own credentials. Kitchen staff can advance assigned tickets, stock staff can submit physical counts, and kitchen managers can do both. Each account can enter its own worked minutes. Employee requests are posted when the paired register is connected. Use **Sync now** on the register or wait for its next sync, then refresh the staff workspace.
+4. In **Payroll**, create a run for a kitchen and period, process submitted time, finalize the run, and record its payout reference after payment. Finalization posts wages into that kitchen’s actual expenses on the dates worked. Recording payout clears wages payable. Both steps are safe to replay on the register.
+5. In **Accounting**, filter the journal by kitchen and date or export it as CSV. The journal includes sales, refunds, credit collections, inventory movements, expenses, wages, and payouts. Staff accounts have no access to the back-office APIs.
+
+Eromart adapts Zenith ERP’s payroll status guards, server-side facility scoping and double-entry posting patterns for this local register. The payroll flow uses hourly pay entered by the owner. Bank payouts, statutory deductions and external accounting imports are separate from this workflow.
 
 ## Prototype boundaries
 

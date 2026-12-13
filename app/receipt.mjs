@@ -1,0 +1,65 @@
+import { receiptTenders } from './pos.mjs';
+
+const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const decimal = value => (value / 100).toLocaleString('en-IN', {minimumFractionDigits:2,maximumFractionDigits:2});
+const money = value => '₹' + decimal(value);
+const date = value => new Date(value).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'});
+const text = value => '<bdi dir="auto">' + escape(value) + '</bdi>';
+const row = (label, value, className='') => '<div class="receipt-row '+className+'"><span>'+escape(label)+'</span><strong>'+value+'</strong></div>';
+
+function header(config, title, id, createdAt, copy=false, referenceLabel='Receipt') {
+  return '<article class="print-body receipt-sheet"><header class="receipt-business"><h2>'+text(config.name ?? 'Eromart POS')+'</h2>'+
+    (config.address?'<p>'+text(config.address)+'</p>':'')+'</header><div class="receipt-document"><h3>'+title+'</h3>'+
+    (copy?'<span>Copy</span>':'')+'</div><dl class="receipt-meta"><div><dt>'+referenceLabel+'</dt><dd>'+text(id)+'</dd></div>'+
+    '<div><dt>Date</dt><dd>'+escape(date(createdAt))+'</dd></div>';
+}
+
+function customer(receipt) {
+  return '<div><dt>Customer</dt><dd>'+text(receipt.customerName || 'Walk-in customer')+
+    (receipt.customerPhone?'<span class="receipt-contact">'+text(receipt.customerPhone)+'</span>':'')+'</dd></div>';
+}
+
+function footer(config) {
+  const message=config.footer ?? 'Thank you for your visit';
+  return (message?'<footer class="receipt-footer">'+text(message)+'</footer>':'')+'</article>';
+}
+
+export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}={}) {
+  const payments=receiptTenders(receipt);
+  const cash=payments.find(payment=>payment.method==='Cash');
+  const units=receipt.lines.reduce((total,line)=>total+line.qty,0);
+  return header(config,'Customer receipt',receipt.id,receipt.createdAt,copy)+
+    '<div><dt>Order type</dt><dd>'+text(receipt.mode)+'</dd></div>'+
+    (receipt.table?'<div><dt>Table</dt><dd>'+text(receipt.table)+'</dd></div>':'')+customer(receipt)+'</dl>'+
+    '<table class="receipt-items"><thead><tr><th scope="col">Item / qty × rate</th><th scope="col">Amount (₹)</th></tr></thead><tbody>'+
+    receipt.lines.map(line=>'<tr><td><b class="receipt-item-name">'+text(line.name)+'</b><span class="receipt-item-detail">'+
+      line.qty+' × '+money(line.price)+(config.hsn?'<span class="receipt-hsn">HSN '+escape(line.hsn || '—')+'</span>':'')+
+      '</span></td><td>'+decimal(line.qty*line.price)+'</td></tr>').join('')+'</tbody></table>'+
+    '<p class="receipt-item-count">'+receipt.lines.length+(receipt.lines.length===1?' item':' items')+' · '+units+(units===1?' unit':' units')+'</p><section class="receipt-totals" aria-label="Bill totals">'+
+    row('Subtotal',money(receipt.subtotal))+(receipt.discount?row('Discount','−'+money(receipt.discount)):'')+
+    row('Tax',money(receipt.tax))+row('Total',money(receipt.total),'receipt-grand-total')+'</section>'+
+    '<section class="receipt-payments" aria-label="Payment"><h3>Payment</h3>'+payments.map(payment=>
+      row(payment.method==='Credit'?'Charged to account':payment.method,money(payment.amount))).join('')+
+    (cash?row('Cash received',money(cash.amount+(receipt.change ?? 0)))+row('Change',money(receipt.change ?? 0)):'')+
+    (receipt.method==='Credit'?row('Current outstanding',money(due)):'')+
+    (receipt.gateway?'<p class="receipt-reference">Payment reference '+text(receipt.gateway.paymentId)+'</p>':'')+'</section>'+
+    (refunded?'<p class="receipt-refunds">Refunds recorded '+money(refunded)+'<span>Original sale totals shown above</span></p>':'')+
+    footer(config);
+}
+
+export function collectionReceipt(entry, receipt, config={}, due=0) {
+  return header(config,'Credit payment receipt',entry.id,entry.createdAt)+
+    '<div><dt>Original bill</dt><dd>'+text(receipt.id)+'</dd></div>'+customer(receipt)+'</dl>'+
+    '<section class="receipt-totals" aria-label="Payment received">'+row('Payment method',escape(entry.method))+
+    row('Amount received',money(entry.total),'receipt-grand-total')+row('Current outstanding',money(due))+'</section>'+footer(config);
+}
+
+export function kitchenReceipt(ticket, config={}) {
+  return header(config,ticket.kind==='Cancellation'?'Kitchen cancellation':'Kitchen ticket',ticket.id,ticket.createdAt,false,'Ticket')+
+    '<div><dt>Order type</dt><dd>'+text(ticket.mode)+'</dd></div>'+
+    (ticket.table?'<div><dt>Table</dt><dd>'+text(ticket.table)+'</dd></div>':'')+'</dl>'+
+    '<table class="receipt-items receipt-kitchen"><thead><tr><th scope="col">Item</th><th scope="col">Qty</th></tr></thead><tbody>'+
+    ticket.lines.map(line=>'<tr><td><b class="receipt-item-name">'+text(line.name)+'</b>'+
+      (line.cancelled?'<span class="receipt-item-detail">'+line.cancelled+' cancelled</span>':'')+'</td><td>'+line.qty+'</td></tr>').join('')+
+    '</tbody></table>'+(ticket.note?'<section class="receipt-note"><h3>Kitchen note</h3><p>'+text(ticket.note)+'</p></section>':'')+'</article>';
+}

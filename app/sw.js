@@ -1,8 +1,8 @@
-const cacheName = 'eromart-pos-v1';
-const files = ['/', '/style.css', '/app.mjs', '/pos.mjs', '/menu.json', '/manifest.webmanifest', '/icons/app-192.png', '/icons/app-512.png'];
+const cacheName = 'eromart-pos-v30';
+const files = ["/","/style.css","/app.mjs","/pos.mjs","/receipt.mjs","/kitchen.mjs","/accounts.mjs","/photos.mjs","/locale.mjs","/menu.json","/eromart-logo.png","/manifest.webmanifest","/icons/app-192.png","/icons/app-512.png","/icons/eromart-mark.svg","/images/credits.md","/images/milk-bread.jpg","/images/multigrain-loaf.jpg","/images/butter-bun.jpg","/images/chocolate-cake.jpg","/images/vanilla-cake.jpg","/images/croissant.jpg","/images/vegetable-puff.jpg","/images/chocolate-cookie.jpg","/images/idli.jpg","/images/masala-dosa.jpg","/images/medu-vada.jpg","/images/onion-uttapam.jpg","/images/paneer-rice.jpg","/images/chicken-biryani.jpg","/images/vegetable-meals.jpg","/images/dal-rice.jpg","/images/paneer-sandwich.jpg","/images/masala-fries.jpg","/images/samosa.jpg","/images/filter-coffee.jpg","/images/masala-chai.jpg","/images/mint-lime-soda.jpg","/images/cold-coffee.jpg","/images/gulab-jamun.jpg","/images/vanilla-scoop.jpg","/images/ghee-pongal.jpg"];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)).then(()=>self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -15,5 +15,8 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   const path = new URL(event.request.url).pathname;
   if (!files.includes(path)) return;
-  event.respondWith(fetch(event.request).catch(() => caches.match(path)));
+  event.respondWith(caches.open(cacheName).then(async cache=>{
+    const cached=await cache.match(path);
+    return cached ?? fetch(event.request);
+  }));
 });
