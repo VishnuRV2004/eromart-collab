@@ -270,7 +270,8 @@ const paise = value => Math.round(Number(value) * 100);
 function header(title, subtitle, right = '') {
   const date=new Date().toLocaleDateString(language+'-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
   return '<section class="page-heading"><div class="page-heading-copy"><div class="page-title-row"><h1>'+escape(t(title))+'</h1>'+
-    '<span class="page-location">'+t('Workspace')+' / '+escape(t(navigation[page].label))+'</span></div><p>'+escape(t(subtitle))+'</p></div>'+
+    (page==='Overview'?'':'<span class="page-location">'+t('Workspace')+' / '+escape(t(navigation[page].label))+'</span>')+'</div>'+
+    (subtitle?'<p>'+escape(t(subtitle))+'</p>':'')+'</div>'+
     '<div class="page-heading-actions"><div class="page-status"><span>'+escape(date)+'</span><span class="badge sync-badge" data-sync-status>'+escape(syncLabel())+'</span></div>'+
     (right?'<div class="controls">'+right+'</div>':'')+'</div></section>';
 }
@@ -347,7 +348,7 @@ function overview() {
     ['Purchase order','Order from a supplier','dashboard-purchases',11,'oat'],
     ['Add customer','Save a customer account','customer:new',8,'mint'],
     ['Menu','Manage items and prices','dashboard-page:Menu',6,'rose']];
-  return '<div class="dashboard">'+header('Today at the counter', 'Your sales, service and stock in one place', btn('Sales reports','dashboard-page:Reports')+btn(icon(8)+' '+t('New bill'),'new',true)) +
+  return '<div class="dashboard">'+header('Dashboard', '', btn('Sales reports','dashboard-page:Reports')+btn(icon(8)+' '+t('New bill'),'new',true)) +
     '<div class="filterbar">'+dates()+'</div><section class="metrics" aria-label="Register totals">'+stats.map(([label,value,hint,tone,symbol])=>
       '<article class="panel metric" data-tone="'+tone+'"><div class="metric-label">'+t(label)+'<span class="icon-tile">'+icon(symbol)+'</span></div><strong>'+value+'</strong><small>'+hint+'</small></article>'
     ).join('')+'</section><section class="dashboard-reconciliation" aria-label="Sales totals">'+[
