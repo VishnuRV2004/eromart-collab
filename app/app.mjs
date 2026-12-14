@@ -10,6 +10,8 @@ import { accountingJournal, kitchenWorkspaces, applyRegisterWork } from './accou
 import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto } from './photos.mjs';
 import { locales, registerLanguage, translate } from './locale.mjs';
 import { saleReceipt, collectionReceipt, kitchenReceipt } from './receipt.mjs';
+import {mountTables} from './tables-view.mjs';
+import {diningRoom,ensureDining} from './tables-model.mjs';
 
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
@@ -50,6 +52,7 @@ try {
   state.collections ??= [];
   state.workResults ??= {};
   state.kitchen ??= defaultKitchen();
+  ensureDining(state);
   state.orders.forEach((order, index) => { order.number ??= index + 1; });
   if (state.sync && state.sync.officeSchema!==1) {
     state.sync.officeSchema=1;
@@ -127,13 +130,15 @@ const localDay = (date = new Date()) => [date.getFullYear(), date.getMonth()+1, 
 const dayAgo = days => { const date = new Date(); date.setDate(date.getDate() - days); return date; };
 const time = iso => new Date(iso).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'});
 const sum = (rows, field = 'total') => rows.reduce((acc, row) => acc + row[field], 0);
-let page = 'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
+let page = location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
 let stockSearch = '';
 let stockView = 'on-hand';
 let stockLocation = mainKitchen;
 let saleLocation = mainKitchen;
 let reportChannel='';
 let from = localDay(), to = localDay(), period = 'Today', toastTimer;
+let disposeTables;
+const tablePreferences={};
 let installEvent;
 let syncTimer, syncing=false, syncError='', paymentBusy=false, workBusy=false;
 
@@ -340,7 +345,7 @@ function overview() {
     '<div class="empty chart-empty"><b>No sales recorded</b><span>Completed bills will appear in the trend.</span></div>';
   const operations=[['Open bills',pending.length,money(pending.reduce((total,order)=>total+amount(order,order.taxBasisPoints ?? state.taxBasisPoints).total,0))+' awaiting payment','Register','sky'],
     ['Kitchen queue',state.tickets.filter(ticket=>ticket.status!=='Served').length,state.tickets.filter(ticket=>ticket.status==='Ready').length+' ready to serve','Kitchen','peach'],
-    ['Tables in use',new Set(pending.filter(order=>order.table).map(order=>order.table)).size+' / '+tables.length,'Dining room occupancy','Floor','lilac'],
+    ['Tables in use',new Set(pending.filter(order=>order.table).map(order=>order.table)).size+' / '+diningRoom(state).tables.length,'Dining room occupancy','Floor','lilac'],
     ['Low stock',lowStock.length,lowStock.filter(item=>item.stock===0).length+' sold out','Stock','rose']];
   const quickActions=[['New bill','Start a customer order','new',8,'sky'],
     ['Tables','Open the dining room','dashboard-page:Floor',2,'lilac'],
@@ -434,12 +439,7 @@ function cartFooter(order) {
 }
 
 function floor() {
-  const open = state.orders.filter(order => order.table && order.lines.length);
-  return header('Tables',open.length+' of '+tables.length+' tables in use.') +
-    '<div class="floor-grid">'+tables.map((id, i)=>{
-      const order = open.find(item=>item.table===id);
-      return '<button class="panel table-card '+(order?'occupied':'')+'" data-tone="'+(order?'peach':'mint')+'" data-table="'+id+'"><span>'+icon(2)+'<small>'+ (i<8?'Main dining':'Patio') +'</small></span><b>Table '+id+'</b><span>'+ (order ? countItems(order)+' items · '+money(amount(order,state.taxBasisPoints).total) : 'Available') +'</span></button>';
-    }).join('')+'</div>';
+  return '<div id="tables-workspace"></div>';
 }
 
 function kitchen() {
@@ -507,10 +507,10 @@ function tableChangeEditor() {
   const order=activeOrder();
   if (!order?.table || order.gateway) throw new Error('Choose an open dine-in bill without a pending online payment.');
   openModal('Change table','<form id="change-table-form" data-order-id="'+order.id+'"><label>'+t('Table')+'<select name="table">'+
-    tables.map(table=>{
-      const occupied=state.orders.some(other=>other.id!==order.id&&other.table===table);
-      return '<option value="'+table+'"'+(table===order.table?' selected':'')+(occupied?' disabled':'')+'>'+
-        table+(occupied?' · '+t('In use'):'')+'</option>';
+    diningRoom(state).tables.map(table=>{
+      const occupied=state.orders.some(other=>other.id!==order.id&&other.table===table.id)||Boolean(table.reservation)||['cleaning','disabled'].includes(table.status);
+      return '<option value="'+table.id+'"'+(table.id===order.table?' selected':'')+(occupied?' disabled':'')+'>'+
+        escape(table.name)+(occupied?' · '+t('In use'):'')+'</option>';
     }).join('')+'</select></label><p>'+t('Open kitchen tickets will follow the new table.')+'</p>'+formError+
     '<div class="dialog-actions"><button class="primary">'+t('Change table')+'</button></div></form>');
 }
@@ -926,10 +926,16 @@ function refreshSidebar(action) {
   app.querySelector('[data-action="'+action+'"]').focus({preventScroll:true});
 }
 function render() {
+  disposeTables?.();
   document.documentElement.lang=language+'-IN';
   app.classList.toggle('sidebar-retracted',sidebarPreferences.collapsed);
   app.innerHTML = sidebar()+
     '<div class="workspace"><main id="main">'+views[pages.indexOf(page)]()+'</main></div>';
+  if (page==='Floor') disposeTables=mountTables(document.querySelector('#tables-workspace'),{
+    getState:()=>state,commit:change=>save(change),preferences:tablePreferences,
+    onBilling:orderId=>{selectedId=orderId;mode='Dine-in';navigate('Register');},
+    onReceipt:receipt=>status('Payment recorded for '+receipt.id)
+  });
   loadVisiblePhotos(app);
 }
 function navigate(destination) {
