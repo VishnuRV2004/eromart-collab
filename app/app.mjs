@@ -134,6 +134,7 @@ let stockLocation = mainKitchen;
 let saleLocation = mainKitchen;
 let reportChannel='';
 let from = localDay(), to = localDay(), period = 'Today', toastTimer;
+let dashboardMetric='gross', dashboardSearch='', dashboardPayment='', dashboardPage=1;
 let installEvent;
 let syncTimer, syncing=false, syncError='', paymentBusy=false, workBusy=false;
 
@@ -288,88 +289,122 @@ const categoryTones=new Map([
 const paymentTones={Cash:'mint',UPI:'sky',Card:'lilac',Online:'peach'};
 const billCount=count=>count+(count===1?' bill':' bills');
 
+const dashboardPaths={home:'<path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/>',bill:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2m4 0h2m-8 4h2m4 0h2"/>',table:'<path d="M3 9h18v5H3zM6 14v6m12-6v6M7 5h10"/>',chef:'<path d="M6 14a4 4 0 1 1 1-7 5 5 0 0 1 10 0 4 4 0 1 1 1 7v6H6zM6 17h12"/>',receipt:'<path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6m-6 4h6"/>',chart:'<path d="M4 4v16h16M8 15v-4m5 4V7m5 8V4"/>',user:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/>',box:'<path d="m12 3 9 5-9 5-9-5 9-5zm-9 5v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5"/>',settings:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="white"/><circle cx="15" cy="12" r="2" fill="white"/><circle cx="8" cy="18" r="2" fill="white"/>',plus:'<path d="M12 5v14M5 12h14"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',bell:'<path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 20h4"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 4h6v4h-6z"/>',alert:'<path d="M12 3 2 20h20zM12 9v5m0 3h.01"/>',userplus:'<circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m4-12v6m-3-3h6"/>',menuBook:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'};
+function dashboardIcon(name) { return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${dashboardPaths[name]??dashboardPaths.receipt}</svg>`; }
+function dashboardButton(label,action,classes="ghost",symbol) { return `<button type="button" class="btn ${classes}" data-action="${action}">${symbol?dashboardIcon(symbol):""}${label}</button>`; }
+
+
+function dashboardMatching(rows) {
+  const query=dashboardSearch.trim().toLowerCase();
+  return rows.filter(row=>(!dashboardPayment || row.method===dashboardPayment) &&
+    [row.id,row.customerName,row.customerPhone,row.mode,row.method].some(value=>String(value??'').toLowerCase().includes(query)));
+}
+function dashboardTransactions(rows) {
+  const matching=dashboardMatching(rows);
+  const pages=Math.max(1,Math.ceil(matching.length/6));
+  dashboardPage=Math.min(Math.max(dashboardPage,1),pages);
+  const visible=matching.slice((dashboardPage-1)*6,dashboardPage*6);
+  const paymentClass={Cash:'green',UPI:'blue',Card:'purple',Credit:'amber',Split:'',Online:'blue'};
+  return `<div class="tablewrap"><table><thead><tr><th>Receipt</th><th>Order type</th><th>Date &amp; time</th><th>Payment</th><th class="right">Total</th><th class="right">Action</th></tr></thead><tbody>${visible.map(row=>`<tr><td><strong>${escape(row.id)}</strong>${row.customerName?`<small>${escape(row.customerName)}</small>`:''}</td><td>${modeLabel(row)}</td><td>${time(row.createdAt)}</td><td><span class="badge ${paymentClass[row.method]??''}">${escape(row.method)}</span></td><td class="right"><strong>${money(row.total)}</strong></td><td class="right"><button type="button" class="iconbtn" style="display:inline-grid" data-action="receipt:${escape(row.id)}" title="View receipt" aria-label="View ${escape(row.id)}">${dashboardIcon('eye')}</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No transactions match the selected filters.</td></tr>'}</tbody></table></div><div class="tablefooter"><span>${matching.length?`Showing ${(dashboardPage-1)*6+1}–${Math.min(dashboardPage*6,matching.length)} of ${matching.length} receipts`:'0 receipts'}</span><div class="inline"><button type="button" class="btn small" data-action="dashboard-previous" ${dashboardPage===1?'disabled':''}>Previous</button><span>${dashboardPage} / ${pages}</span><button type="button" class="btn small" data-action="dashboard-next" ${dashboardPage===pages?'disabled':''}>Next</button></div></div>`;
+}
+
+function refreshDashboardTransactions() {
+  document.querySelector('#dashboard-transaction-results').innerHTML=dashboardTransactions([...filterReceipts()].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
+}
+
 function overview() {
-  const receipts = filterReceipts();
-  const refunds = filterRefunds();
-  const gross=sum(receipts);
-  const returned=sum(refunds);
-  const net=gross-returned;
+  const receipts=filterReceipts();
+  const refunds=filterRefunds();
   const collections=state.collections.filter(belongsToRange);
-  const paid=receipts.flatMap(receiptTenders);
-  const refundPayments=refunds.flatMap(receiptTenders);
-  const payments=[...tenders,'Online'].map(method=>({method,total:
-    sum(paid.filter(row=>row.method===method),'amount')+sum(collections.filter(row=>row.method===method))-
-    sum(refundPayments.filter(row=>row.method===method),'amount')}));
+  const gross=sum(receipts), returned=sum(refunds), net=gross-returned;
+  const tenderRows=receipts.flatMap(receiptTenders);
+  const refundTenders=refunds.flatMap(receiptTenders);
+  const methods=[...tenders,'Online'];
+  const payments=methods.map(method=>({method,total:sum(tenderRows.filter(row=>row.method===method),'amount')+
+    sum(collections.filter(row=>row.method===method))-sum(refundTenders.filter(row=>row.method===method),'amount')}));
+  const collected=sum(payments);
   const outstanding=state.receipts.reduce((total,row)=>total+creditDue(state,row),0);
+  const month=localDay().slice(0,7);
+  const monthReceipts=state.receipts.filter(row=>localDay(new Date(row.createdAt)).startsWith(month));
+  const monthRefunds=state.refunds.filter(row=>localDay(new Date(row.createdAt)).startsWith(month));
+  const monthCollections=state.collections.filter(row=>localDay(new Date(row.createdAt)).startsWith(month));
+  const monthPaid=monthReceipts.flatMap(receiptTenders), monthRefundPaid=monthRefunds.flatMap(receiptTenders);
+  const monthCollected=sum(monthPaid.filter(row=>methods.includes(row.method)),'amount')+sum(monthCollections)-
+    sum(monthRefundPaid.filter(row=>methods.includes(row.method)),'amount');
+  const monthCredit=monthReceipts.reduce((total,row)=>total+creditDue(state,row),0);
   const lowStock=state.menu.filter(isLowStock).sort((a,b)=>a.stock-b.stock);
+  const pending=state.orders.filter(order=>order.lines.length);
+  const ready=state.tickets.filter(ticket=>ticket.status==='Ready').length;
+  const operations=[
+    ['Open bills',pending.length,money(pending.reduce((total,order)=>total+amount(order,order.taxBasisPoints??state.taxBasisPoints).total,0))+' awaiting payment','Register','clock',''],
+    ['Kitchen queue',state.tickets.filter(ticket=>['New','Preparing','Ready'].includes(ticket.status)).length,ready+' ready to serve','Kitchen','chef','amber'],
+    ['Tables in use',new Set(pending.filter(order=>order.table).map(order=>order.table)).size+' / '+tables.length,'Dining room occupancy','Floor','table','purple'],
+    ['Low stock',lowStock.length,lowStock.filter(item=>item.stock===0).length+' sold out','Stock','alert','amber']
+  ];
   const topItems=new Map();
   for(const receipt of receipts) for(const line of receipt.lines) {
-    const item=topItems.get(line.id) ?? {name:line.name,qty:0,total:0};
-    item.qty+=line.qty;
-    item.total+=line.price*line.qty;
-    topItems.set(line.id,item);
+    const item=topItems.get(line.id)??{name:line.name,qty:0,total:0};
+    item.qty+=line.qty; item.total+=line.price*line.qty; topItems.set(line.id,item);
   }
   const bestsellers=[...topItems.values()].sort((a,b)=>b.total-a.total).slice(0,5);
-  const pending = state.orders.filter(order => order.lines.length);
-  const stats = [['Net sales',money(net),billCount(receipts.length)+' · after refunds','mint',5],
-    ['Bills completed',String(receipts.length),'Average bill '+money(receipts.length?Math.round(gross/receipts.length):0),'sky',1],
-    ['Net collections',money(sum(payments)), 'Payments + credit collections − refunds','lilac',4],
-    ['Outstanding credit',money(outstanding),'Current balance across all dates','oat',6]];
-  const start=new Date(from+'T00:00:00');
-  const end=new Date(to+'T00:00:00');
+  const start=new Date(from+'T00:00:00'), end=new Date(to+'T00:00:00');
   const calendarDay=date=>Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000;
-  const count=calendarDay(end)-calendarDay(start)+1;
-  const hourly=count===1;
-  const step=hourly?4:Math.ceil(count/7);
-  const days=Array.from({length:hourly?6:Math.ceil(count/step)},(_,i)=>{
-    const date=new Date(start);
-    date.setDate(date.getDate()+i*step);
-    return {name:hourly?String(i*4).padStart(2,'0')+':00':
-      date.toLocaleDateString('en-IN',{day:'numeric',month:'short'}),total:0};
+  const count=calendarDay(end)-calendarDay(start)+1, hourly=count===1, step=hourly?4:Math.max(1,Math.ceil(count/14));
+  const groups=Array.from({length:hourly?6:Math.ceil(count/step)},(_,index)=>{
+    const date=new Date(start); date.setDate(date.getDate()+index*step);
+    return {name:hourly?String(index*4).padStart(2,'0')+':00':date.toLocaleDateString('en-IN',{day:'numeric',month:'short'}),rows:[]};
   });
-  for (const receipt of receipts) {
+  for(const receipt of receipts) {
     const date=new Date(receipt.createdAt);
     const index=hourly?Math.floor(date.getHours()/4):Math.floor((calendarDay(date)-calendarDay(start))/step);
-    if(days[index]) days[index].total+=receipt.total;
+    if(groups[index]) groups[index].rows.push(receipt);
   }
-  const highest = Math.max(...days.map(day=>day.total));
-  const chart=highest ? '<div class="chart-bars" style="grid-template-columns:repeat('+days.length+',minmax(0,1fr))">'+days.map((day,index)=>
-    '<div class="chart-day"><span title="'+money(day.total)+'">'+money(day.total)+'</span><div class="bar-track">'+
-    (day.total?'<div class="bar"'+(index===days.length-1?' data-today':'')+' style="height:'+Math.max(2,Math.round(day.total/highest*100))+'%"></div>':'')+
-    '</div><small>'+day.name+'</small></div>').join('')+'</div>':
-    '<div class="empty chart-empty"><b>No sales recorded</b><span>Completed bills will appear in the trend.</span></div>';
-  const operations=[['Open bills',pending.length,money(pending.reduce((total,order)=>total+amount(order,order.taxBasisPoints ?? state.taxBasisPoints).total,0))+' awaiting payment','Register','sky'],
-    ['Kitchen queue',state.tickets.filter(ticket=>ticket.status!=='Served').length,state.tickets.filter(ticket=>ticket.status==='Ready').length+' ready to serve','Kitchen','peach'],
-    ['Tables in use',new Set(pending.filter(order=>order.table).map(order=>order.table)).size+' / '+tables.length,'Dining room occupancy','Floor','lilac'],
-    ['Low stock',lowStock.length,lowStock.filter(item=>item.stock===0).length+' sold out','Stock','rose']];
-  const quickActions=[['New bill','Start a customer order','new',8,'sky'],
-    ['Tables','Open the dining room','dashboard-page:Floor',2,'lilac'],
-    ['Kitchen','Check preparation','dashboard-page:Kitchen',3,'peach'],
-    ['Purchase order','Order from a supplier','dashboard-purchases',11,'oat'],
-    ['Add customer','Save a customer account','customer:new',8,'mint'],
-    ['Menu','Manage items and prices','dashboard-page:Menu',6,'rose']];
-  return '<div class="dashboard">'+header('Dashboard', '', btn('Sales reports','dashboard-page:Reports')+btn(icon(8)+' '+t('New bill'),'new',true)) +
-    '<div class="filterbar">'+dates()+'</div><section class="metrics" aria-label="Register totals">'+stats.map(([label,value,hint,tone,symbol])=>
-      '<article class="panel metric" data-tone="'+tone+'"><div class="metric-label">'+t(label)+'<span class="icon-tile">'+icon(symbol)+'</span></div><strong>'+value+'</strong><small>'+hint+'</small></article>'
-    ).join('')+'</section><section class="dashboard-reconciliation" aria-label="Sales totals">'+[
-      ['Billed sales',money(gross)],['Refunds · '+refunds.length,money(returned)],['Net tax',money(sum(receipts,'tax')-sum(refunds,'tax'))],
-      ['Bill discounts',money(receipts.reduce((total,row)=>total+(row.discount ?? 0),0))]
-    ].map(([label,value])=>'<div><span>'+label+'</span><b>'+value+'</b></div>').join('')+'</section>'+
-    '<div class="overview-grid"><section class="panel chart"><div class="panel-head"><div><h2>Sales trend</h2><p>'+escape(from)+' to '+escape(to)+' · '+(hourly?'4-hour groups':'billed sales')+'</p></div><strong>'+money(sum(days))+'</strong></div>'+
-    chart+'<div class="dashboard-channels" aria-label="Order channels · selected dates">'+modes.map((m,i)=>{
-      const rows=receipts.filter(r=>r.mode===m);
-      return '<div data-tone="'+['sky','mint','oat','lilac'][i]+'"><span>'+m+'</span><strong>'+money(sum(rows))+'</strong><small>'+billCount(rows.length)+'</small></div>';
-    }).join('')+'</div></section><section class="panel"><div class="panel-head"><div><h2>Quick actions</h2><p>Daily tasks for your counter</p></div></div><div class="dashboard-quick-actions">'+
-    quickActions.map(([label,detail,action,symbol,tone])=>'<button data-action="'+action+'" data-tone="'+tone+'"><span class="icon-tile">'+icon(symbol)+'</span><b>'+label+'</b><small>'+detail+'</small></button>').join('')+'</div></section></div>'+
-    '<div class="dashboard-section-heading"><h2>Current operations</h2><p>Current status across all dates</p></div><section class="dashboard-operations">'+
-    operations.map(([label,value,detail,destination,tone])=>'<button data-action="dashboard-page:'+destination+'" class="dashboard-operation" data-tone="'+tone+'"><span>'+label+'</span><strong>'+value+'</strong><small>'+detail+'</small></button>').join('')+'</section>'+
-    '<div class="dashboard-details"><section class="panel"><div class="panel-head"><div><h2>Top-selling items</h2><p>Before discounts, tax and returns · selected dates</p></div></div>'+
-    (bestsellers.length?'<ol class="dashboard-top-items">'+bestsellers.map((item,index)=>'<li><span class="dashboard-item-number">'+(index+1)+'</span><div><b>'+escape(item.name)+'</b><small>'+item.qty+' sold</small><div class="dashboard-item-track"><span style="width:'+(bestsellers[0].total?Math.round(item.total/bestsellers[0].total*100):0)+'%"></span></div></div><strong>'+money(item.total)+'</strong></li>').join('')+'</ol>':'<div class="empty"><b>No items sold yet</b><span>Top sellers appear after checkout.</span></div>')+'</section>'+
-    '<section class="panel"><div class="panel-head"><div><h2>Payment breakdown</h2><p>Selected dates · after collections and refunds</p></div></div><div class="dashboard-payment-list">'+payments.map(row=>'<div data-tone="'+paymentTones[row.method]+'"><span class="dashboard-payment-dot"></span><b>'+row.method+'</b><strong>'+money(row.total)+'</strong></div>').join('')+'</div><div class="dashboard-payment-footer"><span>Collected on credit bills</span><b>'+money(sum(collections))+'</b></div></section>'+
-    '<section class="panel"><div class="panel-head"><div><h2>Stock to watch</h2><p>Tracked menu items · 5 units or fewer</p></div>'+btn('View stock','dashboard-page:Stock')+'</div>'+
-    (lowStock.length?'<ul class="dashboard-stock-list">'+lowStock.slice(0,5).map(item=>'<li><div><b>'+escape(item.name)+'</b><small>'+escape(item.id)+'</small></div><span class="badge" data-tone="'+(item.stock===0?'rose':'oat')+'">'+(item.stock===0?'Sold out':item.stock+' left')+'</span></li>').join('')+'</ul>':'<div class="empty"><b>No low-stock items</b><span>Tracked stock is above the alert level.</span></div>')+'</section></div>'+
-    '<section class="panel"><div class="panel-head"><div><h2>Recent activity</h2><p>Latest bills in selected dates</p></div>'+btn('View receipts '+icon(9),'receipts')+'</div>'+receiptTable([...receipts].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).slice(0,6))+'</section></div>';
+  const values=groups.map(group=>dashboardMetric==='count'?group.rows.length:sum(group.rows));
+  const highest=Math.max(0,...values), axisStep=dashboardMetric==='count'?Math.max(1,Math.ceil(highest/4)):Math.max(5000,Math.ceil(highest/4/5000)*5000);
+  const axisMax=axisStep*4, chartValue=value=>dashboardMetric==='count'?String(value):'₹'+(value/100).toLocaleString('en-IN');
+  const dateText=new Date(from+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})+
+    (from===to?'':' – '+new Date(to+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}));
+  const kpis=[
+    ['Net sales',money(net),money(sum(monthReceipts)-sum(monthRefunds)),'chart','green'],
+    ['Bills completed',String(receipts.length),String(monthReceipts.length),'bill',''],
+    ['Net collections',money(collected),money(monthCollected),'wallet','purple'],
+    ['Outstanding credit',money(outstanding),money(monthCredit),'receipt','amber']
+  ];
+  const quickActions=[['New bill','Create a sale','new','plus','blue'],['Tables','Manage dining','dashboard-page:Floor','table','purple'],
+    ['Kitchen','Track orders','dashboard-page:Kitchen','chef','peach'],['Purchase order','Order stock','dashboard-purchases','box','amber'],
+    ['Add customer','Create account','customer:new','userplus','green'],['Menu','Items & prices','dashboard-page:Menu','menuBook','rose']];
+  const donutColors=['#45917a','#547fb8','#9278b5','#d9a560','#6d829b'];
+  const positiveCollected=sum(payments.filter(row=>row.total>0));
+  let angle=0;
+  const slices=payments.map((row,index)=>({row,index})).filter(({row})=>row.total>0).map(({row,index})=>{const next=angle+row.total/positiveCollected*100;
+    const part=`${donutColors[index]} ${angle}% ${next}%`; angle=next; return part;});
+  return `<div class="dashboard-reference content">
+    <header class="dashboardhead">
+      <div class="dashboardtitle"><div class="dashboardintro"><h1>Dashboard</h1><p class="welcome">Welcome back! Here’s your business at a glance.</p></div></div>
+      <div class="dashboardfilters"><div class="filters"><div class="seg" id="period" aria-label="Sales period">${[['Today','Today'],['Yesterday','Yesterday'],['Last 7 days','7 days']].map(([label,value])=>`<button type="button" class="${period===value?'active':''}" data-period="${value}" aria-pressed="${period===value}">${label}</button>`).join('')}</div><input type="date" class="datefield" name="from" value="${from}" aria-label="From date"><span class="label">to</span><input type="date" class="datefield" name="to" value="${to}" aria-label="To date"></div><span class="sr-only" role="status">Sales · ${dateText}</span></div>
+      <div class="dashboardstatus"><span class="registerstatus" title="${escape(syncLabel())}"><i class="dot"></i><span>Counter 01 <small>· ${state.demoSeeded?'Demo':escape(syncLabel())}</small></span></span><button type="button" class="iconbtn alertbutton" data-action="dashboard-page:Stock" aria-label="Stock alerts: ${lowStock.length}" title="Stock alerts">${dashboardIcon('bell')}${lowStock.length?`<span class="alertcount">${lowStock.length}</span>`:''}</button></div>
+    </header>
+    <div class="kpis" aria-label="Register totals">${kpis.map(([label,value,monthly,symbol,tone])=>`<div class="card kpi"><div class="kpitop">${label}<span class="tileicon ${tone}">${dashboardIcon(symbol)}</span></div><div class="value">${value}</div><div class="kpinote monthly"><span>This month</span><strong>${monthly}</strong></div></div>`).join('')}</div>
+    <div class="sectiontitle"><h2>Current operations</h2><span>All open activity · independent of date filter</span></div>
+    <div class="ops" aria-label="Current operations">${operations.map(([label,value,detail,destination,symbol,tone])=>`<button type="button" data-action="dashboard-page:${destination}" class="op"><span class="tileicon ${tone}">${dashboardIcon(symbol)}</span><span class="optext"><b>${label}</b><small>${detail}</small></span><strong class="opvalue ${destination==='Stock'?'warning':''}">${value}</strong></button>`).join('')}</div>
+    <div class="analytics">
+      <section class="card panel"><div class="panelhead"><div><h2>Sales performance</h2><p class="sub">${dashboardMetric==='count'?'Completed bills':'Billed sales'} ${hourly?'by 4-hour interval':'by selected date range'}</p></div><select id="dashboard-metric" class="datefield" aria-label="Chart metric"><option value="gross" ${dashboardMetric==='gross'?'selected':''}>Billed sales</option><option value="count" ${dashboardMetric==='count'?'selected':''}>Bills completed</option></select></div>
+        <div class="charttotal">${dashboardMetric==='count'?receipts.length:money(gross)}</div><div class="legend"><i style="background:#7296c5"></i><span>${dashboardMetric==='count'?'Bills completed':'Billed sales'}</span></div>
+        <div class="chart" style="--chart-columns:${groups.length}"><div class="yaxis">${[4,3,2,1,0].map(i=>`<span>${chartValue(i*axisStep)}</span>`).join('')}</div><div class="plot"><div class="gridlines">${'<i></i>'.repeat(5)}</div><div class="bars">${groups.map((group,index)=>`<div class="barcol"><div class="bararea"><button type="button" class="bar ${values[index]===highest&&highest?'peak':''}" style="height:${values[index]/axisMax*100}%" data-tip="${chartValue(values[index])}" title="${group.name}: ${chartValue(values[index])}" aria-label="${group.name}: ${chartValue(values[index])}" data-action="dashboard-chart:${index}"></button></div><span class="xlabel">${group.name}</span></div>`).join('')}</div></div></div>
+        <div class="splitline"><div class="sectiontitle" style="margin:0"><h2 style="font-size:12px">Sales by order type</h2><span>Billed sales</span></div><div class="channels">${modes.map((mode,index)=>{const rows=receipts.filter(row=>row.mode===mode);return `<div class="channel"><div class="label"><i class="swatch" style="background:${['#7394c0','#45917a','#d9a560','#9278b5'][index]};margin-right:5px"></i>${mode}</div><strong>${money(sum(rows))}</strong><small>${billCount(rows.length)}</small></div>`;}).join('')}</div></div>
+      </section>
+      <section class="card panel"><div class="panelhead"><div><h2>Payment breakdown</h2><p class="sub">After credit collections and refunds</p></div>${dashboardButton('Details ›','dashboard-payments')}</div><div class="paymentbody"><div class="donut" style="background:${slices.length?`conic-gradient(${slices.join(',')})`:'#e9edf3'}"><div class="donutcenter"><small>Net collected</small><b>${money(collected)}</b></div></div><div class="paymentlist">${payments.map((row,index)=>`<div class="payrow"><i class="swatch" style="background:${donutColors[index]}"></i><span>${row.method}</span><b>${money(row.total)}</b></div>`).join('')}</div></div><div class="creditline"><span>Collected on credit bills <span class="label">(included)</span></span><b>${money(sum(collections))}</b></div><div class="creditline"><span>Outstanding credit · all dates</span><b>${money(outstanding)}</b></div></section>
+    </div>
+    <section class="card quickstrip" aria-labelledby="quick-title"><div class="quickhead"><h2 id="quick-title">Quick actions</h2><span>Frequently used tasks</span></div><div class="quickgrid">${quickActions.map(([label,detail,action,symbol,tone])=>`<button type="button" class="quicktask ${tone}" data-action="${action}"><span class="quickicon" aria-hidden="true">${dashboardIcon(symbol)}</span><span class="quicktext"><strong>${label}</strong><small>${detail}</small></span></button>`).join('')}</div></section>
+    <div class="lower">
+      <section class="card panel"><div class="panelhead"><div><h2>Top-selling items</h2><p class="sub">Ranked by sales before tax, discounts and returns</p></div>${dashboardButton('View items ›','dashboard-page:Reports')}</div><div>${bestsellers.length?bestsellers.map((item,index)=>`<div class="itemrow"><span class="rank">0${index+1}</span><div><div class="itemname"><b>${escape(item.name)}</b><small>${item.qty} sold</small></div><div class="progress"><i style="width:${Math.round(item.total/bestsellers[0].total*100)}%"></i></div></div><b class="amount">${money(item.total)}</b></div>`).join(''):'<div class="empty">No item-level data for this period.</div>'}</div></section>
+      <section class="card panel"><div class="panelhead"><div><h2>Stock to watch</h2><p class="sub">Tracked items with 5 units or fewer</p></div>${dashboardButton('View stock ›','dashboard-page:Stock')}</div><div>${lowStock.length?lowStock.slice(0,5).map(item=>`<div class="stockrow"><span class="tileicon amber">${dashboardIcon('box')}</span><div><b>${escape(item.name)}</b><small>SKU ${escape(item.id)}</small></div><span class="badge ${item.stock?'amber':'red'}">${item.stock?item.stock+' left':'Sold out'}</span></div>`).join('')+`<p class="stocknote"><strong>${lowStock.length} item${lowStock.length===1?'':'s'}</strong> require attention. Review stock before the next service.</p>${dashboardButton('Create purchase order','dashboard-purchases','small','plus').replace('class="btn small"','class="btn small" style="margin-top:13px"')}`:'<div class="empty">No low-stock items.</div>'}</div></section>
+    </div>
+    <section class="card tablecard"><div class="panelhead"><div><h2>Recent transactions</h2><p class="sub">Completed bills within the selected period</p></div><div class="tabletools"><input type="search" class="search" id="dashboard-search" aria-label="Search receipts" placeholder="Search receipt or customer" value="${escape(dashboardSearch)}"><select class="datefield" id="dashboard-payment-filter" aria-label="Filter payment"><option value="">All payments</option>${[...tenders,'Credit','Split','Online'].map(method=>`<option ${dashboardPayment===method?'selected':''}>${method}</option>`).join('')}</select>${dashboardButton('Export','dashboard-export','small','download')}${dashboardButton('View all ›','receipts','small')}</div></div><div id="dashboard-transaction-results">${dashboardTransactions([...receipts].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)))}</div></section>
+    <div class="footnote"><span>Eromart POS</span><span>Currency: INR (₹)</span></div>
+  </div>`;
 }
+
 
 function register() {
   const order = activeOrder();
@@ -1231,10 +1266,52 @@ function csv() {
   anchor.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+function dashboardCsv() {
+  const matching=dashboardMatching([...filterReceipts()].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
+  const rows=matching.slice((dashboardPage-1)*6,dashboardPage*6);
+  const headers=['Receipt','Order type','Date','Payment','Billed amount','Refund','Customer'];
+  const values=rows.map(row=>[row.id,row.mode+(row.table?' · '+row.table:''),row.createdAt,row.method,
+    (row.total/100).toFixed(2),(sum(state.refunds.filter(refund=>refund.receiptId===row.id))/100).toFixed(2),row.customerName??'']);
+  const quote=value=>'"'+String(value??'').replaceAll('"','""')+'"';
+  const data='\ufeff'+[headers,...values].map(row=>row.map(quote).join(',')).join('\r\n');
+  const url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));
+  const anchor=document.createElement('a');
+  anchor.href=url; anchor.download='eromart-dashboard-'+from+'-'+to+'.csv'; anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  status('Visible transactions exported.');
+}
 function handleAction(action) {
   const [key,id]=action.split(':');
   switch(key) {
-    case 'dashboard-page': if(pages.includes(id)) navigate(id); break;
+    case 'dashboard-previous': dashboardPage=Math.max(1,dashboardPage-1); refreshDashboardTransactions(); break;
+    case 'dashboard-next': dashboardPage++; refreshDashboardTransactions(); break;
+    case 'dashboard-export': dashboardCsv(); break;
+    case 'dashboard-payments': {
+      const rows=filterReceipts().flatMap(receiptTenders);
+      const refunds=filterRefunds().flatMap(receiptTenders);
+      const collections=state.collections.filter(belongsToRange);
+      const methods=[...tenders,'Online'];
+      openModal('Payment breakdown','<p>Net collected for the selected dates, including credit collections and refunds.</p>'+
+        methods.map(method=>'<div class="dashboard-modal-row"><span>'+method+'</span><strong>'+money(sum(rows.filter(row=>row.method===method),'amount')+sum(collections.filter(row=>row.method===method))-sum(refunds.filter(row=>row.method===method),'amount'))+'</strong></div>').join('')+
+        '<div class="dialog-actions">'+btn('View reports','dashboard-page:Reports')+'</div>');
+      break;
+    }
+    case 'dashboard-chart': {
+      const start=new Date(from+'T00:00:00');
+      const end=new Date(to+'T00:00:00');
+      const dayNumber=date=>Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000;
+      const days=dayNumber(end)-dayNumber(start)+1;
+      const hourly=days===1, step=hourly?4:Math.max(1,Math.ceil(days/14));
+      const index=Number(id);
+      const rows=filterReceipts().filter(receipt=>{
+        const date=new Date(receipt.createdAt);
+        return (hourly?Math.floor(date.getHours()/4):Math.floor((dayNumber(date)-dayNumber(start))/step))===index;
+      });
+      openModal('Sales interval','<p>'+rows.length+' completed '+(rows.length===1?'bill':'bills')+' · '+money(sum(rows))+' billed</p>'+
+        (rows.length?'<div class="dashboard-modal-receipts">'+rows.map(row=>'<div class="dashboard-modal-row"><span>'+escape(row.id)+' · '+time(row.createdAt)+'</span>'+btn('View','receipt:'+row.id)+'</div>').join('')+'</div>':'<p>No bills in this interval.</p>'));
+      break;
+    }
+    case 'dashboard-page': if(pages.includes(id)) { if(modal.open) modal.close(); if(id==='Stock') stockView='on-hand'; navigate(id); } break;
     case 'dashboard-purchases':
       stockView='purchases'; navigate('Stock');
       if (state.suppliers.length) purchaseEditor('new');
@@ -1476,7 +1553,7 @@ document.addEventListener('click', event=>{
       }
     }
     else if (d.category) {category=d.category; render(); app.querySelector('[aria-pressed="true"][data-category]')?.focus();}
-    else if (d.period) {period=d.period; from=localDay(dayAgo(period==='Today'?0:6)); to=localDay(); render();}
+    else if (d.period) {period=d.period; from=localDay(dayAgo(period==='Today'?0:period==='Yesterday'?1:6)); to=localDay(dayAgo(period==='Yesterday'?1:0)); dashboardPage=1; render();}
   } catch (error) { status(error.message); }
 });
 document.addEventListener('input', event=>{
@@ -1490,6 +1567,7 @@ document.addEventListener('input', event=>{
     loadVisiblePhotos(grid);
   }
   if (target.id==='receipt-search') {receiptSearch=target.value; document.querySelector('#receipt-list').innerHTML=receiptResults();}
+  if (target.id==='dashboard-search') { dashboardSearch=target.value; dashboardPage=1; refreshDashboardTransactions(); }
   if (target.id==='stock-search') {
     stockSearch=target.value;
     document.querySelector('#stock-rows').innerHTML=stockRows();
@@ -1512,6 +1590,8 @@ document.addEventListener('keydown', event=>{
 document.addEventListener('change', event=>{
   const target=event.target;
   try {
+    if (target.id==='dashboard-metric') {dashboardMetric=target.value; render(); return;}
+    if (target.id==='dashboard-payment-filter') {dashboardPayment=target.value; dashboardPage=1; refreshDashboardTransactions(); return;}
     if (target.name==='stock-location') {stockLocation=target.value; render(); return;}
     if (target.name==='sale-location') {
       saleLocation=target.value;
@@ -1538,6 +1618,7 @@ document.addEventListener('change', event=>{
       if (!target.value || (target.name==='from'?target.value>to:target.value<from)) {status('Choose a valid date range.'); render(); return;}
       if (target.name==='from') from=target.value; else to=target.value;
       period='Custom';
+      dashboardPage=1;
       render();
     }
     if (target.id==='order-note' && activeOrder()) save(next=>{activeOrder(next).note=target.value.trim();});
@@ -1751,7 +1832,16 @@ document.addEventListener('submit', async event=>{
 });
 window.addEventListener('beforeinstallprompt', event=>{ event.preventDefault(); installEvent=event; if (page==='Settings') render(); });
 window.addEventListener('appinstalled', ()=>{ installEvent=null; if (page==='Settings') render(); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>status('Offline setup is unavailable in this browser.'));
+if ('serviceWorker' in navigator) {
+  const previouslyControlled=Boolean(navigator.serviceWorker.controller);
+  let refreshedForUpdate=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if (!previouslyControlled || refreshedForUpdate || page!=='Overview' || modal.open || document.activeElement?.matches('input,select,textarea')) return;
+    refreshedForUpdate=true;
+    window.location.reload();
+  });
+  navigator.serviceWorker.register('/sw.js').catch(()=>status('Offline setup is unavailable in this browser.'));
+}
 window.addEventListener('online',onlineTick);
 window.addEventListener('offline',updateSyncLabel);
 setInterval(onlineTick,12000);
