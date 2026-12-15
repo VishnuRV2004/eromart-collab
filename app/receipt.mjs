@@ -9,14 +9,28 @@ const row = (label, value, className='') => '<div class="receipt-row '+className
 
 function header(config, title, id, createdAt, copy=false, referenceLabel='Receipt') {
   return '<article class="print-body receipt-sheet"><header class="receipt-business"><h2>'+text(config.name ?? 'Eromart POS')+'</h2>'+
-    (config.address?'<p>'+text(config.address)+'</p>':'')+'</header><div class="receipt-document"><h3>'+title+'</h3>'+
+    (config.address?'<p>'+text(config.address)+'</p>':'')+(config.gstin?'<p>GSTIN '+escape(config.gstin)+'</p>':'')+
+    (config.fssai?'<p>FSSAI '+escape(config.fssai)+'</p>':'')+'</header><div class="receipt-document"><h3>'+title+'</h3>'+
     (copy?'<span>Copy</span>':'')+'</div><dl class="receipt-meta"><div><dt>'+referenceLabel+'</dt><dd>'+text(id)+'</dd></div>'+
     '<div><dt>Date</dt><dd>'+escape(date(createdAt))+'</dd></div>';
 }
 
 function customer(receipt) {
   return '<div><dt>Customer</dt><dd>'+text(receipt.customerName || 'Walk-in customer')+
-    (receipt.customerPhone?'<span class="receipt-contact">'+text(receipt.customerPhone)+'</span>':'')+'</dd></div>';
+    (receipt.customerPhone?'<span class="receipt-contact">'+text(receipt.customerPhone)+'</span>':'')+
+    (receipt.customerGstin?'<span class="receipt-contact">GSTIN '+escape(receipt.customerGstin)+'</span>':'')+'</dd></div>';
+}
+
+function saleTitle(receipt) {
+  if (!receipt.gstin) return 'Customer receipt';
+  const taxed=receipt.taxes.filter(group=>group.rate).length;
+  return !taxed?'Bill of supply':taxed<receipt.taxes.length?'Invoice-cum-bill of supply':'Tax invoice';
+}
+function taxRows(receipt) {
+  if (receipt.taxes && !receipt.taxes.length) return '';
+  if (!receipt.gstin) return row('Tax',money(receipt.tax));
+  return receipt.taxes.filter(group=>group.rate).sort((a,b)=>a.rate-b.rate).map(group=>['CGST','SGST'].map(name=>
+    row(name+' '+group.rate/200+'% on '+money(group.taxable),money(group.tax/2))).join('')).join('');
 }
 
 function footer(config) {
@@ -28,7 +42,7 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
   const payments=receiptTenders(receipt);
   const cash=payments.find(payment=>payment.method==='Cash');
   const units=receipt.lines.reduce((total,line)=>total+line.qty,0);
-  return header(config,'Customer receipt',receipt.id,receipt.createdAt,copy)+
+  return header({...config,gstin:receipt.gstin},saleTitle(receipt),receipt.id,receipt.createdAt,copy)+
     '<div><dt>Order type</dt><dd>'+text(receipt.mode)+'</dd></div>'+
     (receipt.table?'<div><dt>Table</dt><dd>'+text(receipt.table)+'</dd></div>':'')+customer(receipt)+'</dl>'+
     '<table class="receipt-items"><thead><tr><th scope="col">Item / qty × rate</th><th scope="col">Amount (₹)</th></tr></thead><tbody>'+
@@ -37,7 +51,7 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
       '</span></td><td>'+decimal(line.qty*line.price)+'</td></tr>').join('')+'</tbody></table>'+
     '<p class="receipt-item-count">'+receipt.lines.length+(receipt.lines.length===1?' item':' items')+' · '+units+(units===1?' unit':' units')+'</p><section class="receipt-totals" aria-label="Bill totals">'+
     row('Subtotal',money(receipt.subtotal))+(receipt.discount?row('Discount','−'+money(receipt.discount)):'')+
-    row('Tax',money(receipt.tax))+row('Total',money(receipt.total),'receipt-grand-total')+'</section>'+
+    taxRows(receipt)+row('Total',money(receipt.total),'receipt-grand-total')+'</section>'+
     '<section class="receipt-payments" aria-label="Payment"><h3>Payment</h3>'+payments.map(payment=>
       row({Credit:'Charged to account',Advance:'Advance paid'}[payment.method] ?? payment.method,money(payment.amount))).join('')+
     (cash?row('Cash received',money(cash.amount+(receipt.change ?? 0)))+row('Change',money(receipt.change ?? 0)):'')+

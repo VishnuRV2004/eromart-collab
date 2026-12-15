@@ -10,6 +10,7 @@ import { accountingJournal, kitchenWorkspaces, applyRegisterWork } from './accou
 import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto, exportPhotos, decodePhotos, replacePhotos } from './photos.mjs';
 import { locales, registerLanguage, translate } from './locale.mjs';
 import { saleReceipt, collectionReceipt, kitchenReceipt, cakeReceipt } from './receipt.mjs';
+import {checkGstin,checkRate,setTaxOn,saveGst,saveCategoryTax,gstReport} from './gst.mjs';
 import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvance,sendCake,collectCake,cancelCake} from './cakes.mjs';
 import {mountTables} from './tables-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
@@ -457,7 +458,7 @@ function products() {
 function cartFooter(order) {
   const totals = amount(order ?? {lines:[]},state.taxBasisPoints);
   return '<footer class="cart-footer"><div><span>'+t('Subtotal')+'</span><b>'+money(totals.subtotal)+'</b></div>'+
-    (totals.discount ? '<div><span>'+t('Discount')+'</span><b>−'+money(totals.discount)+'</b></div>' : '')+'<div><span>'+t('Tax')+'</span><b>'+money(totals.tax)+'</b></div>'+
+    (totals.discount ? '<div><span>'+t('Discount')+'</span><b>−'+money(totals.discount)+'</b></div>' : '')+'<div><span>'+t('Tax')+(state.taxOff?' (off)':'')+'</span><b>'+money(totals.tax)+'</b></div>'+
     (order&&!order.gateway ? '<div class="controls bill-tools">'+(order.lines.length?btn('Discount','discount'):'')+
       (state.kitchen.posting==='prepare'&&order.lines.some(line=>line.qty>(line.prepared ?? []).reduce((total,entry)=>total+entry.qty,0)&&state.menu.some(item=>item.id===line.id&&!stockedDish(item)))?
         btn('Confirm preparation','prepare-order'):'')+(order.lines.some(line=>line.sent)?'':btn('Clear bill','clear-bill'))+'</div>' : '')+
@@ -692,6 +693,7 @@ function cakes() {
 const tenderChoice=label=>'<label>'+label+'<select name="method">'+tenders.map(method=>'<option>'+method+'</option>').join('')+'</select></label>';
 function cakeEditor(id) {
   const order=state.cakeOrders.find(row=>row.id===id);
+  const previous=state.cakeOrders[0];
   const field=(label,name,value,attributes='')=>'<label>'+label+'<input name="'+name+'" value="'+escape(value)+'" '+attributes+'></label>';
   openModal(order?'Edit cake order':'New cake order','<form id="cake-form" data-id="'+(order?.id ?? '')+'" data-operation="'+crypto.randomUUID()+'"><div class="operation-fields">'+
     field('Customer name','customerName',order?.customerName,'maxlength="80" required')+
@@ -700,13 +702,15 @@ function cakeEditor(id) {
     field('Cake','name',order?.name,'maxlength="80" required placeholder="Birthday cake"')+
     field('Flavour','flavour',order?.flavour,'maxlength="60" placeholder="Black forest"')+
     field('Weight (kg)','weight',order?order.weight/1000:'','type="number" min=".1" max="100" step=".001" required')+
-    field('Price before tax (₹)','price',order?(order.price/100).toFixed(2):'','type="number" min=".01" max="9999999" step=".01" required')+'</div>'+
+    field('Price before tax (₹)','price',order?(order.price/100).toFixed(2):'','type="number" min=".01" max="9999999" step=".01" required')+
+    field('Tax rate (%)','tax-rate',(order ?? previous)?((order ?? previous).taxBasisPoints/100):state.taxBasisPoints/100,'type="number" min="0" max="100" step=".01" required')+
+    field('HSN (optional)','hsn',(order ?? previous)?.hsn,'inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8"')+'</div>'+
     '<label class="check"><input name="eggless" type="checkbox"'+(order?.eggless?' checked':'')+'> Eggless</label>'+
     field('Message on cake','message',order?.message,'maxlength="80"')+
     '<label>Notes<textarea name="notes" maxlength="300" rows="2">'+escape(order?.notes)+'</textarea></label>'+
     '<label>Design photo (optional)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
     (order?'':'<div class="operation-fields">'+field('Advance paid (₹)','advance','','type="number" min="0" step=".01" placeholder="0.00"')+tenderChoice('Advance method')+'</div>')+
-    '<p>Tax '+(order?.taxBasisPoints ?? state.taxBasisPoints)/100+'% is added to the price.</p>'+formError+
+    '<p>'+((order?order.untaxed:state.taxOff)?'Tax is off for this order.':'Tax is added to the price.')+'</p>'+formError+
     '<div class="dialog-actions">'+btn('Cancel','close')+'<button class="primary">'+(order?'Save changes':'Book cake')+'</button></div></form>');
 }
 function viewCake(id) {
@@ -754,6 +758,7 @@ function customerEditor(id, orderId='') {
   openModal(customer?'Edit customer':'Add customer','<form id="customer-form" data-id="'+(customer?.id ?? '')+'" data-order-id="'+escape(orderId)+'">'+
     '<label>Customer name<input name="name" maxlength="80" required value="'+escape(customer?.name)+'"></label>'+
     '<label>Phone<input name="phone" type="tel" maxlength="24" value="'+escape(customer?.phone)+'"></label>'+
+    '<label>GSTIN (optional)<input name="gstin" maxlength="20" autocapitalize="characters" value="'+escape(customer?.gstin)+'"></label>'+
     '<label>Credit limit (₹)<input name="limit" type="number" min="0" max="99999999" step=".01" required value="'+((customer?.limit ?? 0)/100).toFixed(2)+'"></label>'+
     '<p class="form-error" role="alert" hidden></p><div class="dialog-actions">'+
     (orderId?btn('Back','bill-customer:'+orderId):'')+'<button class="primary">'+t('Save customer')+'</button></div></form>');
@@ -832,6 +837,32 @@ function categorySales(rows) {
     '</tbody></table></div></section>';
 }
 
+function gstSection(rows,refunds) {
+  if (!state.gst?.gstin && !rows.some(row=>row.gstin)) return '';
+  const report=gstReport(state,rows,refunds);
+  const table=(heads,lines)=>'<div class="table-wrap"><table><thead><tr>'+heads.map(([label,number])=>'<th'+(number?' class="numeric"':'')+'>'+label+'</th>').join('')+'</tr></thead><tbody>'+lines.join('')+'</tbody></table></div>';
+  const amounts=row=>[row.taxable,row.tax/2,row.tax/2,row.tax].map(value=>'<td class="numeric">'+money(value)+'</td>').join('');
+  const heads=[['Taxable value',1],['CGST',1],['SGST',1],['Total GST',1]];
+  return '<section class="panel report-section"><div class="panel-head"><div><h2>GST report</h2><p>GST bills less returns in the selected dates</p></div>'+btn('Export GST CSV','gst-export')+'</div>'+
+    (report.excluded?'<p>'+report.excluded+(report.excluded===1?' bill has':' bills have')+' no GST details and '+(report.excluded===1?'is':'are')+' not included.</p>':'')+
+    (report.rates.length?table([['GST rate'],...heads],report.rates.map(row=>'<tr><td>'+row.rate/100+'%</td>'+amounts(row)+'</tr>'))+
+      '<h3>By HSN</h3>'+table([['HSN'],['GST rate'],['Qty',1],...heads],report.hsn.map(row=>'<tr><td>'+escape(row.hsn || 'Not set')+'</td><td>'+row.rate/100+'%</td><td class="numeric">'+row.qty+'</td>'+amounts(row)+'</tr>')):
+      '<p>No GST bills in these dates.</p>')+'</section>';
+}
+function gstCsv() {
+  const decimal=value=>(value/100).toFixed(2);
+  // A leading apostrophe stops spreadsheets from running typed names as formulas.
+  const quote=value=>'"'+String(value ?? '').replace(/^(?=[=+@\t]|-\D)/,"'").replaceAll('"','""')+'"';
+  const rows=gstReport(state,filterReceipts(),filterRefunds()).documents.map(row=>[localDay(new Date(row.createdAt)),row.type,row.id,row.original,row.gstin,row.customerName,row.customerGstin,
+    row.rate/100,decimal(row.taxable),decimal(row.tax/2),decimal(row.tax/2),decimal(row.tax),decimal(row.taxable+row.tax)]);
+  const headers=['Date','Document type','Document number','Original invoice','Seller GSTIN','Customer','Customer GSTIN','GST rate %','Taxable value','CGST','SGST','Total GST','Total'];
+  const url=URL.createObjectURL(new Blob(['\ufeff'+[headers,...rows].map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const anchor=document.createElement('a');
+  anchor.href=url;
+  anchor.download='eromart-gst-'+from+'-'+to+'.csv';
+  anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function reports() {
   const rows = filterReceipts();
   const refunds = filterRefunds();
@@ -846,7 +877,7 @@ function reports() {
       const refunded=sum(refundPayments.filter(r=>r.method===m),'amount');
       return '<section class="panel metric" data-tone="'+paymentTones[m]+'"><div class="metric-label">'+m+'</div><strong>'+money(sum(paid,'amount')+sum(collected)+sum(advances)-refunded)+'</strong><small>'+paid.length+' payments'+
         (collected.length?' · '+money(sum(collected))+' collected on credit':'')+(advances.length?' · '+money(sum(advances))+' cake advances':'')+(refunded?' · '+money(refunded)+' refunded':'')+'</small></section>';
-    }).join('')+'</div><section class="panel"><div class="panel-head"><div><h2>Sales ledger</h2><p>Sales '+money(sum(rows))+' · Refunds '+money(sum(refunds))+'</p></div><strong>Net '+money(sum(rows)-sum(refunds))+'</strong></div>'+receiptTable(rows)+'</section>'+
+    }).join('')+'</div><section class="panel"><div class="panel-head"><div><h2>Sales ledger</h2><p>Sales '+money(sum(rows))+' · Refunds '+money(sum(refunds))+'</p></div><strong>Net '+money(sum(rows)-sum(refunds))+'</strong></div>'+receiptTable(rows)+'</section>'+gstSection(rows,refunds)+
     (state.customers.length?'<section class="panel report-section"><div class="panel-head"><div><h2>Customer credit</h2><p>Current outstanding '+money(state.customers.reduce((total,customer)=>total+customerDue(state,customer.id),0))+'</p></div>'+
       '<strong>'+money(sum(state.collections.filter(belongsToRange)))+' collected</strong></div></section>':'')+
     '<section class="panel report-section"><div class="panel-head"><div><h2>Product sales</h2><p>Items sold before refunds</p></div></div>'+productSales(rows)+'</section>'+categorySales(rows)+
@@ -1241,7 +1272,15 @@ function settings() {
     '<section class="panel setting"><h2>'+t('Register language')+'</h2><form id="language-form"><label>'+t('Register language')+
     '<select name="language">'+[...locales].map(([code,label])=>'<option value="'+code+'"'+(code===language?' selected':'')+'>'+label+'</option>').join('')+
     '</select></label><button class="primary">'+t('Save language')+'</button></form></section>'+
-    '<section class="panel setting"><h2>Sales tax</h2><form id="tax-form"><label>Tax rate (%)<input name="tax" type="number" min="0" max="100" step=".01" required value="'+state.taxBasisPoints/100+'"></label><button class="primary">Save tax rate</button></form></section>'+
+    '<section class="panel setting"><h2>GST and tax</h2><label class="check"><input name="tax-on" type="checkbox" role="switch"'+(state.taxOff?'':' checked')+'> Charge tax on bills</label>'+
+    '<p>'+(state.taxOff?'Tax is off. New and open bills have no tax, and the saved rates are kept.':'Tax is on. Switching it off removes tax from new and open bills.')+' Finished bills and booked cakes do not change.</p>'+
+    '<form id="tax-form"><label>Shop tax rate (%)<input name="tax" type="number" min="0" max="100" step=".01" required value="'+state.taxBasisPoints/100+'"></label>'+
+    '<label>GSTIN<input name="gstin" maxlength="20" autocapitalize="characters" value="'+escape(state.gst?.gstin)+'"></label>'+
+    '<label>FSSAI number<input name="fssai" inputmode="numeric" maxlength="20" value="'+escape(state.gst?.fssai)+'"></label>'+
+    '<button class="primary">Save GST details</button>'+formError+'</form><p>With a GSTIN, bills print as tax invoices with CGST and SGST. This suits regular GST registration, not the composition scheme.</p>'+
+    '<form id="category-tax-form"><label>Menu category<select name="category">'+[...new Set(state.menu.map(item=>item.category))].map(name=>'<option value="'+escape(name)+'">'+escape(name)+'</option>').join('')+'</select></label>'+
+    '<label>Tax rate (%)<input name="rate" type="number" min="0" max="100" step=".01" placeholder="Shop rate"></label><label>HSN (optional)<input name="hsn" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8"></label>'+
+    '<button>Apply to category</button>'+formError+'</form></section>'+
     `<section class="panel setting"><h2>Receipt printing</h2><form id="receipt-settings">
       <label>Business name<input name="name" maxlength="80" value="${escape(receipt.name ?? 'Eromart POS')}" required></label>
       <label>Address or contact<textarea name="address" maxlength="140" rows="2">${escape(receipt.address)}</textarea></label>
@@ -1341,7 +1380,7 @@ function moveSidebarItem(id,direction) {
 }
 function formatReceipt(r, isCopy = false) {
   const refunds = state.refunds.filter(record=>record.receiptId===r.id);
-  return saleReceipt(r,state.receiptSettings,{copy:isCopy,due:creditDue(state,r),refunded:sum(refunds)});
+  return saleReceipt(r,{...state.receiptSettings,...state.gst},{copy:isCopy,due:creditDue(state,r),refunded:sum(refunds)});
 }
 function print(content) {
   const printout = document.querySelector('#printout');
@@ -1512,6 +1551,7 @@ function menuEditor(id) {
     '<details class="regional-fields"><summary>'+t('Regional item names')+'</summary><div>'+[...locales].slice(1).map(([code,label])=>
       '<label lang="'+code+'">'+label+'<input name="name-'+code+'" lang="'+code+'" maxlength="80" value="'+escape(item?.names?.[code])+'"></label>').join('')+
     '</div></details><label>Barcode<input name="barcode" maxlength="40" value="'+escape(item?.barcode)+'"></label><label>HSN<input name="hsn" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" value="'+escape(item?.hsn)+'"></label>'+
+    '<label>Tax rate (%)<input name="tax-rate" type="number" min="0" max="100" step=".01" placeholder="Shop rate ('+state.taxBasisPoints/100+')" value="'+(item?.taxBasisPoints===undefined?'':item.taxBasisPoints/100)+'"></label>'+
     '<label>Price (₹)<input name="price" type="number" min=".01" max="999999" step=".01" required value="'+(item?item.price/100:'')+'"></label><label>Diet<select name="diet"><option value="veg">Vegetarian</option><option value="nonveg" '+(item?.diet==='nonveg'?'selected':'')+'>Non-vegetarian</option></select></label>'+
     (state.kitchen.mode==='advanced'?'<label>POS item type<select name="option-type"><option value="">Regular item</option>'+
       ['Variant','Add-on'].map(value=>'<option'+(item?.optionType===value?' selected':'')+'>'+value+'</option>').join('')+
@@ -1703,6 +1743,7 @@ function handleAction(action) {
     case 'owner-sync': onlineTick(); break;
     case 'cake': viewCake(id); break;
     case 'cake-new': cakeEditor(); break;
+    case 'gst-export': gstCsv(); break;
     case 'cake-edit': cakeEditor(id); break;
     case 'cake-view': cakeView=id; render(); break;
     case 'cake-advance': cakePayment(id,false); break;
@@ -1712,7 +1753,7 @@ function handleAction(action) {
     case 'cake-print': {
       const order=state.cakeOrders.find(row=>row.id===id);
       print(cakeReceipt(order,{total:cakeTotal(order),paid:cakePaid(state,order),
-        payments:state.advances.filter(row=>row.orderId===id&&row.kind!=='Kept').reverse()},state.receiptSettings));
+        payments:state.advances.filter(row=>row.orderId===id&&row.kind!=='Kept').reverse()},{...state.receiptSettings,...state.gst}));
       break;
     }
     case 'backup-download': case 'backup-folder': case 'backup-resume': case 'backup-off': backupAction(key); break;
@@ -1785,7 +1826,7 @@ function handleAction(action) {
     case 'collection-print': {
       const entry=state.collections.find(item=>item.id===id);
       const receipt=state.receipts.find(item=>item.id===entry.receiptId);
-      print(collectionReceipt(entry,receipt,state.receiptSettings,creditDue(state,receipt)));
+      print(collectionReceipt(entry,receipt,{...state.receiptSettings,...state.gst},creditDue(state,receipt)));
       break;
     }
     case 'ingredient': ingredientEditor(id); break;
@@ -1990,6 +2031,13 @@ document.addEventListener('change', event=>{
       render();
     }
     if (target.id==='order-note' && activeOrder()) save(next=>{activeOrder(next).note=target.value.trim();});
+    if (target.name==='tax-on') {
+      try { save(next=>setTaxOn(next,target.checked)); }
+      finally { render(); }
+      app.querySelector('[name="tax-on"]')?.focus();
+      status(state.taxOff?'Tax is off for new and open bills.':'Tax is on for new and open bills.');
+      return;
+    }
     if (target.form?.id==='cake-collect-form' && target.name==='method') {
       document.querySelector('#cake-amount').hidden=target.value!=='Cash';
       target.form.elements.amount.disabled=target.value!=='Cash';
@@ -2044,8 +2092,8 @@ document.addEventListener('submit', async event=>{
       if (submit.disabled) return;
       submit.disabled=true;
       try {
-        const order=save(next=>saveCakeOrder(next,{...Object.fromEntries(['customerName','phone','pickupAt','name','flavour','message','notes'].map(key=>[key,data.get(key)])),
-          eggless:data.has('eggless'),weight:Math.round(Number(data.get('weight'))*1000),price:paise(data.get('price'))},
+        const order=save(next=>saveCakeOrder(next,{...Object.fromEntries(['customerName','phone','pickupAt','name','flavour','message','notes','hsn'].map(key=>[key,data.get(key)])),
+          taxBasisPoints:checkRate(data.get('tax-rate')),eggless:data.has('eggless'),weight:Math.round(Number(data.get('weight'))*1000),price:paise(data.get('price'))},
           {id:form.dataset.id,advance:paise(data.get('advance') || 0),method:data.get('method'),operationId:form.dataset.operation}));
         const photo=data.get('photo');
         let message=form.dataset.id?'Cake order saved.':'Cake order '+order.number+' booked.';
@@ -2090,7 +2138,7 @@ document.addEventListener('submit', async event=>{
           throw new Error('This barcode is already used by another item.');
         }
         const names=Object.fromEntries([...locales].slice(1).map(([code])=>[code,data.get('name-'+code).trim()]).filter(([,value])=>value));
-        const fields={name,names,category:itemCategory,price:paise(data.get('price')),diet:data.get('diet'),active:data.has('active'),barcode,hsn:data.get('hsn').trim()};
+        const fields={name,names,category:itemCategory,price:paise(data.get('price')),diet:data.get('diet'),active:data.has('active'),barcode,hsn:data.get('hsn').trim(),taxBasisPoints:checkRate(data.get('tax-rate'))};
         if (form.elements['option-type']) {
           fields.optionType=data.get('option-type');
           fields.parentId=fields.optionType?data.get('parent'):'';
@@ -2133,7 +2181,7 @@ document.addEventListener('submit', async event=>{
       modal.close(); render(); status(t('Table changed.'));
     } else if (form.id==='customer-form') {
       save(next=>{
-        const customer=saveCustomer(next,{name:data.get('name'),phone:data.get('phone'),limit:paise(data.get('limit'))},form.dataset.id);
+        const customer=saveCustomer(next,{name:data.get('name'),phone:data.get('phone'),gstin:checkGstin(data.get('gstin')),limit:paise(data.get('limit'))},form.dataset.id);
         if (form.dataset.orderId) assignCustomer(next,next.orders.find(order=>order.id===form.dataset.orderId),customer.id);
       });
       modal.close(); render(); status('Customer saved.');
@@ -2224,8 +2272,11 @@ document.addEventListener('submit', async event=>{
       save(next=>{next.receiptSettings={name,address:data.get('address').trim(),footer:data.get('footer').trim(),paper:data.get('paper'),hsn:data.has('hsn')};});
       status('Receipt settings saved.');
     } else if (form.id==='tax-form') {
-      save(next=>{next.taxBasisPoints=Math.round(Number(data.get('tax'))*100);});
-      status('Tax rate saved.');
+      save(next=>saveGst(next,{rate:data.get('tax'),gstin:data.get('gstin'),fssai:data.get('fssai')}));
+      render(); status('GST details saved.');
+    } else if (form.id==='category-tax-form') {
+      const count=save(next=>saveCategoryTax(next,data.get('category'),data.get('rate'),data.get('hsn')));
+      form.reset(); status('Tax rate saved for '+count+' items.');
     }
   } catch (error) {
     const message=form.querySelector('.form-error');

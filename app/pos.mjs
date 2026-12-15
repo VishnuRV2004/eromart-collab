@@ -23,6 +23,8 @@ export function openOrder(state, mode, table, location=mainKitchen) {
   while (slots.has(number)) number++;
   order.number = number;
   order.taxBasisPoints = state.taxBasisPoints;
+  if (state.taxOff) order.untaxed=true;
+  else if (state.gst?.gstin) order.gst=true;
   order.location=location;
   state.orders.push(order);
   return order;
@@ -187,12 +189,31 @@ export function changeTable(state, order, table) {
   }
 }
 
+// Splits the bill by tax rate after sharing the discount across lines.
+// GST bills round each half, so CGST and SGST are always equal.
+export function taxGroups(order, taxBasisPoints) {
+  if (order.untaxed) return [];
+  const subtotal = order.lines.reduce((total, line) => total + line.price * line.qty, 0);
+  const discount = Math.min(subtotal,order.discount || 0);
+  const groups = new Map();
+  let position = 0;
+  for (const line of order.lines) {
+    const end = position+line.price*line.qty;
+    const rate = line.taxBasisPoints ?? order.taxBasisPoints ?? taxBasisPoints;
+    const net = line.price*line.qty-(prorated(discount,end,subtotal)-prorated(discount,position,subtotal));
+    groups.set(rate,(groups.get(rate) ?? 0)+net);
+    position = end;
+  }
+  return [...groups].map(([rate,taxable]) => ({rate,taxable,
+    tax:order.gst ? 2*Math.round(taxable*rate/20000) : Math.round(taxable*rate/10000)}));
+}
+
 export function amount(order, taxBasisPoints) {
   const subtotal = order.lines.reduce((total, line) => total + line.price * line.qty, 0);
   const discount = order.discount || 0;
   if (!Number.isSafeInteger(discount) || discount < 0) throw new Error('Enter a valid discount.');
   const appliedDiscount = Math.min(subtotal, discount);
-  const tax = Math.round((subtotal - appliedDiscount) * (order.taxBasisPoints ?? taxBasisPoints) / 10000);
+  const tax = taxGroups(order,taxBasisPoints).reduce((total,group)=>total+group.tax,0);
   return { subtotal, ...(appliedDiscount ? { discount:appliedDiscount } : {}), tax, total: subtotal - appliedDiscount + tax };
 }
 
@@ -201,7 +222,8 @@ export function addLine(order, product) {
   const line = order.lines.find(item => item.id === product.id);
   if (stockedDish(product)) checkQuantity(product, (line?.qty || 0) + 1);
   if (line) { line.qty++; return; }
-  order.lines.push({ id: product.id, name: product.name, names:product.names, price: product.price, qty: 1, sent: 0, category:product.category, hsn:product.hsn });
+  order.lines.push({ id: product.id, name: product.name, names:product.names, price: product.price, qty: 1, sent: 0, category:product.category, hsn:product.hsn,
+    ...(product.taxBasisPoints===undefined?{}:{taxBasisPoints:product.taxBasisPoints}) });
 }
 
 export function makeTicket(state, order) {
@@ -327,6 +349,7 @@ export const receiptTenders = receipt => receipt.tenders ?? [{ method:receipt.me
 export function saveCustomer(state, fields, id) {
   const name=fields.name.trim();
   const phone=fields.phone.trim();
+  const gstin=fields.gstin ?? '';
   const digits=phone.replace(/\D/g,'');
   if (!name || !Number.isSafeInteger(fields.limit) || fields.limit<0 || (phone && !digits)) {
     throw new Error('Enter a customer name, valid phone if provided, and credit limit.');
@@ -339,6 +362,7 @@ export function saveCustomer(state, fields, id) {
   const values={name,phone,limit:fields.limit};
   const saved=customer ?? {id:crypto.randomUUID()};
   Object.assign(saved,values);
+  if (gstin) saved.gstin=gstin; else delete saved.gstin;
   if (!customer) state.customers.push(saved);
   return saved;
 }
@@ -408,11 +432,12 @@ export function settle(state, order, method, received, split = [], customerId, g
   const plan=planStock(state,order);
   const id='E'+String(state.nextNumber).padStart(5,'0');
   const consumed=commitUsage(state,plan,'Sale',id,order.mode);
-  const lines=order.lines.map(({prepared,...line},index)=>({...structuredClone(line),
+  const lines=order.lines.map(({prepared,...line},index)=>({...structuredClone(line),taxBasisPoints:line.taxBasisPoints ?? order.taxBasisPoints ?? state.taxBasisPoints,
     inventoryUses:[...(prepared ?? []),...(consumed.has(order.lines[index])?[consumed.get(order.lines[index])]:[])]}));
   const receipt = { ...totals, id, orderId: order.id, location:order.location ?? mainKitchen,
     mode: order.mode, table: order.table, lines, method, tenders:[...structuredClone(payments),...(advance?[{method:'Advance',amount:advance}]:[])],
     ...(advance?{advances:structuredClone(order.advances)}:{}),
+    taxes:taxGroups(order,state.taxBasisPoints), ...(order.gst&&state.gst?.gstin?{gstin:state.gst.gstin,...(customer?.gstin?{customerGstin:customer.gstin}:{})}:{}),
     customerId:customer?.id, customerName:customer?.name, customerPhone:customer?.phone, ...(gateway?{gateway:{id:gateway.id,paymentId:gateway.paymentId}}:{}),
     shiftId:state.shifts?.find(shift => !shift.closedAt)?.id, change: cash ? received - cash.amount : 0,
     createdAt: new Date().toISOString(), status: method==='Credit'?'Credit':'Paid' };
@@ -465,7 +490,12 @@ export function quoteReturn(state, receipt, quantities) {
   const previous = state.refunds.filter(refund => refund.receiptId === receipt.id);
   let position = 0;
   const lines = [];
+  const groups = new Map((receipt.taxes ?? []).map(group=>[group.rate,{...group,position:0}]));
   for (const line of returnableLines(state, receipt)) {
+    const group = groups.get(line.taxBasisPoints);
+    const net = count => line.price*count-(prorated(receipt.discount ?? 0,position+line.price*count,receipt.subtotal)-prorated(receipt.discount ?? 0,position,receipt.subtotal));
+    // Tax follows the line's own rate, in equal CGST and SGST halves on GST bills.
+    const taxTo = count => receipt.gstin ? 2*prorated(group.tax/2,group.position+net(count),group.taxable) : prorated(group.tax,group.position+net(count),group.taxable);
     const qty = quantities.get(line.id) ?? 0;
     if (!Number.isSafeInteger(qty) || qty < 0 || qty > line.remaining) {
       throw new Error(`Enter up to ${line.remaining} for ${line.name}.`);
@@ -475,8 +505,11 @@ export function quoteReturn(state, receipt, quantities) {
       const end = start + line.price*qty;
       const share = value => prorated(value,end,receipt.subtotal) - prorated(value,start,receipt.subtotal);
       lines.push({ id:line.id, name:line.name, qty, stockUsed:line.stockUsed, inventoryParts:line.inventoryUses?portionInventory(line,line.returned,qty):undefined,
-        subtotal:line.price*qty, discount:share(receipt.discount ?? 0), tax:share(receipt.tax) });
+        subtotal:line.price*qty, discount:share(receipt.discount ?? 0),
+        tax:!receipt.taxes?share(receipt.tax):group?taxTo(line.returned+qty)-taxTo(line.returned):0,
+        ...(receipt.taxes?{rate:line.taxBasisPoints,hsn:line.hsn}:{}) });
     }
+    if (group) group.position += net(line.qty);
     position += line.price*line.qty;
   }
   if (!lines.length) throw new Error('Choose at least one item to return.');

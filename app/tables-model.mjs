@@ -263,10 +263,12 @@ export function transferDiningOrder(state, id, targetId, merge = false) {
       const existing = destination.lines.find((row) => row.id === line.id);
       if (
         existing &&
-        (existing.price !== line.price || existing.modifier !== line.modifier)
+        (existing.price !== line.price ||
+          existing.modifier !== line.modifier ||
+          existing.taxBasisPoints !== line.taxBasisPoints)
       )
         throw new Error(
-          "Items with different prices or instructions must be billed separately.",
+          "Items with different prices, tax rates or instructions must be billed separately.",
         );
     }
     for (const line of order.lines) {

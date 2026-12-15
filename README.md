@@ -26,11 +26,21 @@ A prepared cancellation or cooked return contributes to waste. It leaves raw sto
 
 In **Stock → Suppliers**, add your supplier, then create and approve an order under **Purchase orders**. Post each delivery with its supplier reference and the quantities received. An approved order starts affecting stock with its first delivery. Optional batch and expiry details stay with that delivery. Cancelling the remaining order quantity preserves units already received.
 
+## GST and tax
+
+Open **Settings → GST and tax**. **Charge tax on bills** switches tax on or off for new and open bills. Saved rates are kept while it is off. Finished bills, booked cakes and bills with a pending online payment do not change.
+
+Set the shop rate, then set different rates for a whole menu category here or for one item under **Menu**. A blank item rate uses the shop rate. Prices are before tax. A change to a menu rate applies to items added to bills afterwards. Confirm your rates and HSN codes with your accountant.
+
+With a GSTIN saved, bills print as a tax invoice or bill of supply, with CGST and SGST for each rate. Save a customer's GSTIN under **Customers** and select that customer on the bill to print it. **Reports → GST report** totals sales less returns by rate and by HSN, and **Export GST CSV** lists every invoice and credit note. Cake advances are reported at pickup, when the bill is made.
+
+The composition scheme, IGST, e-invoicing and tax-inclusive prices are not supported.
+
 ## Advance cake orders
 
 Open **Cake orders** to book a cake with its pickup time, weight, flavour, message, design photo and an advance. **Send to kitchen** creates a kitchen ticket when baking should start. The order shows **Ready** when the kitchen marks that ticket ready. **Collect and bill** takes the balance and creates the receipt.
 
-An advance counts in the cash drawer, payment totals and journal on the day it is taken. The sale and its tax count on the pickup day, when the bill shows the advance as already paid. The tax rate is fixed at booking. When an order is cancelled, enter the amount refunded. Any amount kept is posted to **Cancelled order income**.
+An advance counts in the cash drawer, payment totals and journal on the day it is taken. The sale and its tax count on the pickup day, when the bill shows the advance as already paid. Each booking has its own tax rate, and the tax switch does not change orders already booked. When an order is cancelled, enter the amount refunded. Any amount kept is posted to **Cancelled order income**.
 
 Custom cakes do not deduct ingredients. Record their ingredients under **Stock**. Credit accounts and online payment links are not available for cake orders.
 

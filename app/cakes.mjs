@@ -1,8 +1,9 @@
 import {amount,settle,tenders} from './pos.mjs';
 import {mainKitchen} from './kitchen.mjs';
+import {taxFields} from './gst.mjs';
 
 const total=rows=>rows.reduce((value,row)=>value+row.total,0);
-export const cakeTotal=order=>amount({lines:[{price:order.price,qty:1}],taxBasisPoints:order.taxBasisPoints},0).total;
+export const cakeTotal=order=>amount({lines:[{price:order.price,qty:1}],taxBasisPoints:order.taxBasisPoints,untaxed:order.untaxed,gst:order.gst},0).total;
 const payments=(state,order)=>state.advances.filter(row=>row.orderId===order.id && row.kind!=='Kept');
 export const cakePaid=(state,order)=>total(payments(state,order));
 export const cakeDue=(state,order)=>cakeTotal(order)-cakePaid(state,order);
@@ -41,15 +42,17 @@ export function saveCakeOrder(state,fields,{id,advance=0,method,operationId}={},
   const existing=!id && operationId && state.cakeOrders.find(row=>row.operationId===operationId);
   if (existing) return existing;
   const order=id?openCake(state,id):{id:crypto.randomUUID(),number:'A'+String(state.cakeOrders.length+1).padStart(5,'0'),operationId,
-    status:'Open',taxBasisPoints:state.taxBasisPoints,createdAt:now.toISOString()};
+    status:'Open',taxBasisPoints:state.taxBasisPoints,createdAt:now.toISOString(),...taxFields(state)};
   const values={customerName:fields.customerName.trim(),phone:fields.phone.trim(),pickupAt:fields.pickupAt,name:fields.name.trim(),
-    flavour:fields.flavour.trim(),weight:fields.weight,eggless:Boolean(fields.eggless),message:fields.message.trim(),notes:fields.notes.trim(),price:fields.price};
+    flavour:fields.flavour.trim(),weight:fields.weight,eggless:Boolean(fields.eggless),message:fields.message.trim(),notes:fields.notes.trim(),price:fields.price,
+    hsn:(fields.hsn ?? order.hsn ?? '').trim(),taxBasisPoints:fields.taxBasisPoints ?? order.taxBasisPoints};
   if (!values.customerName || !/\d{6}/.test(values.phone.replace(/\D/g,''))) throw new Error('Enter the customer name and phone number.');
   if (!values.name) throw new Error('Enter the cake name.');
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(values.pickupAt) || Number.isNaN(Date.parse(values.pickupAt))) throw new Error('Choose a pickup date and time.');
   if (values.pickupAt!==order.pickupAt && new Date(values.pickupAt)<=now) throw new Error('Choose a pickup time in the future.');
   if (!Number.isSafeInteger(values.weight) || values.weight<1 || values.weight>100000) throw new Error('Enter a weight up to 100 kg.');
   if (!Number.isSafeInteger(values.price) || values.price<1) throw new Error('Enter the cake price.');
+  if (values.hsn && !/^\d{4,8}$/.test(values.hsn)) throw new Error('Enter an HSN code with 4 to 8 digits.');
   if (cakeTotal({...order,...values})<(id?cakePaid(state,order):0)) throw new Error('The price cannot be lower than the advance already paid.');
   Object.assign(order,values);
   if (!id) {
@@ -89,8 +92,8 @@ export function collectCake(state,id,method,received) {
   const order=openCake(state,id);
   if (cakeDue(state,order) && !tenders.includes(method)) throw new Error('Choose cash, card or UPI for the balance.');
   const advances=tenders.map(name=>({method:name,amount:total(payments(state,order).filter(row=>row.method===name))})).filter(row=>row.amount);
-  const receipt=settle(state,{id:order.id,mode:'Pickup',table:null,taxBasisPoints:order.taxBasisPoints,advances,
-    lines:[{id:'cake-'+order.number,name:order.name+' · '+order.weight/1000+' kg',price:order.price,qty:1,sent:1,category:'Cakes'}]},cakeDue(state,order)?method:'Cash',received);
+  const receipt=settle(state,{id:order.id,mode:'Pickup',table:null,taxBasisPoints:order.taxBasisPoints,untaxed:order.untaxed,gst:order.gst,advances,
+    lines:[{id:'cake-'+order.number,name:order.name+' · '+order.weight/1000+' kg',price:order.price,qty:1,sent:1,category:'Cakes',hsn:order.hsn}]},cakeDue(state,order)?method:'Cash',received);
   Object.assign(receipt,{customerName:order.customerName,customerPhone:order.phone});
   order.status='Collected';
   order.receiptId=receipt.id;
