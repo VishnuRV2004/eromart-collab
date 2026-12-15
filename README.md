@@ -26,6 +26,14 @@ A prepared cancellation or cooked return contributes to waste. It leaves raw sto
 
 In **Stock → Suppliers**, add your supplier, then create and approve an order under **Purchase orders**. Post each delivery with its supplier reference and the quantities received. An approved order starts affecting stock with its first delivery. Optional batch and expiry details stay with that delivery. Cancelling the remaining order quantity preserves units already received.
 
+## Backup and restore
+
+Open **Settings → Backup and restore**. **Download backup** saves one file with bills, customers, stock, menu, settings and product photos. In Edge or Chrome, **Choose automatic backup folder** writes a file per day to that folder, when the register opens and every hour while it stays open. Choose a folder that syncs to the cloud or a USB drive to keep a copy outside the computer. If the browser asks for folder access again after a restart, use **Resume automatic backup**.
+
+To restore, choose a backup file, compare its record counts with the current register, and confirm. The current data is downloaded first, then replaced. Backups are not encrypted and contain customer names and phone numbers. The owner sync access key is left out, so enter it again when you restore on another computer. Sidebar layout and register language are not included.
+
+The owner server keeps its synced sales history. If a restored backup is missing bills that were already synced, sync stops with an error because those bills are no longer on the register.
+
 ## Kitchen Inventory modes
 
 Open **Settings → Kitchen Inventory**. **Basic** starts with Main kitchen. Use **Stock → Purchases → Add purchase** for direct receipts, and **Stock → Profit & reports** to see net sales, weighted-average stock consumption, waste, and entered expenses. Dish margins are estimates. Shared expenses are allocated by portions sold in the selected period.

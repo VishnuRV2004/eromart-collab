@@ -111,3 +111,32 @@ export function loadVisiblePhotos(root) {
   },{rootMargin:'160px'});
   for (const image of root.querySelectorAll('img[data-item-photo]')) observer.observe(image);
 }
+
+export async function exportPhotos() {
+  const ids=await listPhotoIds();
+  const blobs=await photoStore('readonly',store=>store.getAll());
+  const entries=await Promise.all(blobs.map((blob,index)=>new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve([ids[index],reader.result]);
+    reader.onerror=()=>reject(new Error('A product photo could not be read.'));
+    reader.readAsDataURL(blob);
+  })));
+  return Object.fromEntries(entries);
+}
+
+export function decodePhotos(photos) {
+  return Object.entries(photos).map(([id,url])=>{
+    const match=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(url);
+    if (!match) throw new Error('This backup contains an invalid product photo.');
+    return [id,new Blob([Uint8Array.from(atob(match[2]),char=>char.charCodeAt(0))],{type:match[1]})];
+  });
+}
+
+export async function replacePhotos(entries) {
+  await photoStore('readwrite',store=>{
+    const request=store.clear();
+    for (const [id,blob] of entries) store.put(blob,id);
+    return request;
+  });
+  for (const id of [...urls.keys()]) releasePhoto(id);
+}

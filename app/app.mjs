@@ -3,15 +3,16 @@ import { initialState, openOrder, modes, tenders, amount, addLine, makeTicket, s
   returnableLines, quoteReturn, saveSupplier, savePurchase, changePurchase, receivePurchase, cancelSentItem,
   ingredientUnits, saveIngredient, saveRecipe, availableUnits, saveCustomer, creditDue, customerDue, collectCredit,
   confirmPreparation, advanceTicket, setTicketItemDone, cancelKitchenTicket, recallKitchenTicket, assignCustomer, changeTable } from './pos.mjs';
-import { defaultKitchen, mainKitchen, kitchenSettings, kitchenName, stockedDish, stockPosition, stockAlert, stockItems,
+import { mainKitchen, kitchenSettings, kitchenName, stockedDish, stockPosition, stockAlert, stockItems,
   saveKitchenSettings, addLocation, setReorderPoint, quickPurchase, transferInventory, finishTransfer, recordExpense,
   estimateRecipe, recipeDemand, prepareBatch, kitchenProfit, requestStockCount, resolveStockCount, ingredientVariance } from './kitchen.mjs';
 import { accountingJournal, kitchenWorkspaces, applyRegisterWork } from './accounts.mjs';
-import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto } from './photos.mjs';
+import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto, exportPhotos, decodePhotos, replacePhotos } from './photos.mjs';
 import { locales, registerLanguage, translate } from './locale.mjs';
 import { saleReceipt, collectionReceipt, kitchenReceipt } from './receipt.mjs';
 import {mountTables} from './tables-view.mjs';
-import {diningRoom,ensureDining,tableStatus} from './tables-model.mjs';
+import {diningRoom,tableStatus} from './tables-model.mjs';
+import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
 
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
@@ -39,21 +40,7 @@ const defaultMenu = await fetch('/menu.json').then(response => response.json());
 let state;
 try {
   state = JSON.parse(localStorage.getItem(storageKey)) || initialState(defaultMenu);
-  if (!Array.isArray(state.menu) || !Array.isArray(state.orders) || !Array.isArray(state.receipts) || !Array.isArray(state.tickets)) {
-    throw new Error('Invalid local data.');
-  }
-  state.stockMovements ??= [];
-  state.shifts ??= [];
-  state.refunds ??= [];
-  state.suppliers ??= [];
-  state.purchases ??= [];
-  state.ingredients ??= [];
-  state.customers ??= [];
-  state.collections ??= [];
-  state.workResults ??= {};
-  state.kitchen ??= defaultKitchen();
-  ensureDining(state);
-  state.orders.forEach((order, index) => { order.number ??= index + 1; });
+  normalizeState(state);
   if (state.sync && state.sync.officeSchema!==1) {
     state.sync.officeSchema=1;
     state.sync.revision++;
@@ -143,6 +130,8 @@ let disposeTables;
 const tablePreferences={};
 let dashboardMetric='gross', dashboardSearch='', dashboardPayment='', dashboardPage=1;
 let installEvent;
+const lastBackupKey='eromart.register.last-backup';
+let backupDirectory, backupProblem='', backupBusy=false, pendingRestore;
 let syncTimer, syncing=false, syncError='', paymentBusy=false, workBusy=false;
 
 function status(message) {
@@ -1079,6 +1068,97 @@ function receiveEditor(order) {
     rows+'<p>Enter only the units in this delivery. First receipt starts tracking an item without a stock count.</p>'+
     '<p class="form-error" role="alert" hidden></p><div class="dialog-actions">'+btn('Back','purchase-view:'+order.id)+'<button class="primary">Post delivery</button></div></form>');
 }
+function backupLabel() {
+  const last=localStorage.getItem(lastBackupKey);
+  return (last?'Last backup '+time(last)+'. ':'No backup yet. ')+
+    (backupProblem || (backupDirectory?'Automatic daily backup is on in the folder “'+backupDirectory.name+'”.':'Automatic backup is off.'));
+}
+function backupSettings() {
+  return '<section class="panel setting"><h2>Backup and restore</h2><p data-backup-status>'+escape(backupLabel())+'</p>'+
+    '<p>Backups include bills, customers, stock, menu and photos. Customer phone numbers are readable in the file, so keep it private. A copy outside this computer protects you if the computer fails.</p>'+
+    '<div class="controls">'+btn('Download backup','backup-download',true)+
+    (window.showDirectoryPicker?btn(backupDirectory?'Change backup folder':'Choose automatic backup folder','backup-folder'):'')+
+    (backupDirectory&&backupProblem?btn('Resume automatic backup','backup-resume'):'')+
+    (backupDirectory?btn('Turn off automatic backup','backup-off'):'')+'</div>'+
+    '<form id="restore-form"><label>Restore from a backup file<input name="backup" type="file" accept=".json,application/json" required></label>'+
+    '<button>Check backup</button>'+formError+'</form></section>';
+}
+async function backupText() {
+  return createBackup(state,await exportPhotos());
+}
+function backupDone() {
+  localStorage.setItem(lastBackupKey,new Date().toISOString());
+}
+function refreshBackup() {
+  if (page==='Settings' && !modal.open && !document.activeElement?.matches('input,select,textarea')) render();
+  else for (const label of document.querySelectorAll('[data-backup-status]')) label.textContent=backupLabel();
+}
+async function downloadBackup(prefix='eromart-backup-') {
+  const url=URL.createObjectURL(new Blob([await backupText()],{type:'application/json'}));
+  const anchor=document.createElement('a');
+  anchor.href=url;
+  anchor.download=prefix+localDay()+'.json';
+  anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+async function autoBackup(ask=false) {
+  if (!backupDirectory || backupBusy) return;
+  backupBusy=true;
+  try {
+    const access={mode:'readwrite'};
+    let permission=await backupDirectory.queryPermission(access);
+    if (permission!=='granted' && ask) permission=await backupDirectory.requestPermission(access);
+    if (permission!=='granted') throw new Error('Automatic backup is paused. Open Settings and choose Resume automatic backup.');
+    await writeBackup(backupDirectory,'eromart-backup-'+localDay()+'.json',await backupText());
+    backupDone();
+    backupProblem='';
+  } catch (error) {
+    const message=error.message.startsWith('Automatic backup')?error.message:'Automatic backup failed. Check the backup folder in Settings.';
+    if (message!==backupProblem) status(message);
+    backupProblem=message;
+  } finally { backupBusy=false; }
+  refreshBackup();
+}
+async function backupAction(key) {
+  try {
+    if (key==='backup-download') { await downloadBackup(); backupDone(); refreshBackup(); status('Backup downloaded.'); }
+    else if (key==='backup-folder') {
+      const folder=await window.showDirectoryPicker({id:'eromart-backup',mode:'readwrite',startIn:'documents'});
+      await rememberFolder(folder);
+      backupDirectory=folder; backupProblem='';
+      await autoBackup(true);
+      if (!backupProblem) status('Automatic backup is on.');
+    } else if (key==='backup-resume') await autoBackup(true);
+    else if (key==='backup-off') { await forgetFolder(); backupDirectory=undefined; backupProblem=''; refreshBackup(); status('Automatic backup is off.'); }
+  } catch (error) { if (error.name!=='AbortError') status(error.message); }
+}
+async function checkRestore(file) {
+  const backup=readBackup(await file.text());
+  pendingRestore={state:backup.state,photos:decodePhotos(backup.photos)};
+  restoredState(state,backup.state);
+  const row=(label,value,current)=>'<tr><td>'+label+'</td><td>'+value+'</td><td>'+current+'</td></tr>';
+  openModal('Restore this backup?','<p>Backup from <b>'+time(backup.createdAt)+'</b>. Restoring replaces everything on this register, including bills made after that time.</p>'+
+    '<div class="table-wrap"><table><thead><tr><th></th><th>Backup</th><th>Now</th></tr></thead><tbody>'+
+    [['Receipts','receipts'],['Open bills','orders'],['Customers','customers'],['Menu items','menu']].map(([label,key])=>row(label,backup.state[key].length,state[key].length)).join('')+
+    row('Photos',pendingRestore.photos.length,photoIds.size)+'</tbody></table></div>'+
+    '<p>Your current data is downloaded first as a safety copy.</p><form id="restore-confirm-form">'+formError+
+    '<div class="dialog-actions">'+btn('Cancel','close')+'<button class="primary">Replace register data</button></div></form>');
+}
+async function restoreBackup(form) {
+  const submit=form.querySelector('.primary');
+  if (submit.disabled) return;
+  submit.disabled=true;
+  try {
+    await downloadBackup('eromart-before-restore-');
+    const previous=state;
+    persist(restoredState(previous,pendingRestore.state));
+    try { await replacePhotos(pendingRestore.photos); }
+    catch (error) { persist(previous); throw error; }
+    openModal('Backup restored','<p>Reloading the register…</p>');
+    // The delay lets the browser start saving the safety copy before the page goes away.
+    setTimeout(()=>location.reload(),1500);
+  } finally { submit.disabled=false; }
+}
 function settings() {
   const receipt = state.receiptSettings ?? {};
   return header('Register settings','Configure the demo register on this device.',btn('Kitchen Inventory','kitchen-settings'))+
@@ -1093,6 +1173,7 @@ function settings() {
       <label>Paper size<select name="paper">${['58 mm','80 mm','A4'].map(size=>`<option${size===(receipt.paper ?? '80 mm')?' selected':''}>${size}</option>`).join('')}</select></label>
       <label class="check"><input name="hsn" type="checkbox" ${receipt.hsn?'checked':''}> Show HSN</label>
       <button class="primary">Save print settings</button></form></section>`+
+    backupSettings()+
     '<section class="panel setting"><h2>Owner sync</h2><p data-sync-status>'+escape(syncLabel())+'</p>'+
     (state.sync?.paymentMode?'<p>Razorpay '+escape(state.sync.paymentMode)+' mode available.</p>':'')+
     '<form id="sync-form"><label>Server address (optional)<input name="server" type="url" placeholder="Use this server" value="'+escape(state.sync?.server)+'"></label>'+
@@ -1541,6 +1622,7 @@ function handleAction(action) {
     case 'payment-check': runOnline(state.orders.find(order=>order.id===id),'check'); break;
     case 'payment-cancel': runOnline(state.orders.find(order=>order.id===id),'cancel'); break;
     case 'owner-sync': onlineTick(); break;
+    case 'backup-download': case 'backup-folder': case 'backup-resume': case 'backup-off': backupAction(key); break;
     case 'kitchen-settings': {
       const settings=state.kitchen;
       kitchenEditor('Kitchen Inventory settings','kitchen-settings-form',
@@ -1860,6 +1942,10 @@ document.addEventListener('submit', async event=>{
         if (form.isConnected) { modal.close(); render(); }
         status('Photo saved.');
       } finally { submit.disabled=false; delete form.dataset.busy; }
+    } else if (form.id==='restore-form') {
+      await checkRestore(data.get('backup'));
+    } else if (form.id==='restore-confirm-form') {
+      await restoreBackup(form);
     } else if (form.id==='sync-form') {
       await connectRegister(form,data);
     } else if (form.id==='payment-form') {
@@ -2039,6 +2125,7 @@ if ('serviceWorker' in navigator) {
 window.addEventListener('online',onlineTick);
 window.addEventListener('offline',updateSyncLabel);
 setInterval(onlineTick,12000);
+setInterval(autoBackup,60*60*1000);
 setInterval(updateKitchenClock,1000);
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&kitchenExpanded&&!modal.open) {
@@ -2051,4 +2138,5 @@ listPhotoIds().then(ids=>{
   photoIds=new Set([...ids,...photoIds]);
   if (ids.length&&page==='Register'&&!modal.open) render();
 }).catch(()=>{});
+backupFolder().then(folder=>{ backupDirectory=folder; return autoBackup(); }).catch(()=>{});
 onlineTick();
