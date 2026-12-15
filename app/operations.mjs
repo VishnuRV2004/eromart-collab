@@ -125,8 +125,10 @@ function staffWorkspace() {
     form('My time entry','time',field('Work date','date','date','required value="'+today()+'"')+
       field('Minutes worked','minutes','number','required min="1" max="1440" step="1"'),'Submit time')+
     table('My work log',['Work date','Minutes','Status'],time.map(row=>[row.date,row.minutes,row.locked?'In payroll':'Submitted']))+
-    (role!=='stock'?table('Kitchen tickets',['Ticket','Table','Items','Status','Actions'],tickets.map(row=>[
-      escape(row.id),escape(row.table ?? '—'),escape(row.items.map(item=>item.qty+' × '+item.name).join(', ')),escape(row.status),
+    (role!=='stock'?table('Kitchen tickets',['Ticket','Order / table','Items','Status','Actions'],tickets.map(row=>[
+      escape(row.id)+(row.dueAt?'<br><small>Pickup '+escape(new Date(row.dueAt).toLocaleString('en-IN'))+'</small>':''),
+      escape(row.table ?? row.mode ?? '—'),row.items.map(item=>escape(item.qty+' × '+item.name)+
+        (item.modifier?'<br><small>'+escape(item.modifier)+'</small>':'')).join('<br>')+(row.note?'<p>'+escape(row.note)+'</p>':''),escape(row.status),
       action(row.kind==='Cancellation'?'Acknowledge cancellation':({New:'Mark preparing',Preparing:'Mark ready',Ready:'Mark served'}[row.status] ?? 'Advance'),'ticket',row.id)
     ])):'')+
     (role!=='kitchen'?table('Stock counts',['Item','On hand','Actions'],stock.map(row=>[

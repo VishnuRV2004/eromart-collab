@@ -6,6 +6,8 @@ Eromart POS is a local-first bakery and restaurant register for Windows desktops
 
 The compact dashboard shows sales, refunds, collections, credit, order channels, kitchen activity and stock alerts. Quick actions open billing, tables, the kitchen, supplier orders, customer creation and menu maintenance. Dates and register status share the page heading to leave more space for work. See the [validation notes](docs/validation.md) for coverage and current limits.
 
+In **Menu → Create category**, save a category before adding any items. Existing menu categories are also offered when editing an item. Names are matched without case differences, and created categories appear in the billing filters and register backups.
+
 ## Run on Windows
 
 Install Node.js 20 or newer, open the repo folder, and double-click **Start Eromart.cmd** or run `npm start`. Open http://127.0.0.1:4173 in Edge or Chrome. Use the browser's install option to open Eromart in its own desktop window. After the app loads and caches its files, it can reopen in the same browser profile without the internet or the local server. All demo records are kept in that profile.
@@ -31,6 +33,8 @@ In **Stock → Suppliers**, add your supplier, then create and approve an order 
 Open **Cake orders** to book a cake with its pickup time, weight, flavour, message, design photo and an advance. **Send to kitchen** creates a kitchen ticket when baking should start. The order shows **Ready** when the kitchen marks that ticket ready. **Collect and bill** takes the balance and creates the receipt.
 
 An advance counts in the cash drawer, payment totals and journal on the day it is taken. The sale and its tax count on the pickup day, when the bill shows the advance as already paid. The tax rate is fixed at booking. When an order is cancelled, enter the amount refunded. Any amount kept is posted to **Cancelled order income**.
+
+Changing the cake or its instructions sends an existing preparation ticket back to **New** and keeps the previous details in its revision history. Customer and price edits keep its preparation status. A kitchen cancellation is shown separately from a customer cancellation: resend the ticket before collecting the cake. Closed order prints show either zero balance due and the final bill reference, or the amount retained after cancellation. Staff kitchen tickets include the cake weight, flavour, message and pickup time. See the [cake flow validation](docs/cake-flow-validation.md).
 
 Custom cakes do not deduct ingredients. Record their ingredients under **Stock**. Credit accounts and online payment links are not available for cake orders.
 
