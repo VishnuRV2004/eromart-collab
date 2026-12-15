@@ -58,6 +58,20 @@ Changing the cake or its instructions sends an existing preparation ticket back 
 
 Custom cakes do not deduct ingredients. Record their ingredients under **Stock**. Credit accounts and online payment links are not available for cake orders.
 
+## Daily closing and counter tools
+
+Open **Daily closing** at the end of service: review the figures, choose **Count cash**, enter the physical cash count and save. A cash difference needs a note. Confirm any unpaid balances before carrying them forward. Pending online payments must be resolved first. Save first, then print whenever needed from closing history; **Show older closings** opens earlier records.
+
+Today's sales and money received are separate. Credit bills count as sales; collecting an older debt counts as money received. Cake advances count when received, while the full cake sale counts at pickup and only the remaining payment enters the drawer again. Sales refunds and advance refunds have separate totals. Unpaid restaurant bills, credit and future cake balances remain open. Drawer cash includes the current shift's opening float and cash movements, even if that shift spans midnight. Without an open shift it shows cash since the last closing today, or since midnight. Closing records are local snapshots included in backups; they do not create another sale or delete bills. After closing, record the next opening float to start the next drawer period.
+
+**Cake orders** has Today, Tomorrow and Overdue pickup filters. **Share confirmation** opens a recipient and message preview; **Continue to WhatsApp** opens a draft for the user to send. Nothing is sent automatically. Ten-digit Indian mobile numbers get the `91` country code; other numbers need their country code.
+
+In **Menu → Meal combos**, create a meal price and one to five choices. Select the items in each choice, their quantity and any optional extra charge. Billing shows the available meals above the item grid. The meal price is allocated exactly across the chosen items before tax. Each chosen product retains its own stock, recipe and return history. Unsent meals can be removed together; already-sent components use the existing kitchen cancellation flow. Prepared food returns remain waste, not reusable ingredients.
+
+The existing **Settings → Cashier login** controls these tools too. Cashiers can close the drawer, handle cake instructions and add configured combos. Existing cake price/weight changes, credit limits, meal definitions and table setup require a manager's approval, recorded in Staff activity. The closing records who counted the drawer. Use **Lock** to switch users; there is no separate owner-PIN setup for these tools.
+
+See [counter workflow validation](docs/counter-workflow-validation.md) for the tested scenarios.
+
 ## Backup and restore
 
 Open **Settings → Backup and restore**. **Download backup** saves one file with bills, customers, stock, menu, settings and product photos. In Edge or Chrome, **Choose automatic backup folder** writes a file per day to that folder, when the register opens and every hour while it stays open. Choose a folder that syncs to the cloud or a USB drive to keep a copy outside the computer. If the browser asks for folder access again after a restart, use **Resume automatic backup**.

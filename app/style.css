@@ -421,6 +421,44 @@ dialog{width:min(500px,calc(100vw - 30px));border:0;border-radius:15px;padding:2
 .dashboard-modal-receipts { max-height:50vh; overflow:auto; }
 
 /* Receipt typography is shared by the on-screen paper preview and printing. */
+.closing-steps { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0 0 16px; counter-reset: closing; }
+.closing-steps li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; color: var(--muted); background: var(--quiet); font-size: 13px; counter-increment: closing; }
+.closing-steps li::before { content: counter(closing); font-weight: 600; }
+.closing-steps li[aria-current] { background: var(--blue-pale); color: var(--navy); font-weight: 600; }
+.closing-metrics .metric { min-height: 100px; padding: 16px; }
+.closing-metrics .metric > span { font-size: 13px; }
+.closing-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin-bottom: 16px; }
+.closing-details { padding: 20px; margin-bottom: 16px; }
+.closing-grid .closing-details { margin: 0; }
+.closing-details h2 { margin-bottom: 12px; }
+.closing-details p { font-size: 13px; margin-block: 12px; }
+.closing-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; padding: 8px 0; flex-wrap: wrap; }
+.closing-row > strong { margin-left: auto; text-align: right; }
+.closing-details details { font-size: 13px; margin-block: 4px 12px; }
+.closing-details summary { cursor: pointer; padding-block: 8px; }
+.closing-history { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 12px; }
+.closing-history button { display: grid; justify-items: start; text-align: left; gap: 6px; }
+.closing-history span, .closing-history small { font-size: 12px; font-weight: 400; }
+#closing-form { display: grid; gap: 12px; max-width: 580px; }
+#closing-difference { padding: 12px; background: var(--quiet); border-radius: 8px; font-size: 14px; }
+.closing-success { background: var(--surface); }
+.combo-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 8px; margin-bottom: 12px; }
+.combo-cards:empty { display: none; }
+.combo-cards button { display: grid; justify-items: start; gap: 6px; background: #e4f3e9; text-align: left; padding: 14px; }
+.combo-cards small { font-weight: 400; }
+.combo-cards span { font-variant-numeric: tabular-nums; }
+#combo-form fieldset,#combo-pick-form fieldset { min-width: 0; margin: 0; border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: grid; gap: 10px; }
+#combo-form legend,#combo-pick-form legend { font-size: 14px; font-weight: 600; padding-inline: 4px; }
+#combo-groups { display: grid; gap: 16px; }
+.combo-options { max-height: 230px; overflow: auto; padding: 8px; display: grid; gap: 8px; }
+.combo-options .check { font-size: 13px; min-height: 36px; }
+.combo-choice { display: flex; align-items: center; gap: 10px; padding: 12px; min-height: 44px; background: var(--quiet); border-radius: 8px; }
+.combo-choice input { width: 18px; height: 18px; min-height: 18px; }
+.combo-choice:has(input:checked) { background: var(--blue-pale); }
+.combo-choice:has(input:disabled) { opacity: .6; }
+#share-form textarea { width: 100%; resize: vertical; font: inherit; color: var(--ink); padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+@media (max-width: 760px) { .closing-grid { grid-template-columns: minmax(0,1fr); } .closing-details { padding: 16px; } }
+@media (max-width: 440px) { .closing-metrics { grid-template-columns: minmax(0,1fr); } .closing-metrics .metric { min-height: auto; } }
 #receipt-settings textarea { font: inherit; color: var(--ink); background: #fff; border: 1px solid #bdcbe1; border-radius: 8px; padding: 9px 11px; max-width: 100%; resize: vertical; }
 .receipt-preview { padding: 16px; margin-bottom: 16px; border-radius: 8px; background: var(--quiet); }
 .print-body.receipt-sheet { width: min(76mm, 100%); margin: 0 auto; color: #111; background: #fff; font: 12px/1.45 "Segoe UI", Arial, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

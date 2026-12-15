@@ -50,7 +50,7 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
     '<table class="receipt-items"><thead><tr><th scope="col">Item / qty × rate</th><th scope="col">Amount (₹)</th></tr></thead><tbody>'+
     receipt.lines.map(line=>'<tr><td><b class="receipt-item-name">'+text(line.name)+'</b><span class="receipt-item-detail">'+
       line.qty+' × '+money(line.price)+(config.hsn?'<span class="receipt-hsn">HSN '+escape(line.hsn || '—')+'</span>':'')+
-      '</span>'+(receipt.cakeDetails?'<span class="receipt-item-detail">'+text([receipt.cakeDetails.flavour,receipt.cakeDetails.eggless?'Eggless':'With egg',
+      '</span>'+(line.comboName?'<span class="receipt-item-detail">'+text('Meal: '+line.comboName)+'</span>':'')+(receipt.cakeDetails?'<span class="receipt-item-detail">'+text([receipt.cakeDetails.flavour,receipt.cakeDetails.eggless?'Eggless':'With egg',
         receipt.cakeDetails.message&&'Message: '+receipt.cakeDetails.message].filter(Boolean).join(' · '))+'</span>':'')+
       '</td><td>'+decimal(line.qty*line.price)+'</td></tr>').join('')+'</tbody></table>'+
     '<p class="receipt-item-count">'+receipt.lines.length+(receipt.lines.length===1?' item':' items')+' · '+units+(units===1?' unit':' units')+'</p><section class="receipt-totals" aria-label="Bill totals">'+

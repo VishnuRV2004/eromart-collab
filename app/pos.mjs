@@ -7,7 +7,7 @@ export const tables = Array.from({length: 12}, (_, index) => 'T' + String(index 
 
 export function initialState(menu) {
   return { menu, orders: [], tickets: [], receipts: [], refunds: [], stockMovements: [], shifts: [],
-    suppliers: [], purchases: [], ingredients: [], customers: [], collections: [], cakeOrders: [], advances: [], categories: [], staff: [], approvals: [],
+    suppliers: [], purchases: [], ingredients: [], customers: [], collections: [], cakeOrders: [], advances: [], categories: [], staff: [], approvals: [], closings: [], combos: [],
     nextNumber: 1, nextTicket: 1, taxBasisPoints: 0, kitchen:defaultKitchen() };
 }
 
@@ -86,7 +86,7 @@ export function saveIngredient(state, name, unit, id, options={}) {
 export function saveRecipe(state, id, rows, options={}) {
   const product = stockItem(state,id);
   if (!product) throw new Error('Choose an item.');
-  if (state.orders.some(order=>order.lines.some(line=>line.id===id&&(order.gateway||line.prepared?.length)))) {
+  if (state.orders.some(order=>order.lines.some(line=>(line.productId ?? line.id)===id&&(order.gateway||line.prepared?.length)))) {
     throw new Error('Finish the open preparation or payment before changing this recipe.');
   }
   if (!product.unit&&!(options.productionOutput ?? product.productionOutput)&&stockedDish(product) && rows.length && (product.stock>0 || state.purchases.some(order =>
@@ -127,14 +127,22 @@ function preparedUnits(line) {
 function planStock(state, order, allowed, preparation=false) {
   const usage = new Map();
   const snapshots = new Map();
+  // Separate combo price lines still share one recipe yield and rounding boundary.
+  const portions = new Map();
+  for (const line of order.lines) {
+    const key=(line.location ?? order.location ?? mainKitchen)+':'+(line.productId ?? line.id);
+    portions.set(key,(portions.get(key) ?? 0)+preparedUnits(line));
+  }
   for (const line of order.lines) {
     const location=line.location ?? order.location ?? mainKitchen;
-    const product=state.menu.find(item=>item.id===line.id);
+    const product=state.menu.find(item=>item.id===(line.productId ?? line.id));
     const cooked=preparedUnits(line);
     const qty=Math.min(allowed?(allowed.get(line.id) ?? 0):line.qty,line.qty-cooked);
     if (!qty||(preparation&&(!product||stockedDish(product)))) continue;
-    const parts = product&&!stockedDish(product)?recipeDemand(product,qty,cooked):
+    const portionKey=location+':'+(line.productId ?? line.id);
+    const parts = product&&!stockedDish(product)?recipeDemand(product,qty,portions.get(portionKey) ?? 0):
       isTracked(product)?[{ id:product.id, qty }]:[];
+    portions.set(portionKey,(portions.get(portionKey) ?? 0)+qty);
     snapshots.set(line,{qty,parts,location,version:product?.recipeVersion});
     for (const part of parts) {
       const stock=stockItem(state,part.id);
@@ -228,8 +236,8 @@ export function addLine(order, product) {
 
 export function makeTicket(state, order) {
   const lines = order.lines.filter(line => line.qty > line.sent).map(line => ({
-    id:line.id,name: line.name, qty: line.qty - line.sent, category:line.category,
-    station:state.menu.find(item=>item.id===line.id)?.station, modifier:line.modifier ?? ''
+    id:line.id,productId:line.productId ?? line.id,name: line.name, qty: line.qty - line.sent, category:line.category,
+    station:state.menu.find(item=>item.id===(line.productId ?? line.id))?.station, modifier:line.modifier ?? ''
   }));
   if (!lines.length) throw new Error('Add an item before sending another kitchen ticket.');
   const ticket = { id: 'K' + String(state.nextTicket++).padStart(4, '0'), orderId: order.id,
@@ -299,7 +307,7 @@ export function recallKitchenTicket(state,id) {
 }
 
 function preparedWaste(state,line,order,reference,detail,cost) {
-  const fields={productId:line.id,name:line.name,location:order.location ?? mainKitchen,reference,detail,quantity:0,
+  const fields={productId:line.productId ?? line.id,name:line.name,location:order.location ?? mainKitchen,reference,detail,quantity:0,
     channel:order.mode,createdAt:new Date().toISOString()};
   state.stockMovements.unshift({ ...fields,id:crypto.randomUUID(),reason:'Preparation cost reclassified',valueDelta:cost,consumption:true });
   state.stockMovements.unshift({ ...fields,id:crypto.randomUUID(),reason:'Prepared waste',valueDelta:-cost,loss:'prepared' });
@@ -504,7 +512,7 @@ export function quoteReturn(state, receipt, quantities) {
       const start = position + line.price*line.returned;
       const end = start + line.price*qty;
       const share = value => prorated(value,end,receipt.subtotal) - prorated(value,start,receipt.subtotal);
-      lines.push({ id:line.id, name:line.name, qty, stockUsed:line.stockUsed, inventoryParts:line.inventoryUses?portionInventory(line,line.returned,qty):undefined,
+      lines.push({ id:line.id, productId:line.productId, name:line.name, qty, stockUsed:line.stockUsed, inventoryParts:line.inventoryUses?portionInventory(line,line.returned,qty):undefined,
         subtotal:line.price*qty, discount:share(receipt.discount ?? 0),
         tax:!receipt.taxes?share(receipt.tax):group?taxTo(line.returned+qty)-taxTo(line.returned):0,
         ...(receipt.taxes?{rate:line.taxBasisPoints,hsn:line.hsn}:{}) });
@@ -554,7 +562,7 @@ export function refundBill(state, receiptId, reason, restock, confirmed, quantit
   };
   const stockChanges = [];
   for (const line of refund.lines) for (const part of line.inventoryParts ??
-    (line.stockUsed ?? [{id:line.id,qty:1,ingredient:false}]).map(row=>({...row,qty:row.qty*line.qty,value:0}))) {
+    (line.stockUsed ?? [{id:line.productId ?? line.id,qty:1,ingredient:false}]).map(row=>({...row,qty:row.qty*line.qty,value:0}))) {
     if (part.cooked || (part.ingredient ? !restoreIngredients : !restock)) continue;
     const product = stockItem(state,part.id);
     if (!isTracked(product)) continue;

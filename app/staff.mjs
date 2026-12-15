@@ -79,7 +79,23 @@ export function sensitiveChanges(before,after) {
     if (!old) note('Menu item added',item.name,item.price);
     else if (old.price!==item.price || old.taxBasisPoints!==item.taxBasisPoints) note('Menu price or tax changed',item.name,item.price);
   }
-  for (const [key,label] of [['taxOff','Tax switch'],['taxBasisPoints','Tax rate'],['gst','GST details'],['receiptSettings','Receipt settings'],['staff','Staff list'],['recovery','Recovery code']]) {
+  for(const previous of before.cakeOrders){
+    const next=after.cakeOrders.find(row=>row.id===previous.id);
+    if(next&&(next.price!==previous.price||next.weight!==previous.weight))note('Cake price or weight changed',next.number,next.price);
+  }
+  for(const customer of after.customers){
+    const previous=before.customers.find(row=>row.id===customer.id);
+    if((previous?.limit ?? 0)!==customer.limit)note('Credit limit changed',customer.name,customer.limit);
+  }
+  for(const previous of before.orders){
+    const next=after.orders.find(row=>row.id===previous.id);
+    for(const line of previous.lines){const updated=next?.lines.find(row=>row.id===line.id);
+      if(updated&&updated.price!==line.price)note('Bill price changed',line.name,updated.price);
+    }
+  }
+  const layout=data=>({sections:data.dining?.sections,tables:data.dining?.tables.map(({id,name,seats,section,x,y,shape})=>({id,name,seats,section,x,y,shape}))});
+  if(JSON.stringify(layout(before))!==JSON.stringify(layout(after)))note('Settings changed','Table layout');
+  for (const [key,label] of [['combos','Meal combos'],['categories','Menu categories'],['taxOff','Tax switch'],['taxBasisPoints','Tax rate'],['gst','GST details'],['receiptSettings','Receipt settings'],['staff','Staff list'],['recovery','Recovery code']]) {
     if (JSON.stringify(before[key])!==JSON.stringify(after[key])) note('Settings changed',label);
   }
   return changes;
@@ -88,7 +104,7 @@ export function sensitiveChanges(before,after) {
 // Records who did the work, by name, so history survives later changes to the staff list.
 export function recordStaff(before,after,member,approver,changes,now=new Date()) {
   if (!member) return;
-  for (const key of ['receipts','refunds','advances','collections']) for (const row of added(before[key],after[key])) row.staff=member.name;
+  for (const key of ['receipts','refunds','advances','collections','closings']) for (const row of added(before[key] ?? [],after[key] ?? [])) row.staff=member.name;
   const shifts=new Map(before.shifts.map(shift=>[shift.id,shift]));
   for (const shift of after.shifts) {
     const old=shifts.get(shift.id);
