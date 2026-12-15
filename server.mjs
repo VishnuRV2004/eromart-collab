@@ -15,6 +15,7 @@ const types = {
   '/tables-model.mjs': 'text/javascript',
   '/pos.mjs': 'text/javascript',
   '/backup.mjs': 'text/javascript',
+  '/cakes.mjs': 'text/javascript',
   '/receipt.mjs': 'text/javascript',
   '/accounts.mjs': 'text/javascript',
   '/photos.mjs': 'text/javascript',

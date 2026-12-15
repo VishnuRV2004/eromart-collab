@@ -26,6 +26,14 @@ A prepared cancellation or cooked return contributes to waste. It leaves raw sto
 
 In **Stock → Suppliers**, add your supplier, then create and approve an order under **Purchase orders**. Post each delivery with its supplier reference and the quantities received. An approved order starts affecting stock with its first delivery. Optional batch and expiry details stay with that delivery. Cancelling the remaining order quantity preserves units already received.
 
+## Advance cake orders
+
+Open **Cake orders** to book a cake with its pickup time, weight, flavour, message, design photo and an advance. **Send to kitchen** creates a kitchen ticket when baking should start. The order shows **Ready** when the kitchen marks that ticket ready. **Collect and bill** takes the balance and creates the receipt.
+
+An advance counts in the cash drawer, payment totals and journal on the day it is taken. The sale and its tax count on the pickup day, when the bill shows the advance as already paid. The tax rate is fixed at booking. When an order is cancelled, enter the amount refunded. Any amount kept is posted to **Cancelled order income**.
+
+Custom cakes do not deduct ingredients. Record their ingredients under **Stock**. Credit accounts and online payment links are not available for cake orders.
+
 ## Backup and restore
 
 Open **Settings → Backup and restore**. **Download backup** saves one file with bills, customers, stock, menu, settings and product photos. In Edge or Chrome, **Choose automatic backup folder** writes a file per day to that folder, when the register opens and every hour while it stays open. Choose a folder that syncs to the cloud or a USB drive to keep a copy outside the computer. If the browser asks for folder access again after a restart, use **Resume automatic backup**.

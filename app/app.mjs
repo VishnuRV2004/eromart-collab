@@ -9,7 +9,8 @@ import { mainKitchen, kitchenSettings, kitchenName, stockedDish, stockPosition, 
 import { accountingJournal, kitchenWorkspaces, applyRegisterWork } from './accounts.mjs';
 import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto, exportPhotos, decodePhotos, replacePhotos } from './photos.mjs';
 import { locales, registerLanguage, translate } from './locale.mjs';
-import { saleReceipt, collectionReceipt, kitchenReceipt } from './receipt.mjs';
+import { saleReceipt, collectionReceipt, kitchenReceipt, cakeReceipt } from './receipt.mjs';
+import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvance,sendCake,collectCake,cancelCake} from './cakes.mjs';
 import {mountTables} from './tables-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
@@ -23,7 +24,7 @@ const t=value=>translate(value,language);
 let photoIds=new Set();
 const photoPreferenceKey='eromart.register.photo-grid';
 const usePhotoGrid=()=>localStorage.getItem(photoPreferenceKey)==='show'||
-  (localStorage.getItem(photoPreferenceKey)===null&&(photoIds.size>0||state.menu.some(starterPhoto)));
+  (localStorage.getItem(photoPreferenceKey)===null&&([...photoIds].some(id=>!id.startsWith('cake:'))||state.menu.some(starterPhoto)));
 if (navigator.locks) {
   const active=await new Promise(resolve=>{
     navigator.locks.request(storageKey,{ifAvailable:true},lock=>{
@@ -51,10 +52,10 @@ try {
   throw new Error('Invalid register data');
 }
 
-const pages = ['Overview', 'Register', 'Floor', 'Kitchen', 'Receipts', 'Reports', 'Customers', 'Stock', 'Menu', 'Settings'];
+const pages = ['Overview', 'Register', 'Floor', 'Kitchen', 'Cakes', 'Receipts', 'Reports', 'Customers', 'Stock', 'Menu', 'Settings'];
 const sidebarGroups = [
-  { label: 'Sales', pages: pages.slice(0,7) },
-  { label: 'Stock & setup', pages: pages.slice(7) }
+  { label: 'Sales', pages: pages.slice(0,8) },
+  { label: 'Stock & setup', pages: pages.slice(8) }
 ];
 const sidebarKey = 'eromart.register.sidebar';
 let sidebarPreferences = readSidebarPreferences();
@@ -81,6 +82,7 @@ const navigation = {
   Register: { label: 'Billing', path: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 3v4h10V6zm0 7v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2zm-8 4v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z' },
   Floor: { label: 'Tables', path: 'M5 5h14l3 7v2h-2v6h-3v-6H7v6H4v-6H2v-2z' },
   Kitchen: { label: 'Kitchen', path: 'M6 18v-4.8a4.5 4.5 0 1 1 2-8.2 4.5 4.5 0 0 1 8 0 4.5 4.5 0 1 1 2 8.2V18zm0 1.5h12V22H6z' },
+  Cakes: { label: 'Cake orders', path: 'M11 2h2v4h-2zM6 7h12a2 2 0 0 1 2 2v3H4V9a2 2 0 0 1 2-2zM3 13.5h18V21H3z' },
   Receipts: { label: 'Receipts', path: 'M5 2.5 7.3 4 9.7 2.5 12 4l2.3-1.5L16.7 4 19 2.5v19L16.7 20l-2.4 1.5L12 20l-2.3 1.5L7.3 20 5 21.5zm3 5v2h8v-2zm0 4v2h8v-2zm0 4v2h5v-2z' },
   Reports: { label: 'Reports', path: 'M3 13h4v7H3zm7-5h4v12h-4zm7-5h4v17h-4z' },
   Customers: { label: 'Customers', path: 'M12 3a4.3 4.3 0 1 0 0 8.6A4.3 4.3 0 0 0 12 3zm0 10c-4.6 0-8 2.4-8 5.3V21h16v-2.7c0-2.9-3.4-5.3-8-5.3z' },
@@ -130,6 +132,7 @@ let disposeTables;
 const tablePreferences={};
 let dashboardMetric='gross', dashboardSearch='', dashboardPayment='', dashboardPage=1;
 let installEvent;
+let cakeView='open';
 const lastBackupKey='eromart.register.last-backup';
 let backupDirectory, backupProblem='', backupBusy=false, pendingRestore;
 let syncTimer, syncing=false, syncError='', paymentBusy=false, workBusy=false;
@@ -312,18 +315,19 @@ function overview() {
   const receipts=filterReceipts();
   const refunds=filterRefunds();
   const collections=state.collections.filter(belongsToRange);
+  const advances=state.advances.filter(row=>row.kind!=='Kept'&&belongsToRange(row));
   const gross=sum(receipts), returned=sum(refunds), net=gross-returned;
   const tenderRows=receipts.flatMap(receiptTenders);
   const refundTenders=refunds.flatMap(receiptTenders);
   const methods=[...tenders,'Online'];
   const payments=methods.map(method=>({method,total:sum(tenderRows.filter(row=>row.method===method),'amount')+
-    sum(collections.filter(row=>row.method===method))-sum(refundTenders.filter(row=>row.method===method),'amount')}));
+    sum([...collections,...advances].filter(row=>row.method===method))-sum(refundTenders.filter(row=>row.method===method),'amount')}));
   const collected=sum(payments);
   const outstanding=state.receipts.reduce((total,row)=>total+creditDue(state,row),0);
   const month=localDay().slice(0,7);
   const monthReceipts=state.receipts.filter(row=>localDay(new Date(row.createdAt)).startsWith(month));
   const monthRefunds=state.refunds.filter(row=>localDay(new Date(row.createdAt)).startsWith(month));
-  const monthCollections=state.collections.filter(row=>localDay(new Date(row.createdAt)).startsWith(month));
+  const monthCollections=[...state.collections,...state.advances.filter(row=>row.kind!=='Kept')].filter(row=>localDay(new Date(row.createdAt)).startsWith(month));
   const monthPaid=monthReceipts.flatMap(receiptTenders), monthRefundPaid=monthRefunds.flatMap(receiptTenders);
   const monthCollected=sum(monthPaid.filter(row=>methods.includes(row.method)),'amount')+sum(monthCollections)-
     sum(monthRefundPaid.filter(row=>methods.includes(row.method)),'amount');
@@ -389,7 +393,7 @@ function overview() {
         <div class="chart" style="--chart-columns:${groups.length}"><div class="yaxis">${[4,3,2,1,0].map(i=>`<span>${chartValue(i*axisStep)}</span>`).join('')}</div><div class="plot"><div class="gridlines">${'<i></i>'.repeat(5)}</div><div class="bars">${groups.map((group,index)=>`<div class="barcol"><div class="bararea"><button type="button" class="bar ${values[index]===highest&&highest?'peak':''}" style="height:${values[index]/axisMax*100}%" data-tip="${chartValue(values[index])}" title="${group.name}: ${chartValue(values[index])}" aria-label="${group.name}: ${chartValue(values[index])}" data-action="dashboard-chart:${index}"></button></div><span class="xlabel">${group.name}</span></div>`).join('')}</div></div></div>
         <div class="splitline"><div class="sectiontitle" style="margin:0"><h2 style="font-size:12px">Sales by order type</h2><span>Billed sales</span></div><div class="channels">${modes.map((mode,index)=>{const rows=receipts.filter(row=>row.mode===mode);return `<div class="channel"><div class="label"><i class="swatch" style="background:${['#7394c0','#45917a','#d9a560','#9278b5'][index]};margin-right:5px"></i>${mode}</div><strong>${money(sum(rows))}</strong><small>${billCount(rows.length)}</small></div>`;}).join('')}</div></div>
       </section>
-      <section class="card panel"><div class="panelhead"><div><h2>Payment breakdown</h2><p class="sub">After credit collections and refunds</p></div>${dashboardButton('Details ›','dashboard-payments')}</div><div class="paymentbody"><div class="donut" style="background:${slices.length?`conic-gradient(${slices.join(',')})`:'#e9edf3'}"><div class="donutcenter"><small>Net collected</small><b>${money(collected)}</b></div></div><div class="paymentlist">${payments.map((row,index)=>`<div class="payrow"><i class="swatch" style="background:${donutColors[index]}"></i><span>${row.method}</span><b>${money(row.total)}</b></div>`).join('')}</div></div><div class="creditline"><span>Collected on credit bills <span class="label">(included)</span></span><b>${money(sum(collections))}</b></div><div class="creditline"><span>Outstanding credit · all dates</span><b>${money(outstanding)}</b></div></section>
+      <section class="card panel"><div class="panelhead"><div><h2>Payment breakdown</h2><p class="sub">After credit collections and refunds</p></div>${dashboardButton('Details ›','dashboard-payments')}</div><div class="paymentbody"><div class="donut" style="background:${slices.length?`conic-gradient(${slices.join(',')})`:'#e9edf3'}"><div class="donutcenter"><small>Net collected</small><b>${money(collected)}</b></div></div><div class="paymentlist">${payments.map((row,index)=>`<div class="payrow"><i class="swatch" style="background:${donutColors[index]}"></i><span>${row.method}</span><b>${money(row.total)}</b></div>`).join('')}</div></div><div class="creditline"><span>Collected on credit bills <span class="label">(included)</span></span><b>${money(sum(collections))}</b></div>${advances.length?`<div class="creditline"><span>Cake order advances <span class="label">(included)</span></span><b>${money(sum(advances))}</b></div>`:''}<div class="creditline"><span>Outstanding credit · all dates</span><b>${money(outstanding)}</b></div></section>
     </div>
     <section class="card quickstrip" aria-labelledby="quick-title"><div class="quickhead"><h2 id="quick-title">Quick actions</h2><span>Frequently used tasks</span></div><div class="quickgrid">${quickActions.map(([label,detail,action,symbol,tone])=>`<button type="button" class="quicktask ${tone}" data-action="${action}"><span class="quickicon" aria-hidden="true">${dashboardIcon(symbol)}</span><span class="quicktext"><strong>${label}</strong><small>${detail}</small></span></button>`).join('')}</div></section>
     <div class="lower">
@@ -495,7 +499,7 @@ const ktIcon=name=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${kt
 const ktButton=(label,action,classes='',ic='',id='')=>`<button type="button" class="btn ${classes}" data-kact="${action}"${id?` data-kid="${escape(id)}"`:''}>${ic?ktIcon(ic):''}${escape(label)}</button>`;
 const ktActive=ticket=>['New','Preparing','Ready'].includes(ticket.status);
 const ktTarget=()=>state.kitchen.displayTarget ?? 20;
-const ktLate=ticket=>['New','Preparing'].includes(ticket.status)&&Date.now()-Date.parse(ticket.createdAt)>=ktTarget()*60000;
+const ktLate=ticket=>['New','Preparing'].includes(ticket.status)&&(ticket.dueAt?Date.now()>=Date.parse(ticket.dueAt):Date.now()-Date.parse(ticket.createdAt)>=ktTarget()*60000);
 const ktQty=line=>Math.max(0,line.qty-(line.cancelled ?? 0));
 const ktDone=(ticket,line)=>Boolean(line.done||['Ready','Served'].includes(ticket.status)||!ktQty(line));
 const ktDuration=(start,end=Date.now())=>{
@@ -666,6 +670,77 @@ function receiptResults() {
   return receiptTable(filterReceipts().filter(r=>[r.id,r.method,r.mode,r.table,r.customerName,r.customerPhone].some(v=>String(v||'').toLowerCase().includes(receiptSearch.trim().toLowerCase()))));
 }
 
+const cakePhoto=order=>'cake:'+order.id;
+const pickupTime=order=>time(order.pickupAt);
+function cakeBadge(order) {
+  const label=cakeStatus(state,order);
+  const late=isOpenCake(order)&&new Date(order.pickupAt)<new Date();
+  return '<span class="badge" data-tone="'+(late?'rose':{Booked:'sky','In kitchen':'oat',Ready:'mint',Collected:'mint',Cancelled:'rose'}[label])+'">'+label+(late?' · late':'')+'</span>';
+}
+function cakes() {
+  const open=state.cakeOrders.filter(isOpenCake);
+  const today=open.filter(order=>order.pickupAt.slice(0,10)===localDay());
+  const rows=cakeView==='open'?open.sort((a,b)=>a.pickupAt.localeCompare(b.pickupAt)):state.cakeOrders.filter(order=>!isOpenCake(order));
+  return header('Cake orders',today.length+' to collect today · '+open.length+' open · '+money(open.reduce((value,order)=>value+cakePaid(state,order),0))+' advance held',btn('New cake order','cake-new',true))+
+    '<div class="filterbar"><div class="controls">'+[['open','Open orders'],['done','Collected and cancelled']].map(([key,label])=>
+      '<button type="button" data-action="cake-view:'+key+'" aria-pressed="'+(cakeView===key)+'"'+(cakeView===key?' class="primary"':'')+'>'+label+'</button>').join('')+'</div></div>'+
+    (rows.length?'<section class="panel table-wrap"><table><thead><tr><th>Order</th><th>Pickup</th><th>Customer</th><th>Cake</th><th>Status</th><th>Balance</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+
+      rows.map(order=>'<tr><td>'+order.number+'</td><td>'+pickupTime(order)+'</td><td>'+escape(order.customerName)+'<br><small>'+escape(order.phone)+'</small></td><td>'+escape(order.name)+' · '+order.weight/1000+' kg</td><td>'+
+        cakeBadge(order)+'</td><td>'+(isOpenCake(order)?money(cakeDue(state,order)):'—')+'</td><td>'+btn('View order','cake:'+order.id)+'</td></tr>').join('')+'</tbody></table></section>':
+      '<section class="panel empty"><b>'+(cakeView==='open'?'No open cake orders':'No completed cake orders')+'</b><span>Book a cake with its pickup time, message and advance.</span></section>');
+}
+const tenderChoice=label=>'<label>'+label+'<select name="method">'+tenders.map(method=>'<option>'+method+'</option>').join('')+'</select></label>';
+function cakeEditor(id) {
+  const order=state.cakeOrders.find(row=>row.id===id);
+  const field=(label,name,value,attributes='')=>'<label>'+label+'<input name="'+name+'" value="'+escape(value)+'" '+attributes+'></label>';
+  openModal(order?'Edit cake order':'New cake order','<form id="cake-form" data-id="'+(order?.id ?? '')+'" data-operation="'+crypto.randomUUID()+'"><div class="operation-fields">'+
+    field('Customer name','customerName',order?.customerName,'maxlength="80" required')+
+    field('Phone','phone',order?.phone,'type="tel" maxlength="24" required')+
+    field('Pickup date and time','pickupAt',order?.pickupAt,'type="datetime-local" required')+
+    field('Cake','name',order?.name,'maxlength="80" required placeholder="Birthday cake"')+
+    field('Flavour','flavour',order?.flavour,'maxlength="60" placeholder="Black forest"')+
+    field('Weight (kg)','weight',order?order.weight/1000:'','type="number" min=".1" max="100" step=".001" required')+
+    field('Price before tax (₹)','price',order?(order.price/100).toFixed(2):'','type="number" min=".01" max="9999999" step=".01" required')+'</div>'+
+    '<label class="check"><input name="eggless" type="checkbox"'+(order?.eggless?' checked':'')+'> Eggless</label>'+
+    field('Message on cake','message',order?.message,'maxlength="80"')+
+    '<label>Notes<textarea name="notes" maxlength="300" rows="2">'+escape(order?.notes)+'</textarea></label>'+
+    '<label>Design photo (optional)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
+    (order?'':'<div class="operation-fields">'+field('Advance paid (₹)','advance','','type="number" min="0" step=".01" placeholder="0.00"')+tenderChoice('Advance method')+'</div>')+
+    '<p>Tax '+(order?.taxBasisPoints ?? state.taxBasisPoints)/100+'% is added to the price.</p>'+formError+
+    '<div class="dialog-actions">'+btn('Cancel','close')+'<button class="primary">'+(order?'Save changes':'Book cake')+'</button></div></form>');
+}
+function viewCake(id) {
+  const order=state.cakeOrders.find(row=>row.id===id);
+  if (!order) return;
+  const open=isOpenCake(order), due=cakeDue(state,order);
+  const row=(label,value)=>'<div class="dashboard-modal-row"><span>'+label+'</span><strong>'+value+'</strong></div>';
+  const entries=state.advances.filter(entry=>entry.orderId===id);
+  openModal('Cake order '+order.number,'<p>'+cakeBadge(order)+'</p>'+
+    (photoIds.has(cakePhoto(order))?'<div class="photo-preview"><img data-item-photo="'+cakePhoto(order)+'" alt="Cake design" decoding="async"></div>':'')+
+    row('Pickup',pickupTime(order))+row('Customer',escape(order.customerName)+' · '+escape(order.phone))+
+    row('Cake',escape(order.name)+' · '+order.weight/1000+' kg')+(order.flavour?row('Flavour',escape(order.flavour)):'')+row('Type',order.eggless?'Eggless':'With egg')+
+    (order.message?row('Message',escape(order.message)):'')+(order.notes?row('Notes',escape(order.notes)):'')+
+    row('Total with tax',money(cakeTotal(order)))+entries.slice().reverse().map(entry=>row(entry.kind==='Kept'?'Kept after cancellation':entry.kind+' · '+entry.method+' · '+time(entry.createdAt),money(Math.abs(entry.total)))).join('')+
+    (open?row('Balance at pickup',money(due)):'')+(order.cancellationReason?row('Cancelled',escape(order.cancellationReason)):'')+
+    '<div class="dialog-actions">'+btn('Print order','cake-print:'+id)+(order.receiptId?btn('View bill','receipt:'+order.receiptId):'')+
+    (open?btn('Cancel order','cake-cancel:'+id)+btn('Edit','cake-edit:'+id)+(due?btn('Take advance','cake-advance:'+id):'')+
+      (cakeStatus(state,order)==='Booked'?btn('Send to kitchen','cake-send:'+id):'')+btn('Collect and bill','cake-collect:'+id,true):'')+'</div>');
+  loadVisiblePhotos(modal);
+}
+function cakePayment(id,collect) {
+  const order=state.cakeOrders.find(row=>row.id===id), due=cakeDue(state,order);
+  openModal(collect?'Collect '+order.number:'Take advance','<p>Total '+money(cakeTotal(order))+' · Advance paid '+money(cakePaid(state,order))+'</p><p class="payment-total">'+money(due)+'</p>'+
+    '<form id="'+(collect?'cake-collect-form':'cake-advance-form')+'" data-id="'+id+'" data-operation="'+crypto.randomUUID()+'">'+
+    (due?tenderChoice('Payment method')+'<label id="cake-amount">'+(collect?'Cash received (₹)':'Advance amount (₹)')+'<input name="amount" type="number" min=".01" step=".01" required value="'+(due/100).toFixed(2)+'"'+(collect?'':' max="'+due/100+'"')+'></label>':'<p>Paid in full. No balance to collect.</p>')+
+    (collect&&due?'<p>For a split payment, take one part with Take advance, then collect the balance.</p>':'')+
+    formError+'<div class="dialog-actions">'+btn('Back','cake:'+id)+'<button class="primary">'+(collect?'Hand over and bill':'Record advance')+'</button></div></form>');
+}
+function cakeCancellation(id) {
+  const order=state.cakeOrders.find(row=>row.id===id), paid=cakePaid(state,order);
+  openModal('Cancel '+order.number,'<form id="cake-cancel-form" data-id="'+id+'"><label>Reason<input name="reason" maxlength="120" required></label>'+
+    (paid?'<p>Advance paid '+money(paid)+'. Any amount you do not refund is recorded as income.</p><div class="operation-fields"><label>Refund (₹)<input name="refund" type="number" min="0" step=".01" max="'+paid/100+'" required value="'+(paid/100).toFixed(2)+'"></label>'+tenderChoice('Refund method')+'</div>':'')+
+    formError+'<div class="dialog-actions">'+btn('Back','cake:'+id)+'<button class="primary">Cancel order</button></div></form>');
+}
 function customers() {
   return header('Customers','Manage customer credit and collect outstanding bills.',btn('Add customer','customer:new',true))+
     (state.customers.length?'<section class="panel table-wrap"><table><thead><tr><th>Customer</th><th>Phone</th><th>Credit limit</th><th>Outstanding</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+
@@ -767,9 +842,10 @@ function reports() {
     '<div class="filterbar">'+dates()+'</div><div class="payments">'+[...tenders,...(paymentRows.some(row=>row.method==='Online')||refundPayments.some(row=>row.method==='Online')?['Online']:[])].map(m=>{
       const paid=paymentRows.filter(r=>r.method===m);
       const collected=state.collections.filter(r=>r.method===m && belongsToRange(r));
+      const advances=state.advances.filter(r=>r.method===m && belongsToRange(r));
       const refunded=sum(refundPayments.filter(r=>r.method===m),'amount');
-      return '<section class="panel metric" data-tone="'+paymentTones[m]+'"><div class="metric-label">'+m+'</div><strong>'+money(sum(paid,'amount')+sum(collected)-refunded)+'</strong><small>'+paid.length+' payments'+
-        (collected.length?' · '+money(sum(collected))+' collected on credit':'')+(refunded?' · '+money(refunded)+' refunded':'')+'</small></section>';
+      return '<section class="panel metric" data-tone="'+paymentTones[m]+'"><div class="metric-label">'+m+'</div><strong>'+money(sum(paid,'amount')+sum(collected)+sum(advances)-refunded)+'</strong><small>'+paid.length+' payments'+
+        (collected.length?' · '+money(sum(collected))+' collected on credit':'')+(advances.length?' · '+money(sum(advances))+' cake advances':'')+(refunded?' · '+money(refunded)+' refunded':'')+'</small></section>';
     }).join('')+'</div><section class="panel"><div class="panel-head"><div><h2>Sales ledger</h2><p>Sales '+money(sum(rows))+' · Refunds '+money(sum(refunds))+'</p></div><strong>Net '+money(sum(rows)-sum(refunds))+'</strong></div>'+receiptTable(rows)+'</section>'+
     (state.customers.length?'<section class="panel report-section"><div class="panel-head"><div><h2>Customer credit</h2><p>Current outstanding '+money(state.customers.reduce((total,customer)=>total+customerDue(state,customer.id),0))+'</p></div>'+
       '<strong>'+money(sum(state.collections.filter(belongsToRange)))+' collected</strong></div></section>':'')+
@@ -1186,7 +1262,7 @@ function settings() {
     '<section class="panel setting"><h2>Desktop app</h2><p>Install Eromart as an app using your browser’s install menu.</p>'+(installEvent?btn('Install Eromart','install',true):'')+'</section>';
 }
 
-const views = [overview,register,floor,kitchen,receipts,reports,customers,stock,menu,settings];
+const views = [overview,register,floor,kitchen,cakes,receipts,reports,customers,stock,menu,settings];
 function sidebar() {
   const {order,hidden,collapsed}=sidebarPreferences;
   const toggle=t(collapsed?'Expand sidebar':'Retract sidebar');
@@ -1508,10 +1584,11 @@ function changeQuantity(id, delta) {
 function csv() {
   const quote = value => '"'+String(value??'').replaceAll('"','""')+'"';
   const decimal = value => (value/100).toFixed(2);
-  const headers=['Receipt','Order type','Table','Date','Payment','Cash','UPI','Card','Subtotal','Discount','Tax','Total','Record type','Original receipt','Credit','Other online'];
+  const headers=['Receipt','Order type','Table','Date','Payment','Cash','UPI','Card','Subtotal','Discount','Tax','Total','Record type','Original receipt','Credit','Other online','Cake advance used'];
   const rows=filterReceipts().map(r=>[r.id,r.mode,r.table,r.createdAt,r.method,
     ...tenders.map(method=>decimal(receiptTenders(r).find(p=>p.method===method)?.amount ?? 0)),
-    decimal(r.subtotal),decimal(r.discount ?? 0),decimal(r.tax),decimal(r.total),'Sale','',decimal(r.method==='Credit'?r.total:0),decimal(r.method==='Online'?r.total:0)]);
+    decimal(r.subtotal),decimal(r.discount ?? 0),decimal(r.tax),decimal(r.total),'Sale','',decimal(r.method==='Credit'?r.total:0),decimal(r.method==='Online'?r.total:0),
+    decimal(receiptTenders(r).find(p=>p.method==='Advance')?.amount ?? 0)]);
   const refunds=filterRefunds().map(r=>[r.id,'','',r.createdAt,r.tenders.map(p=>p.method).join(' + '),
     ...tenders.map(method=>decimal(-(r.tenders.find(p=>p.method===method)?.amount ?? 0))),
     r.subtotal===undefined?'':decimal(-r.subtotal),r.discount===undefined?'':decimal(-r.discount),
@@ -1519,7 +1596,9 @@ function csv() {
     decimal(-(r.tenders.find(p=>p.method==='Online')?.amount ?? 0))]);
   const collections=state.collections.filter(belongsToRange).map(entry=>[entry.id,'','',entry.createdAt,entry.method,
     ...tenders.map(method=>decimal(method===entry.method?entry.total:0)),'','','','','Collection',entry.receiptId,decimal(-entry.total),'0.00']);
-  const url=URL.createObjectURL(new Blob([[headers,...rows,...refunds,...collections].map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const advances=state.advances.filter(row=>row.kind!=='Kept'&&belongsToRange(row)).map(entry=>[entry.id,'Pickup','',entry.createdAt,entry.method,
+    ...tenders.map(method=>decimal(method===entry.method?entry.total:0)),'','','','',entry.kind==='Refund'?'Cake advance refund':'Cake advance','','0.00','0.00']);
+  const url=URL.createObjectURL(new Blob([[headers,...rows,...refunds,...collections,...advances].map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
   const anchor=document.createElement('a');
   anchor.href=url;
   anchor.download='eromart-sales-'+from+'-'+to+'.csv';
@@ -1549,9 +1628,9 @@ function handleAction(action) {
     case 'dashboard-payments': {
       const rows=filterReceipts().flatMap(receiptTenders);
       const refunds=filterRefunds().flatMap(receiptTenders);
-      const collections=state.collections.filter(belongsToRange);
+      const collections=[...state.collections,...state.advances].filter(belongsToRange);
       const methods=[...tenders,'Online'];
-      openModal('Payment breakdown','<p>Net collected for the selected dates, including credit collections and refunds.</p>'+
+      openModal('Payment breakdown','<p>Net collected for the selected dates, including credit collections, cake advances and refunds.</p>'+
         methods.map(method=>'<div class="dashboard-modal-row"><span>'+method+'</span><strong>'+money(sum(rows.filter(row=>row.method===method),'amount')+sum(collections.filter(row=>row.method===method))-sum(refunds.filter(row=>row.method===method),'amount'))+'</strong></div>').join('')+
         '<div class="dialog-actions">'+btn('View reports','dashboard-page:Reports')+'</div>');
       break;
@@ -1622,6 +1701,20 @@ function handleAction(action) {
     case 'payment-check': runOnline(state.orders.find(order=>order.id===id),'check'); break;
     case 'payment-cancel': runOnline(state.orders.find(order=>order.id===id),'cancel'); break;
     case 'owner-sync': onlineTick(); break;
+    case 'cake': viewCake(id); break;
+    case 'cake-new': cakeEditor(); break;
+    case 'cake-edit': cakeEditor(id); break;
+    case 'cake-view': cakeView=id; render(); break;
+    case 'cake-advance': cakePayment(id,false); break;
+    case 'cake-collect': cakePayment(id,true); break;
+    case 'cake-cancel': cakeCancellation(id); break;
+    case 'cake-send': save(next=>sendCake(next,id)); render(); viewCake(id); status('Sent to kitchen.'); break;
+    case 'cake-print': {
+      const order=state.cakeOrders.find(row=>row.id===id);
+      print(cakeReceipt(order,{total:cakeTotal(order),paid:cakePaid(state,order),
+        payments:state.advances.filter(row=>row.orderId===id&&row.kind!=='Kept').reverse()},state.receiptSettings));
+      break;
+    }
     case 'backup-download': case 'backup-folder': case 'backup-resume': case 'backup-off': backupAction(key); break;
     case 'kitchen-settings': {
       const settings=state.kitchen;
@@ -1746,7 +1839,7 @@ function handleAction(action) {
       const returned = refunds.flatMap(receiptTenders);
       print(`<div class="print-body"><h2>Sales summary</h2><p>${from} to ${to}</p><p>${rows.length} bills</p><p>Sales ${money(sum(rows))}</p><p>Refunds ${money(sum(refunds))}</p><p>Net sales ${money(sum(rows)-sum(refunds))}</p><p>Net tax ${money(sum(rows,'tax')-sum(refunds,'tax'))}</p><p>Discount ${money(rows.reduce((total,r)=>total+(r.discount ?? 0),0))}</p>`+
         [...tenders,'Online'].map(method=>`<p>${method} ${money(sum(payments.filter(p=>p.method===method),'amount')+
-          sum(state.collections.filter(p=>p.method===method&&belongsToRange(p)))-sum(returned.filter(p=>p.method===method),'amount'))}</p>`).join('')+'</div>');
+          sum([...state.collections,...state.advances].filter(p=>p.method===method&&belongsToRange(p)))-sum(returned.filter(p=>p.method===method),'amount'))}</p>`).join('')+'</div>');
       break;
     }
     case 'menu': menuEditor(id); break;
@@ -1897,6 +1990,10 @@ document.addEventListener('change', event=>{
       render();
     }
     if (target.id==='order-note' && activeOrder()) save(next=>{activeOrder(next).note=target.value.trim();});
+    if (target.form?.id==='cake-collect-form' && target.name==='method') {
+      document.querySelector('#cake-amount').hidden=target.value!=='Cash';
+      target.form.elements.amount.disabled=target.value!=='Cash';
+    }
     if (target.form?.id==='payment-form' && target.name==='method') {
       const cash=target.value==='Cash';
       const split=target.value==='Split';
@@ -1942,6 +2039,31 @@ document.addEventListener('submit', async event=>{
         if (form.isConnected) { modal.close(); render(); }
         status('Photo saved.');
       } finally { submit.disabled=false; delete form.dataset.busy; }
+    } else if (form.id==='cake-form') {
+      const submit=form.querySelector('.primary');
+      if (submit.disabled) return;
+      submit.disabled=true;
+      try {
+        const order=save(next=>saveCakeOrder(next,{...Object.fromEntries(['customerName','phone','pickupAt','name','flavour','message','notes'].map(key=>[key,data.get(key)])),
+          eggless:data.has('eggless'),weight:Math.round(Number(data.get('weight'))*1000),price:paise(data.get('price'))},
+          {id:form.dataset.id,advance:paise(data.get('advance') || 0),method:data.get('method'),operationId:form.dataset.operation}));
+        const photo=data.get('photo');
+        let message=form.dataset.id?'Cake order saved.':'Cake order '+order.number+' booked.';
+        if (photo?.size) {
+          try { await storeProductPhoto(cakePhoto(order),photo); photoIds.add(cakePhoto(order)); }
+          catch (error) { message='Order saved without the photo. '+error.message; }
+        }
+        render(); viewCake(order.id); status(message);
+      } finally { submit.disabled=false; }
+    } else if (form.id==='cake-advance-form') {
+      save(next=>takeAdvance(next,form.dataset.id,data.get('method'),paise(data.get('amount')),form.dataset.operation));
+      render(); viewCake(form.dataset.id); status('Advance recorded.');
+    } else if (form.id==='cake-collect-form') {
+      const receipt=save(next=>collectCake(next,form.dataset.id,data.get('method'),paise(data.get('amount'))));
+      render(); viewReceipt(receipt,false); status('Cake handed over. Bill '+receipt.id+' saved.');
+    } else if (form.id==='cake-cancel-form') {
+      save(next=>cancelCake(next,form.dataset.id,data.get('reason'),paise(data.get('refund') || 0),data.get('method')));
+      render(); viewCake(form.dataset.id); status('Cake order cancelled.');
     } else if (form.id==='restore-form') {
       await checkRestore(data.get('backup'));
     } else if (form.id==='restore-confirm-form') {

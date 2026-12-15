@@ -1,7 +1,7 @@
 import { receiptTenders, advanceTicket } from './pos.mjs';
 import { mainKitchen, stockPosition, findStock, requestStockCount, recordExpense } from './kitchen.mjs';
 
-const settleAccount=method=>method==='Cash'?'Cash':method==='Credit'?'Customer receivables':'Payment clearing';
+const settleAccount=method=>method==='Cash'?'Cash':method==='Credit'?'Customer receivables':method==='Advance'?'Customer advances':'Payment clearing';
 
 export function accountingJournal(state) {
   const entries=[];
@@ -26,6 +26,11 @@ export function accountingJournal(state) {
   for (const collection of state.collections) post(collection.id,collection.createdAt,sales.get(collection.receiptId)?.location,'Credit collection '+collection.receiptId,[
     debit(settleAccount(collection.method),collection.total),credit('Customer receivables',collection.total)
   ]);
+  for (const advance of state.advances ?? []) {
+    const value=Math.abs(advance.total), account=advance.kind==='Kept'?'Cancelled order income':settleAccount(advance.method);
+    post(advance.id,advance.createdAt,mainKitchen,'Cake order '+advance.kind.toLowerCase()+' '+advance.id,advance.total>0?
+      [debit(account,value),credit('Customer advances',value)]:[debit('Customer advances',value),credit(account,value)]);
+  }
   for (const move of state.stockMovements) {
     if (!move.valueDelta||move.reason==='Preparation cost reclassified') continue;
     const value=Math.abs(move.valueDelta);

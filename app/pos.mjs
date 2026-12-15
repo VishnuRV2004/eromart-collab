@@ -7,7 +7,7 @@ export const tables = Array.from({length: 12}, (_, index) => 'T' + String(index 
 
 export function initialState(menu) {
   return { menu, orders: [], tickets: [], receipts: [], refunds: [], stockMovements: [], shifts: [],
-    suppliers: [], purchases: [], ingredients: [], customers: [], collections: [],
+    suppliers: [], purchases: [], ingredients: [], customers: [], collections: [], cakeOrders: [], advances: [],
     nextNumber: 1, nextTicket: 1, taxBasisPoints: 0, kitchen:defaultKitchen() };
 }
 
@@ -392,7 +392,12 @@ export function settle(state, order, method, received, split = [], customerId, g
       throw new Error('The bill exceeds the customer’s available credit or has no balance to charge.');
     }
   }
-  const payments = method === 'Split' ? split : [{ method, amount:totals.total }];
+  const advance = (order.advances ?? []).reduce((total,row)=>total+row.amount,0);
+  const due = totals.total-advance;
+  if (due<0) throw new Error('The advance is more than the bill total.');
+  if (advance && !tenders.includes(method)) throw new Error('Choose cash, card or UPI for the balance.');
+  if (advance && !due) method='Advance';
+  const payments = method === 'Split' ? split : method === 'Advance' ? [] : [{ method, amount:due }];
   if (method === 'Split' && (payments.length < 2 || new Set(payments.map(p => p.method)).size !== payments.length ||
     payments.some(p => !tenders.includes(p.method) || !Number.isSafeInteger(p.amount) || p.amount <= 0) ||
     payments.reduce((sum, p) => sum + p.amount, 0) !== totals.total)) throw new Error('Enter at least two payments that add up to the bill total.');
@@ -406,7 +411,8 @@ export function settle(state, order, method, received, split = [], customerId, g
   const lines=order.lines.map(({prepared,...line},index)=>({...structuredClone(line),
     inventoryUses:[...(prepared ?? []),...(consumed.has(order.lines[index])?[consumed.get(order.lines[index])]:[])]}));
   const receipt = { ...totals, id, orderId: order.id, location:order.location ?? mainKitchen,
-    mode: order.mode, table: order.table, lines, method, tenders:structuredClone(payments),
+    mode: order.mode, table: order.table, lines, method, tenders:[...structuredClone(payments),...(advance?[{method:'Advance',amount:advance}]:[])],
+    ...(advance?{advances:structuredClone(order.advances)}:{}),
     customerId:customer?.id, customerName:customer?.name, customerPhone:customer?.phone, ...(gateway?{gateway:{id:gateway.id,paymentId:gateway.paymentId}}:{}),
     shiftId:state.shifts?.find(shift => !shift.closedAt)?.id, change: cash ? received - cash.amount : 0,
     createdAt: new Date().toISOString(), status: method==='Credit'?'Credit':'Paid' };
@@ -486,6 +492,9 @@ export function quoteReturn(state, receipt, quantities) {
     refundable = [{method:'Credit',amount:receipt.total-collected.reduce((value,item)=>value+item.total,0)},
       ...tenders.map(method=>({method,amount:collected.filter(item=>item.method===method).reduce((value,item)=>value+item.total,0)}))];
   }
+  // An advance is returned by the method the customer paid it with.
+  if (receipt.advances) refundable = tenders.map(method=>({method,amount:[...refundable,...receipt.advances]
+    .filter(item=>item.method===method).reduce((value,item)=>value+item.amount,0)}));
   for (const tender of refundable) {
     const already = previous.flatMap(receiptTenders).filter(p => p.method === tender.method)
       .reduce((sum,p) => sum+p.amount,0);
@@ -614,7 +623,7 @@ export function drawerTotal(state, shift) {
   const cash = records => records.filter(record=>record.shiftId===shift.id).flatMap(receiptTenders)
     .filter(tender=>tender.method==='Cash').reduce((total, tender)=>total+tender.amount,0);
   return shift.opening + shift.movements.reduce((total, movement)=>total+movement.amount,0) +
-    cash(state.receipts) + cash(state.collections ?? []) - cash(state.refunds ?? []);
+    cash(state.receipts) + cash(state.collections ?? []) + cash(state.advances ?? []) - cash(state.refunds ?? []);
 }
 
 export function updateShift(state, action, amount, reason = '') {

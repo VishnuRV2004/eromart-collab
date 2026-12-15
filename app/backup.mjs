@@ -8,7 +8,7 @@ export function normalizeState(state) {
   for (const key of ['menu','orders','receipts','tickets']) {
     if (!Array.isArray(state?.[key])) throw new Error('Invalid local data.');
   }
-  for (const key of ['stockMovements','shifts','refunds','suppliers','purchases','ingredients','customers','collections']) state[key] ??= [];
+  for (const key of ['stockMovements','shifts','refunds','suppliers','purchases','ingredients','customers','collections','cakeOrders','advances']) state[key] ??= [];
   state.workResults ??= {};
   state.kitchen ??= defaultKitchen();
   ensureDining(state);

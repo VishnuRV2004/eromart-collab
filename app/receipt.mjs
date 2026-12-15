@@ -39,7 +39,7 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
     row('Subtotal',money(receipt.subtotal))+(receipt.discount?row('Discount','−'+money(receipt.discount)):'')+
     row('Tax',money(receipt.tax))+row('Total',money(receipt.total),'receipt-grand-total')+'</section>'+
     '<section class="receipt-payments" aria-label="Payment"><h3>Payment</h3>'+payments.map(payment=>
-      row(payment.method==='Credit'?'Charged to account':payment.method,money(payment.amount))).join('')+
+      row({Credit:'Charged to account',Advance:'Advance paid'}[payment.method] ?? payment.method,money(payment.amount))).join('')+
     (cash?row('Cash received',money(cash.amount+(receipt.change ?? 0)))+row('Change',money(receipt.change ?? 0)):'')+
     (receipt.method==='Credit'?row('Current outstanding',money(due)):'')+
     (receipt.gateway?'<p class="receipt-reference">Payment reference '+text(receipt.gateway.paymentId)+'</p>':'')+'</section>'+
@@ -54,12 +54,24 @@ export function collectionReceipt(entry, receipt, config={}, due=0) {
     row('Amount received',money(entry.total),'receipt-grand-total')+row('Current outstanding',money(due))+'</section>'+footer(config);
 }
 
+export function cakeReceipt(order, {total,paid,payments}, config={}) {
+  return header(config,'Cake order',order.number,order.createdAt,false,'Order')+
+    '<div><dt>Pickup</dt><dd>'+escape(date(order.pickupAt))+'</dd></div>'+customer({customerName:order.customerName,customerPhone:order.phone})+'</dl>'+
+    '<section class="receipt-totals" aria-label="Cake">'+row('Cake',text(order.name))+row('Weight',order.weight/1000+' kg')+
+    (order.flavour?row('Flavour',text(order.flavour)):'')+row('Type',order.eggless?'Eggless':'With egg')+
+    (order.message?row('Message',text(order.message)):'')+(order.notes?row('Notes',text(order.notes)):'')+'</section>'+
+    '<section class="receipt-payments" aria-label="Payment">'+row('Total with tax',money(total))+
+    payments.map(entry=>row((entry.total<0?'Refund ':'Advance ')+entry.method+' · '+date(entry.createdAt),money(entry.total))).join('')+
+    row('Balance at pickup',money(total-paid),'receipt-grand-total')+'</section>'+footer(config);
+}
+
 export function kitchenReceipt(ticket, config={}) {
   return header(config,ticket.kind==='Cancellation'?'Kitchen cancellation':'Kitchen ticket',ticket.id,ticket.createdAt,false,'Ticket')+
     '<div><dt>Order type</dt><dd>'+text(ticket.mode)+'</dd></div>'+
     (ticket.table?'<div><dt>Table</dt><dd>'+text(ticket.table)+'</dd></div>':'')+'</dl>'+
     '<table class="receipt-items receipt-kitchen"><thead><tr><th scope="col">Item</th><th scope="col">Qty</th></tr></thead><tbody>'+
     ticket.lines.map(line=>'<tr><td><b class="receipt-item-name">'+text(line.name)+'</b>'+
+      (line.modifier?'<span class="receipt-item-detail">'+text(line.modifier)+'</span>':'')+
       (line.cancelled?'<span class="receipt-item-detail">'+line.cancelled+' cancelled</span>':'')+'</td><td>'+line.qty+'</td></tr>').join('')+
     '</tbody></table>'+(ticket.note?'<section class="receipt-note"><h3>Kitchen note</h3><p>'+text(ticket.note)+'</p></section>':'')+'</article>';
 }

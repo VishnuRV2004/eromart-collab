@@ -1,0 +1,115 @@
+import {amount,settle,tenders} from './pos.mjs';
+import {mainKitchen} from './kitchen.mjs';
+
+const total=rows=>rows.reduce((value,row)=>value+row.total,0);
+export const cakeTotal=order=>amount({lines:[{price:order.price,qty:1}],taxBasisPoints:order.taxBasisPoints},0).total;
+const payments=(state,order)=>state.advances.filter(row=>row.orderId===order.id && row.kind!=='Kept');
+export const cakePaid=(state,order)=>total(payments(state,order));
+export const cakeDue=(state,order)=>cakeTotal(order)-cakePaid(state,order);
+export const isOpenCake=order=>!['Collected','Cancelled'].includes(order.status);
+const cakeTicket=(state,order)=>state.tickets.find(ticket=>ticket.id===order.ticketId);
+
+// Kitchen progress comes from the ticket, so the two screens cannot disagree.
+export function cakeStatus(state,order) {
+  if (!isOpenCake(order)) return order.status;
+  const status=cakeTicket(state,order)?.status;
+  return {New:'In kitchen',Preparing:'In kitchen',Ready:'Ready',Served:'Ready'}[status] ?? 'Booked';
+}
+
+function openCake(state,id) {
+  const order=state.cakeOrders.find(row=>row.id===id);
+  if (!order) throw new Error('This cake order is unavailable.');
+  if (!isOpenCake(order)) throw new Error('This cake order is already '+order.status.toLowerCase()+'.');
+  return order;
+}
+
+function record(state,order,kind,method,value,operationId) {
+  const count=state.advances.filter(row=>row.orderId===order.id).length;
+  const entry={id:order.number+'-'+(count+1),orderId:order.id,kind,method,total:value,operationId,
+    shiftId:state.shifts.find(shift=>!shift.closedAt)?.id,createdAt:new Date().toISOString()};
+  state.advances.unshift(entry);
+  return entry;
+}
+
+function ticketDetails(order) {
+  return {dueAt:new Date(order.pickupAt).toISOString(),
+    note:['Cake order '+order.number,'Pickup '+order.pickupAt.replace('T',' '),order.message&&'Message: '+order.message,order.notes].filter(Boolean).join(' · '),
+    lines:[{name:order.name,qty:1,category:'Cakes',modifier:[order.weight/1000+' kg',order.flavour,order.eggless?'Eggless':'With egg'].filter(Boolean).join(', ')}]};
+}
+
+export function saveCakeOrder(state,fields,{id,advance=0,method,operationId}={},now=new Date()) {
+  const existing=!id && operationId && state.cakeOrders.find(row=>row.operationId===operationId);
+  if (existing) return existing;
+  const order=id?openCake(state,id):{id:crypto.randomUUID(),number:'A'+String(state.cakeOrders.length+1).padStart(5,'0'),operationId,
+    status:'Open',taxBasisPoints:state.taxBasisPoints,createdAt:now.toISOString()};
+  const values={customerName:fields.customerName.trim(),phone:fields.phone.trim(),pickupAt:fields.pickupAt,name:fields.name.trim(),
+    flavour:fields.flavour.trim(),weight:fields.weight,eggless:Boolean(fields.eggless),message:fields.message.trim(),notes:fields.notes.trim(),price:fields.price};
+  if (!values.customerName || !/\d{6}/.test(values.phone.replace(/\D/g,''))) throw new Error('Enter the customer name and phone number.');
+  if (!values.name) throw new Error('Enter the cake name.');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(values.pickupAt) || Number.isNaN(Date.parse(values.pickupAt))) throw new Error('Choose a pickup date and time.');
+  if (values.pickupAt!==order.pickupAt && new Date(values.pickupAt)<=now) throw new Error('Choose a pickup time in the future.');
+  if (!Number.isSafeInteger(values.weight) || values.weight<1 || values.weight>100000) throw new Error('Enter a weight up to 100 kg.');
+  if (!Number.isSafeInteger(values.price) || values.price<1) throw new Error('Enter the cake price.');
+  if (cakeTotal({...order,...values})<(id?cakePaid(state,order):0)) throw new Error('The price cannot be lower than the advance already paid.');
+  Object.assign(order,values);
+  if (!id) {
+    state.cakeOrders.unshift(order);
+    if (advance) takeAdvance(state,order.id,method,advance,operationId);
+  }
+  const ticket=cakeTicket(state,order);
+  if (ticket && ['New','Preparing','Ready'].includes(ticket.status)) {
+    const details=ticketDetails(order);
+    Object.assign(ticket,{dueAt:details.dueAt,note:details.note});
+    Object.assign(ticket.lines[0],details.lines[0]);
+  }
+  return order;
+}
+
+export function takeAdvance(state,id,method,value,operationId) {
+  const existing=operationId && state.advances.find(row=>row.operationId===operationId);
+  if (existing) return existing;
+  const order=openCake(state,id);
+  if (!tenders.includes(method) || !Number.isSafeInteger(value) || value<1 || value>cakeDue(state,order)) {
+    throw new Error('Choose a payment method and enter an amount within the cake total.');
+  }
+  return record(state,order,'Advance',method,value,operationId);
+}
+
+export function sendCake(state,id) {
+  const order=openCake(state,id);
+  if (cakeStatus(state,order)!=='Booked') throw new Error('This cake is already with the kitchen.');
+  const ticket={id:'K'+String(state.nextTicket++).padStart(4,'0'),orderId:order.id,mode:'Pickup',table:null,location:mainKitchen,
+    ...ticketDetails(order),status:'New',createdAt:new Date().toISOString()};
+  state.tickets.unshift(ticket);
+  order.ticketId=ticket.id;
+  return ticket;
+}
+
+export function collectCake(state,id,method,received) {
+  const order=openCake(state,id);
+  if (cakeDue(state,order) && !tenders.includes(method)) throw new Error('Choose cash, card or UPI for the balance.');
+  const advances=tenders.map(name=>({method:name,amount:total(payments(state,order).filter(row=>row.method===name))})).filter(row=>row.amount);
+  const receipt=settle(state,{id:order.id,mode:'Pickup',table:null,taxBasisPoints:order.taxBasisPoints,advances,
+    lines:[{id:'cake-'+order.number,name:order.name+' · '+order.weight/1000+' kg',price:order.price,qty:1,sent:1,category:'Cakes'}]},cakeDue(state,order)?method:'Cash',received);
+  Object.assign(receipt,{customerName:order.customerName,customerPhone:order.phone});
+  order.status='Collected';
+  order.receiptId=receipt.id;
+  const ticket=cakeTicket(state,order);
+  if (ticket && ['New','Preparing','Ready'].includes(ticket.status)) Object.assign(ticket,{status:'Served',servedAt:receipt.createdAt});
+  return receipt;
+}
+
+export function cancelCake(state,id,reason,refund,method) {
+  const order=openCake(state,id), paid=cakePaid(state,order);
+  if (!reason.trim()) throw new Error('Enter a reason for the cancellation.');
+  if (!Number.isSafeInteger(refund) || refund<0 || refund>paid || (refund && !tenders.includes(method))) throw new Error('Enter a refund within the advance paid.');
+  if (refund) record(state,order,'Refund',method,-refund);
+  // Money the shop keeps leaves the advance balance and becomes income.
+  if (paid-refund) record(state,order,'Kept','Advance',refund-paid);
+  Object.assign(order,{status:'Cancelled',cancelledAt:new Date().toISOString(),cancellationReason:reason.trim()});
+  const ticket=cakeTicket(state,order);
+  if (ticket && ['New','Preparing','Ready'].includes(ticket.status)) {
+    Object.assign(ticket,{status:'Cancelled',cancelledAt:order.cancelledAt,cancellationReason:reason.trim()});
+  }
+  return order;
+}
