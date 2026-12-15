@@ -38,6 +38,16 @@ With a GSTIN saved, bills print as a tax invoice or bill of supply, with CGST an
 
 The composition scheme, IGST, e-invoicing and tax-inclusive prices are not supported.
 
+## Cashier login
+
+Open **Settings → Cashier login** and add the first manager to turn login on. Write down the recovery code: it lets a manager sign in if the PIN is forgotten, and it is shown only once. Then add each cashier with their own PIN.
+
+Cashiers can bill, take payments and run the kitchen. These need a manager's PIN, entered on the cashier's screen: discounts, refunds, cancelling sent items, kitchen tickets or cake orders, and menu price changes. Cashiers cannot open **Menu** or **Settings**. Use **Lock** in the sidebar to switch user. When a manager is signed in, the register locks after 5 idle minutes. Five wrong PINs block that name for one minute.
+
+Bills show the cashier's name. **Reports → Staff activity** lists sales, discounts and refunds by person, and every approval. Backups leave out PINs and the recovery code, so a new computer needs login set up again.
+
+The PIN controls the counter screen. It does not protect data from someone who can open the browser's developer tools or the Windows account, so keep a separate Windows password. These PINs are separate from the **/staff** website accounts.
+
 ## Advance cake orders
 
 Open **Cake orders** to book a cake with its pickup time, weight, flavour, message, design photo and an advance. **Send to kitchen** creates a kitchen ticket when baking should start. The order shows **Ready** when the kitchen marks that ticket ready. **Collect and bill** takes the balance and creates the receipt.

@@ -667,3 +667,8 @@ input[role="switch"]:checked { background: #237558; }
 input[role="switch"]:checked::before { transform: translateX(20px); }
 @media (prefers-reduced-motion: reduce) { input[role="switch"], input[role="switch"]::before { transition: none; } }
 @media (forced-colors: active) { input[role="switch"] { appearance: auto; } }
+
+#staff-dialog { width: min(380px, calc(100vw - 30px)); }
+#staff-dialog.locked::backdrop { background: #102851; }
+#staff-dialog ul { margin: 0 0 14px; padding-left: 18px; }
+.recovery-code { font: 700 22px/1.4 ui-monospace, Consolas, monospace; letter-spacing: 1px; text-align: center; user-select: all; }

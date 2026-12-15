@@ -13,6 +13,7 @@ import { saleReceipt, collectionReceipt, kitchenReceipt, cakeReceipt } from './r
 import {checkGstin,checkRate,setTaxOn,saveGst,saveCategoryTax,gstReport} from './gst.mjs';
 import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvance,sendCake,collectCake,cancelCake} from './cakes.mjs';
 import {categoryNames,categoryMatches,saveCategory,itemCategory as resolveItemCategory} from './categories.mjs';
+import {staffRoles,hashPin,hashSecret,matches,newRecoveryCode,isManager,activeStaff,canOpenPage,saveStaff,assertCanTry,recordTry,sensitiveChanges,recordStaff,staffSales} from './staff.mjs';
 import {mountTables} from './tables-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
@@ -20,6 +21,7 @@ import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememb
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
 const notice = document.querySelector('#notice');
+const staffDialog = document.querySelector('#staff-dialog');
 const storageKey = 'eromart.pos.v1';
 let language=registerLanguage();
 const t=value=>translate(value,language);
@@ -132,6 +134,8 @@ let kitchenView='board', kitchenFocus='', kitchenQuery='', kitchenType='', kitch
 let kitchenLateSignature='', kitchenExpanded=false;
 let disposeTables;
 const tablePreferences={};
+const staffSessionKey='eromart.register.staff';
+let staffId=sessionStorage.getItem(staffSessionKey), approval, lastEvent, lastActivity=Date.now();
 let dashboardMetric='gross', dashboardSearch='', dashboardPayment='', dashboardPage=1;
 let installEvent;
 let cakeView='open';
@@ -160,10 +164,140 @@ function save(change, resolving) {
   }
   const reserved=next.orders.filter(order=>order.gateway).flatMap(order=>order.lines.map(line=>({...line,location:order.location})));
   if (reserved.length) checkOrderStock(next,{lines:reserved});
+  if (state.staff.length) {
+    const member=currentStaff(), changes=sensitiveChanges(state,next), request=JSON.stringify(changes);
+    const approver=approval?.request===request?approval.member:undefined;
+    if (changes.length && !isManager(member) && !approver) {
+      askApproval(changes,request);
+      throw new Error('A manager must approve this.');
+    }
+    recordStaff(state,next,member,approver,changes);
+  }
   if (next.sync) next.sync.revision++;
   persist(next);
   scheduleSync();
   return result;
+}
+
+const currentStaff=()=>state.staff.find(member=>member.id===staffId && member.active);
+const isLocked=()=>state.staff.length>0 && !currentStaff();
+
+function pinForm(id,members,button,recovery=false) {
+  return '<form id="'+id+'"'+(recovery?' data-recovery="true"':'')+'><label>Name<select name="member">'+members.map(member=>'<option value="'+escape(member.id)+'">'+escape(member.name)+'</option>').join('')+'</select></label>'+
+    (recovery?'<label>Recovery code<input name="pin" type="text" maxlength="20" required autocomplete="off" autocapitalize="characters"></label>':
+      '<label>PIN<input name="pin" type="password" inputmode="numeric" maxlength="8" required autocomplete="off"></label>')+formError+
+    '<div class="dialog-actions">'+button+'</div></form>';
+}
+function showStaffDialog(title,body,locked) {
+  staffDialog.className=locked?'locked':'';
+  staffDialog.innerHTML='<div class="dialog-head"><h2 id="staff-dialog-title">'+title+'</h2></div>'+body;
+  if (!staffDialog.open) staffDialog.showModal();
+  staffDialog.querySelector('input')?.focus();
+}
+function showLock(recovery=false) {
+  const members=recovery?state.staff.filter(isManager):activeStaff(state);
+  showStaffDialog(recovery?'Use recovery code':'Sign in',pinForm('staff-login-form',members,
+    btn(recovery?'Use PIN':'Forgot manager PIN',recovery?'staff-lock':'staff-recovery')+'<button class="primary">Sign in</button>',recovery),true);
+}
+function lockRegister() {
+  staffId=null;
+  sessionStorage.removeItem(staffSessionKey);
+  render();
+  showLock();
+}
+function askApproval(changes,request) {
+  if (isLocked()) return;
+  const event=lastEvent;
+  approval=undefined;
+  showStaffDialog('Manager approval','<ul>'+changes.map(change=>'<li>'+escape(change.action)+(change.value?' '+money(change.value):'')+(change.reference?' · '+escape(change.reference):'')+'</li>').join('')+'</ul>'+
+    pinForm('staff-approval-form',state.staff.filter(isManager),btn('Cancel','staff-cancel')+'<button class="primary">Approve</button>'),false);
+  staffDialog.querySelector('form').approve=member=>{
+    staffDialog.close();
+    if (!event?.target.isConnected) { status('The screen changed. Try the action again.'); return; }
+    // Repeats the action that was stopped. It fails again if the result is not exactly what was approved.
+    approval={member,request};
+    try { if (event.type==='submit') event.target.requestSubmit(event.submitter); else event.target.click(); }
+    finally { approval=undefined; }
+  };
+}
+async function checkStaffPin(form,data) {
+  const button=form.querySelector('.primary');
+  if (button.disabled) return;
+  button.disabled=true;
+  try {
+    const id=data.get('member'), member=state.staff.find(row=>row.id===id && row.active);
+    if (!member || (form.id==='staff-approval-form' && !isManager(member))) throw new Error('Choose a name.');
+    assertCanTry(member);
+    const correct=await matches(form.dataset.recovery?state.recovery:member.secret,data.get('pin')) && (!form.dataset.recovery || isManager(member));
+    // Saved at once, so reloading the page does not reset the count.
+    if (!correct || member.failed) persist({...state,staff:state.staff.map(row=>row.id===id?recordTry(row,correct):row)});
+    if (!correct) { form.elements.pin.value=''; form.elements.pin.focus(); throw new Error(form.dataset.recovery?'Wrong recovery code.':'Wrong PIN.'); }
+    if (form.id==='staff-approval-form') { form.approve(member); return; }
+    const changed=lastStaffId!==id;
+    staffId=lastStaffId=id;
+    sessionStorage.setItem(staffSessionKey,id);
+    lastActivity=Date.now();
+    staffDialog.close();
+    if (changed) modal.close();
+    if (!canOpenPage(state,member,page)) page='Overview';
+    if (form.dataset.recovery) page='Settings';
+    render();
+    status(form.dataset.recovery?'Signed in. Set a new PIN under Cashier login.':'Signed in as '+member.name+'.');
+  } finally { button.disabled=false; }
+}
+let lastStaffId=staffId;
+function staffEditor(id) {
+  const member=state.staff.find(row=>row.id===id), first=!state.staff.length;
+  openModal(member?'Edit staff member':first?'Add the first manager':'Add staff member','<form id="staff-form" data-id="'+escape(id ?? '')+'">'+
+    (first?'<p>After this, the register asks for a PIN. Discounts, refunds and cancellations need a manager.</p>':'')+
+    '<label>Name<input name="name" maxlength="40" required value="'+escape(member?.name)+'"></label>'+
+    (first?'<input type="hidden" name="role" value="Manager">':'<label>Role<select name="role">'+staffRoles.map(role=>'<option'+(role===member?.role?' selected':'')+'>'+role+'</option>').join('')+'</select></label>')+
+    '<label>'+(member?'New PIN (leave blank to keep)':'PIN (4 to 8 digits)')+'<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="new-password"'+(member?'':' required')+'></label>'+
+    '<label>Repeat PIN<input name="repeat" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"'+(member?'':' required')+'></label>'+
+    (member?'<label class="check"><input name="active" type="checkbox"'+(member.active?' checked':'')+'> Can sign in</label>':'')+formError+
+    '<div class="dialog-actions">'+btn('Cancel','close')+'<button class="primary">Save</button></div></form>');
+}
+async function saveStaffForm(form,data) {
+  const first=!state.staff.length, pin=data.get('pin');
+  if (pin!==data.get('repeat')) throw new Error('The two PINs do not match.');
+  const secret=pin?await hashPin(pin):undefined;
+  const code=first?newRecoveryCode():undefined, recovery=code?await hashSecret(code):undefined;
+  if (!form.isConnected) return;
+  const member=save(next=>{
+    if (recovery) next.recovery=recovery;
+    return saveStaff(next,{name:data.get('name'),role:data.get('role'),active:!form.dataset.id||data.has('active'),secret},form.dataset.id);
+  });
+  if (first) { staffId=lastStaffId=member.id; sessionStorage.setItem(staffSessionKey,member.id); }
+  if (isLocked()) { modal.close(); lockRegister(); return; }
+  if (!canOpenPage(state,currentStaff(),page)) page='Overview';
+  modal.close(); render();
+  if (code) showRecoveryCode(code); else status('Staff saved.');
+}
+function showRecoveryCode(code) {
+  openModal('Recovery code','<p>Write this code down and keep it away from the counter. It lets a manager sign in if the PIN is forgotten. It is shown only once.</p>'+
+    '<p class="recovery-code">'+code+'</p><div class="dialog-actions">'+btn('I have saved it','close',true)+'</div>');
+}
+async function replaceRecoveryCode() {
+  const code=newRecoveryCode(), recovery=await hashSecret(code);
+  save(next=>{next.recovery=recovery;});
+  showRecoveryCode(code);
+}
+function staffSettings() {
+  return '<section class="panel setting"><h2>Cashier login</h2>'+(state.staff.length?
+    '<p>Discounts, refunds, cancellations and menu prices need a manager. Cashiers cannot open Menu or Settings. The register locks after 5 idle minutes when a manager is signed in.</p>'+
+    '<div class="table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+
+    state.staff.map(member=>'<tr><td><b>'+escape(member.name)+'</b></td><td>'+escape(member.role)+'</td><td>'+(member.active?'Active':'Off')+'</td><td>'+btn('Edit','staff-edit:'+member.id)+'</td></tr>').join('')+'</tbody></table></div>'+
+    '<div class="controls">'+btn('Add staff member','staff-new',true)+btn('New recovery code','staff-code')+btn('Turn off login','staff-off')+'</div>':
+    '<p>Login is off. Anyone at the counter can give discounts and refunds. Add a manager to turn it on.</p><div class="controls">'+btn('Set up login','staff-new',true)+'</div>')+'</section>';
+}
+function staffReport(rows,refunds) {
+  const approvals=state.approvals.filter(belongsToRange);
+  if (!state.staff.length && !approvals.length && !rows.some(row=>row.staff)) return '';
+  return '<section class="panel report-section"><div class="panel-head"><div><h2>Staff activity</h2><p>Bills, discounts and refunds by the person signed in</p></div></div>'+
+    '<div class="table-wrap"><table><thead><tr><th>Name</th><th class="numeric">Bills</th><th class="numeric">Sales</th><th class="numeric">Discounts</th><th class="numeric">Refunds</th></tr></thead><tbody>'+
+    staffSales(rows,refunds).map(row=>'<tr><td>'+escape(row.name || 'Not recorded')+'</td><td class="numeric">'+row.bills+'</td><td class="numeric">'+money(row.sales)+'</td><td class="numeric">'+money(row.discounts)+'</td><td class="numeric">'+money(row.refunds)+'</td></tr>').join('')+'</tbody></table></div>'+
+    '<h3>Manager actions and approvals</h3>'+(approvals.length?'<div class="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Reference</th><th class="numeric">Amount</th><th>Done by</th><th>Approved by</th></tr></thead><tbody>'+
+    approvals.map(row=>'<tr><td>'+time(row.createdAt)+'</td><td>'+escape(row.action)+'</td><td>'+escape(row.reference)+'</td><td class="numeric">'+(row.value?money(row.value):'')+'</td><td>'+escape(row.staff)+'</td><td>'+escape(row.approvedBy)+'</td></tr>').join('')+'</tbody></table></div>':'<p>None in these dates.</p>')+'</section>';
 }
 
 async function api(path, data, config=state.sync) {
@@ -879,7 +1013,7 @@ function reports() {
       const refunded=sum(refundPayments.filter(r=>r.method===m),'amount');
       return '<section class="panel metric" data-tone="'+paymentTones[m]+'"><div class="metric-label">'+m+'</div><strong>'+money(sum(paid,'amount')+sum(collected)+sum(advances)-refunded)+'</strong><small>'+paid.length+' payments'+
         (collected.length?' · '+money(sum(collected))+' collected on credit':'')+(advances.length?' · '+money(sum(advances))+' cake advances':'')+(refunded?' · '+money(refunded)+' refunded':'')+'</small></section>';
-    }).join('')+'</div><section class="panel"><div class="panel-head"><div><h2>Sales ledger</h2><p>Sales '+money(sum(rows))+' · Refunds '+money(sum(refunds))+'</p></div><strong>Net '+money(sum(rows)-sum(refunds))+'</strong></div>'+receiptTable(rows)+'</section>'+gstSection(rows,refunds)+
+    }).join('')+'</div><section class="panel"><div class="panel-head"><div><h2>Sales ledger</h2><p>Sales '+money(sum(rows))+' · Refunds '+money(sum(refunds))+'</p></div><strong>Net '+money(sum(rows)-sum(refunds))+'</strong></div>'+receiptTable(rows)+'</section>'+gstSection(rows,refunds)+staffReport(rows,refunds)+
     (state.customers.length?'<section class="panel report-section"><div class="panel-head"><div><h2>Customer credit</h2><p>Current outstanding '+money(state.customers.reduce((total,customer)=>total+customerDue(state,customer.id),0))+'</p></div>'+
       '<strong>'+money(sum(state.collections.filter(belongsToRange)))+' collected</strong></div></section>':'')+
     '<section class="panel report-section"><div class="panel-head"><div><h2>Product sales</h2><p>Items sold before refunds</p></div></div>'+productSales(rows)+'</section>'+categorySales(rows)+
@@ -889,7 +1023,7 @@ function reports() {
     (shift?btn('Cash in','shift:in')+btn('Cash out','shift:out')+btn('Close shift','shift:close',true):btn('Open shift','shift:open',true))+'</div></div>'+
     (shift?.movements.length?'<ul class="drawer-movements">'+shift.movements.map(m=>`<li>${time(m.createdAt)} · ${escape(m.reason)} · <b>${money(m.amount)}</b></li>`).join('')+'</ul>':'')+
     (state.shifts.some(s=>s.closedAt)?'<div class="table-wrap"><table><thead><tr><th>Opened</th><th>Closed</th><th>Expected</th><th>Counted</th><th>Difference</th></tr></thead><tbody>'+
-    state.shifts.filter(s=>s.closedAt).map(s=>`<tr><td>${time(s.openedAt)}</td><td>${time(s.closedAt)}</td><td>${money(s.expected)}</td><td>${money(s.counted)}</td><td>${money(s.counted-s.expected)}</td></tr>`).join('')+'</tbody></table></div>':'')+'</section>';
+    state.shifts.filter(s=>s.closedAt).map(s=>`<tr><td>${time(s.openedAt)}</td><td>${time(s.closedAt)}${s.closedBy?' · '+escape(s.closedBy):''}</td><td>${money(s.expected)}</td><td>${money(s.counted)}</td><td>${money(s.counted-s.expected)}</td></tr>`).join('')+'</tbody></table></div>':'')+'</section>';
 }
 function menu() {
   return header('Menu','Set prices and choose which items appear in the register.',btn('Create category','category-new')+btn('Add item','menu:new',true))+
@@ -1296,7 +1430,7 @@ function settings() {
       <label>Paper size<select name="paper">${['58 mm','80 mm','A4'].map(size=>`<option${size===(receipt.paper ?? '80 mm')?' selected':''}>${size}</option>`).join('')}</select></label>
       <label class="check"><input name="hsn" type="checkbox" ${receipt.hsn?'checked':''}> Show HSN</label>
       <button class="primary">Save print settings</button></form></section>`+
-    backupSettings()+
+    staffSettings()+backupSettings()+
     '<section class="panel setting"><h2>Owner sync</h2><p data-sync-status>'+escape(syncLabel())+'</p>'+
     (state.sync?.paymentMode?'<p>Razorpay '+escape(state.sync.paymentMode)+' mode available.</p>':'')+
     '<form id="sync-form"><label>Server address (optional)<input name="server" type="url" placeholder="Use this server" value="'+escape(state.sync?.server)+'"></label>'+
@@ -1318,7 +1452,7 @@ function sidebar() {
     return `<button type="button" data-page="${p}" aria-label="${t(label)}" title="${t(label)}"${p === page ? ' aria-current="page"' : ''}><span class="nav-icon">${sidebarIcon(path)}</span><span class="nav-text">${t(label)}</span></button>`;
   };
   const groups=sidebarGroups.map(group=>{
-    const visible=order.filter(p=>group.pages.includes(p)&&!hidden.includes(p));
+    const visible=order.filter(p=>group.pages.includes(p)&&!hidden.includes(p)&&canOpenPage(state,currentStaff(),p));
     return visible.length?'<div class="nav-label">'+escape(t(group.label))+'</div>'+visible.map(nav).join(''):'';
   }).join('');
   return '<aside class="sidebar"><div class="brand">'+(collapsed?'':'<img src="/eromart-logo.png" width="403" height="162" alt="Eromart">')+
@@ -1326,8 +1460,10 @@ function sidebar() {
     (collapsed?'<img src="/icons/eromart-mark.svg" width="56" height="56" alt="">':sidebarIcon('M13 5 6 12l7 7 1.8-1.8L9.6 12l5.2-5.2z'))+'</button>'+
     '<small>Bakery &amp; restaurant</small></div><nav id="sidebar-modules" aria-label="'+t('Workspace')+'">'+groups+'</nav>'+
     '<div class="sidebar-tools"><button class="sidebar-customize" type="button" data-action="customize-sidebar" aria-label="'+t('Customize sidebar')+'" title="'+t('Customize sidebar')+'">'+
-    sidebarIcon('M4 5h5V3h4v2h7v3h-7v2H9V8H4zm0 11h8v-2h4v2h4v3h-4v2h-4v-2H4z')+'<span class="nav-text">'+t('Customize')+'</span></button></div>'+
-    '<div class="terminal"><span class="status-dot"></span><div><b>Counter 01</b><small>Demo register</small></div></div></aside>';
+    sidebarIcon('M4 5h5V3h4v2h7v3h-7v2H9V8H4zm0 11h8v-2h4v2h4v3h-4v2h-4v-2H4z')+'<span class="nav-text">'+t('Customize')+'</span></button>'+
+    (state.staff.length?'<button class="sidebar-customize" type="button" data-action="staff-lock" aria-label="Lock or switch user" title="Lock or switch user">'+
+      sidebarIcon('M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zm2.2 0h5.6V7a2.8 2.8 0 0 0-5.6 0z')+'<span class="nav-text">Lock</span></button>':'')+'</div>'+
+    '<div class="terminal"><span class="status-dot"></span><div><b>Counter 01</b><small>'+escape(currentStaff()?.name ?? 'Demo register')+'</small></div></div></aside>';
 }
 function refreshSidebar(action) {
   const old=app.querySelector('.sidebar');
@@ -1351,6 +1487,7 @@ function render() {
   loadVisiblePhotos(app);
 }
 function navigate(destination) {
+  if (!canOpenPage(state,currentStaff(),destination)) { status('Only a manager can open this page.'); return; }
   page=destination;
   render();
 }
@@ -1753,6 +1890,14 @@ function handleAction(action) {
     case 'cake': viewCake(id); break;
     case 'cake-new': cakeEditor(); break;
     case 'gst-export': gstCsv(); break;
+    case 'staff-new': staffEditor(); break;
+    case 'staff-edit': staffEditor(id); break;
+    case 'staff-lock': lockRegister(); break;
+    case 'staff-recovery': showLock(true); break;
+    case 'staff-cancel': staffDialog.close(); break;
+    case 'staff-code': replaceRecoveryCode().catch(error=>status(error.message)); break;
+    case 'staff-off': openModal('Turn off login?','<p>Everyone at the counter will be able to give discounts and refunds and change settings. The staff list and PINs are removed. Past records keep their names.</p><form id="staff-off-form">'+formError+
+      '<div class="dialog-actions">'+btn('Cancel','close')+'<button class="primary">Turn off login</button></div></form>'); break;
     case 'cake-edit': cakeEditor(id); break;
     case 'cake-view': cakeView=id; render(); break;
     case 'cake-advance': cakePayment(id,false); break;
@@ -1916,6 +2061,13 @@ function handleAction(action) {
   }
 }
 
+for (const type of ['click','submit']) document.addEventListener(type,event=>{
+  if (!event.target.closest('#staff-dialog')) lastEvent={type,target:type==='click'?event.target.closest('button') ?? event.target:event.target,submitter:event.submitter};
+},true);
+for (const type of ['pointerdown','keydown']) document.addEventListener(type,()=>{lastActivity=Date.now();},true);
+staffDialog.addEventListener('close',()=>{ if (isLocked()) showLock(); else if (!staffDialog.open) staffDialog.innerHTML=''; });
+setInterval(()=>{ if (isManager(currentStaff()) && Date.now()-lastActivity>5*60*1000) lockRegister(); },10000);
+
 document.addEventListener('click', event=>{
   const b=event.target.closest('button');
   if (!b) return;
@@ -2073,6 +2225,13 @@ document.addEventListener('submit', async event=>{
   event.preventDefault();
   try {
     if (form.id.startsWith('kt-')) {ktSubmit(form,data);return;}
+    if (form.id==='staff-login-form' || form.id==='staff-approval-form') { await checkStaffPin(form,data); return; }
+    if (form.id==='staff-form') { await saveStaffForm(form,data); return; }
+    if (form.id==='staff-off-form') {
+      save(next=>{next.staff=[]; delete next.recovery;});
+      modal.close(); render(); status('Login is off.');
+      return;
+    }
     if (form.id==='sidebar-form') {
       const visible=data.getAll('visible');
       if (!visible.length) throw new Error(t('Keep at least one module visible.'));
@@ -2321,6 +2480,7 @@ document.addEventListener('keydown',event=>{
   }
 });
 render();
+if (isLocked()) showLock();
 listPhotoIds().then(ids=>{
   photoIds=new Set([...ids,...photoIds]);
   if (ids.length&&page==='Register'&&!modal.open) render();

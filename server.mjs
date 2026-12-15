@@ -17,6 +17,7 @@ const types = {
   '/backup.mjs': 'text/javascript',
   '/cakes.mjs': 'text/javascript',
   '/gst.mjs': 'text/javascript',
+  '/staff.mjs': 'text/javascript',
   '/categories.mjs': 'text/javascript',
   '/receipt.mjs': 'text/javascript',
   '/accounts.mjs': 'text/javascript',

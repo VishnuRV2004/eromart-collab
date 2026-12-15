@@ -45,7 +45,8 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
   return header({...config,gstin:receipt.gstin},saleTitle(receipt),receipt.id,receipt.createdAt,copy)+
     '<div><dt>Order type</dt><dd>'+text(receipt.mode)+'</dd></div>'+
     (receipt.table?'<div><dt>Table</dt><dd>'+text(receipt.table)+'</dd></div>':'')+
-    (receipt.cakeOrderNumber?'<div><dt>Cake order</dt><dd>'+text(receipt.cakeOrderNumber)+'</dd></div>':'')+customer(receipt)+'</dl>'+
+    (receipt.cakeOrderNumber?'<div><dt>Cake order</dt><dd>'+text(receipt.cakeOrderNumber)+'</dd></div>':'')+
+    (receipt.staff?'<div><dt>Cashier</dt><dd>'+text(receipt.staff)+'</dd></div>':'')+customer(receipt)+'</dl>'+
     '<table class="receipt-items"><thead><tr><th scope="col">Item / qty × rate</th><th scope="col">Amount (₹)</th></tr></thead><tbody>'+
     receipt.lines.map(line=>'<tr><td><b class="receipt-item-name">'+text(line.name)+'</b><span class="receipt-item-detail">'+
       line.qty+' × '+money(line.price)+(config.hsn?'<span class="receipt-hsn">HSN '+escape(line.hsn || '—')+'</span>':'')+

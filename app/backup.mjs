@@ -8,7 +8,7 @@ export function normalizeState(state) {
   for (const key of ['menu','orders','receipts','tickets']) {
     if (!Array.isArray(state?.[key])) throw new Error('Invalid local data.');
   }
-  for (const key of ['stockMovements','shifts','refunds','suppliers','purchases','ingredients','customers','collections','cakeOrders','advances','categories']) state[key] ??= [];
+  for (const key of ['stockMovements','shifts','refunds','suppliers','purchases','ingredients','customers','collections','cakeOrders','advances','categories','staff','approvals']) state[key] ??= [];
   state.workResults ??= {};
   state.kitchen ??= defaultKitchen();
   ensureDining(state);
@@ -16,10 +16,11 @@ export function normalizeState(state) {
   return state;
 }
 
-// The register access key stays on the device. A restored register asks for it again.
+// The register access key, staff PINs and recovery code stay on the device. A restored register keeps its own login.
 export function createBackup(state,photos={},createdAt=new Date().toISOString()) {
   const copy=structuredClone(state);
   if (copy.sync) delete copy.sync.key;
+  delete copy.staff; delete copy.recovery;
   return JSON.stringify({format,version:1,createdAt,state:copy,photos});
 }
 
@@ -55,6 +56,8 @@ export function restoredState(current,saved) {
   if (current.orders.some(order=>order.gateway)) throw new Error('Resolve the pending online payment before restoring a backup.');
   const next=structuredClone(saved);
   if (next.sync) delete next.sync.key;
+  next.staff=structuredClone(current.staff ?? []);
+  if (current.recovery) next.recovery={...current.recovery}; else delete next.recovery;
   if (current.sync) {
     if (next.sync && next.sync.terminal!==current.sync.terminal) throw new Error('This backup belongs to a different paired register.');
     next.sync={...current.sync,revision:Math.max(current.sync.revision,next.sync?.revision ?? 0)+1};
