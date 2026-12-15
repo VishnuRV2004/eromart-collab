@@ -2,7 +2,7 @@ import { initialState, openOrder, modes, tables, tenders, amount, addLine, makeT
   adjustStock, checkOrderStock, isTracked, isLowStock, receiptTenders, drawerTotal, updateShift, refundBill,
   returnableLines, quoteReturn, saveSupplier, savePurchase, changePurchase, receivePurchase, cancelSentItem,
   ingredientUnits, saveIngredient, saveRecipe, availableUnits, saveCustomer, creditDue, customerDue, collectCredit,
-  confirmPreparation, advanceTicket, assignCustomer, changeTable } from './pos.mjs';
+  confirmPreparation, advanceTicket, setTicketItemDone, cancelKitchenTicket, recallKitchenTicket, assignCustomer, changeTable } from './pos.mjs';
 import { defaultKitchen, mainKitchen, kitchenSettings, kitchenName, stockedDish, stockPosition, stockAlert, stockItems,
   saveKitchenSettings, addLocation, setReorderPoint, quickPurchase, transferInventory, finishTransfer, recordExpense,
   estimateRecipe, recipeDemand, prepareBatch, kitchenProfit, requestStockCount, resolveStockCount, ingredientVariance } from './kitchen.mjs';
@@ -127,13 +127,15 @@ const localDay = (date = new Date()) => [date.getFullYear(), date.getMonth()+1, 
 const dayAgo = days => { const date = new Date(); date.setDate(date.getDate() - days); return date; };
 const time = iso => new Date(iso).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'});
 const sum = (rows, field = 'total') => rows.reduce((acc, row) => acc + row[field], 0);
-let page = 'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
+let page = location.hash==='#kitchen'?'Kitchen':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
 let stockSearch = '';
 let stockView = 'on-hand';
 let stockLocation = mainKitchen;
 let saleLocation = mainKitchen;
 let reportChannel='';
 let from = localDay(), to = localDay(), period = 'Today', toastTimer;
+let kitchenView='board', kitchenFocus='', kitchenQuery='', kitchenType='', kitchenStation='', kitchenSort='priority';
+let kitchenLateSignature='', kitchenExpanded=false;
 let installEvent;
 let syncTimer, syncing=false, syncError='', paymentBusy=false, workBusy=false;
 
@@ -339,7 +341,7 @@ function overview() {
     '</div><small>'+day.name+'</small></div>').join('')+'</div>':
     '<div class="empty chart-empty"><b>No sales recorded</b><span>Completed bills will appear in the trend.</span></div>';
   const operations=[['Open bills',pending.length,money(pending.reduce((total,order)=>total+amount(order,order.taxBasisPoints ?? state.taxBasisPoints).total,0))+' awaiting payment','Register','sky'],
-    ['Kitchen queue',state.tickets.filter(ticket=>ticket.status!=='Served').length,state.tickets.filter(ticket=>ticket.status==='Ready').length+' ready to serve','Kitchen','peach'],
+    ['Kitchen queue',state.tickets.filter(ticket=>['New','Preparing','Ready'].includes(ticket.status)).length,state.tickets.filter(ticket=>ticket.status==='Ready').length+' ready to serve','Kitchen','peach'],
     ['Tables in use',new Set(pending.filter(order=>order.table).map(order=>order.table)).size+' / '+tables.length,'Dining room occupancy','Floor','lilac'],
     ['Low stock',lowStock.length,lowStock.filter(item=>item.stock===0).length+' sold out','Stock','rose']];
   const quickActions=[['New bill','Start a customer order','new',8,'sky'],
@@ -443,17 +445,188 @@ function floor() {
 }
 
 function kitchen() {
-  const statuses = ['New','Preparing','Ready','Served'];
-  return header('Kitchen tickets','Track orders from preparation to service')+
-    '<div class="kitchen-grid">'+statuses.map((s,i)=>{
-      const tickets=state.tickets.filter(ticket=>ticket.status===s);
-      return '<section class="panel lane" data-tone="'+['sky','oat','mint','lilac'][i]+'"><div class="panel-head"><h2>'+t(s)+'</h2><span class="badge">'+tickets.length+'</span></div>'+
-        (tickets.map(t=>'<article class="ticket"><div><b>'+t.id+'</b>'+(t.kind?'<small class="badge" data-tone="rose">'+t.kind+'</small>':'')+
-        '<small>'+modeLabel(t)+'</small></div><ul>'+t.lines.map(l=>'<li>'+l.qty+' × '+escape(l.name)+(l.cancelled?' · '+l.cancelled+' cancelled':'')+'</li>').join('')+'</ul>'+
-        (t.note?'<p>'+escape(t.note)+'</p>':'')+'<div class="controls">'+btn('Print','ticket:'+t.id)+
-        (i<3?btn(t.kind?'Acknowledge cancellation':'Mark '+statuses[i+1].toLowerCase(),'status:'+t.id,true):'')+'</div></article>').join('')||
-        '<p class="lane-empty">No tickets</p>')+'</section>';
-    }).join('')+'</div>';
+  const select=(id,label,values,value)=>`<select class="datefield" id="kt-${id}" aria-label="${label}">${values.map(([v,l])=>`<option value="${escape(v)}" ${v===value?'selected':''}>${escape(l)}</option>`).join('')}</select>`;
+  return `<div class="kitchen-display ${kitchenExpanded?'expanded':''}"><header class="khead"><div class="ktitle"><div><h1>Kitchen orders</h1><p>Manage preparation, readiness and order fulfilment.</p></div></div><div class="kstatus"><span class="datecaption">${new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</span><span class="registerstatus"><i class="dot"></i>Counter 01 <small>· Demo</small></span><button class="iconbtn" data-kact="full" title="${kitchenExpanded?'Exit expanded display':'Expand kitchen display'}" aria-label="${kitchenExpanded?'Exit expanded display':'Expand kitchen display'}">${ktIcon(kitchenExpanded?'shrink':'expand')}</button>${ktButton('Demo order','add','primary','plus')}</div></header><div id="kt-summary" class="ksummary">${ktSummary()}</div><div class="workbar"><nav class="tabs" aria-label="Kitchen views">${ktTabs()}</nav><div class="tools"><input class="search" id="kt-query" value="${escape(kitchenQuery)}" placeholder="Search KOT, table, item" aria-label="Search kitchen orders">${select('type','Order type',[['','All order types'],...modes.map(x=>[x,x])],kitchenType)}${select('station','Preparation station',[['','All stations'],...ktStations().map(x=>[x,x])],kitchenStation)}${select('sort','Sort',[['priority','Priority first'],['oldest','Oldest first'],['newest','Newest first']],kitchenSort)}</div></div><div id="kt-meta" class="boardmeta">${ktMeta()}</div><div id="kt-workspace">${ktWorkspace()}</div><div class="bottomnote">Eromart POS · Kitchen display · Local register data</div></div>`;
+}
+
+// Kitchen display styling and controls follow the supplied Kitchen Orders reference.
+const ktPaths={
+  bill:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2m4 0h2m-8 4h2m4 0h2"/>',
+  chef:'<path d="M6 14a4 4 0 1 1 1-7 5 5 0 0 1 10 0 4 4 0 1 1 1 7v6H6zM6 17h12"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  alert:'<path d="M12 3 2 20h20zM12 9v5m0 3h.01"/>',
+  receipt:'<path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6m-6 4h6"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  print:'<path d="M6 9V3h12v6M6 17H3v-7h18v7h-3M6 14h12v7H6z"/>',
+  dots:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  expand:'<path d="M8 3H3v5m13-5h5v5m0 8v5h-5M3 16v5h5"/>',
+  shrink:'<path d="M3 8h5V3m13 5h-5V3m0 18v-5h5M8 21v-5H3"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  x:'<path d="m6 6 12 12M18 6 6 18"/>',
+  flag:'<path d="M5 21V3m0 1h13l-3 4 3 4H5"/>',
+  undo:'<path d="M9 5 4 10l5 5M4 10h11a5 5 0 0 1 0 10"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>'
+};
+const ktIcon=name=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ktPaths[name] ?? ktPaths.receipt}</svg>`;
+const ktButton=(label,action,classes='',ic='',id='')=>`<button type="button" class="btn ${classes}" data-kact="${action}"${id?` data-kid="${escape(id)}"`:''}>${ic?ktIcon(ic):''}${escape(label)}</button>`;
+const ktActive=ticket=>['New','Preparing','Ready'].includes(ticket.status);
+const ktTarget=()=>state.kitchen.displayTarget ?? 20;
+const ktLate=ticket=>['New','Preparing'].includes(ticket.status)&&Date.now()-Date.parse(ticket.createdAt)>=ktTarget()*60000;
+const ktQty=line=>Math.max(0,line.qty-(line.cancelled ?? 0));
+const ktDone=(ticket,line)=>Boolean(line.done||['Ready','Served'].includes(ticket.status)||!ktQty(line));
+const ktDuration=(start,end=Date.now())=>{
+  if (!start||!Number.isFinite(new Date(start).getTime())) return '—';
+  const seconds=Math.max(0,Math.floor((new Date(end)-new Date(start))/1000));
+  return `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
+};
+const ktTime=value=>value?new Date(value).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true}):'—';
+function ktStation(line) {
+  const product=state.menu.find(item=>line.id?item.id===line.id:item.name===line.name);
+  if (line.station||product?.station) return line.station||product.station;
+  if (/beverage|drink|coffee|tea/i.test(line.category||product?.category||'')) return 'Beverages';
+  return /^B\d/.test(line.id||product?.id||'')||/bread|cake|pastr|baker/i.test(line.category||product?.category||'')?'Bakery':'Kitchen';
+}
+const ktStations=()=>[...new Set(['Kitchen','Bakery','Beverages',...state.tickets.flatMap(ticket=>ticket.lines.map(ktStation))])];
+function ktFiltered(history=kitchenView==='history') {
+  const query=kitchenQuery.trim().toLowerCase();
+  return state.tickets.filter(ticket=>history?!ktActive(ticket):ktActive(ticket)).filter(ticket=>
+    (!kitchenType||ticket.mode===kitchenType)&&(!kitchenStation||ticket.lines.some(line=>ktStation(line)===kitchenStation))&&
+    (!query||[ticket.id,ticket.table,ticket.mode,ticket.note,ticket.cancellationReason,...ticket.lines.flatMap(line=>[line.name,line.modifier])].join(' ').toLowerCase().includes(query))&&
+    (history||!kitchenFocus||(kitchenFocus==='delayed'?ktLate(ticket):ticket.status===kitchenFocus)))
+    .sort((a,b)=>kitchenSort==='newest'?Date.parse(b.createdAt)-Date.parse(a.createdAt):kitchenSort==='oldest'?Date.parse(a.createdAt)-Date.parse(b.createdAt):Number(Boolean(b.rush))-Number(Boolean(a.rush))||Date.parse(a.createdAt)-Date.parse(b.createdAt));
+}
+function ktSummary() {
+  const active=state.tickets.filter(ktActive);
+  const cards=[['New orders',active.filter(x=>x.status==='New').length,'bill','','New'],['Preparing',active.filter(x=>x.status==='Preparing').length,'chef','amber','Preparing'],['Ready to serve',active.filter(x=>x.status==='Ready').length,'check','green','Ready'],['Delayed',active.filter(ktLate).length,'alert','red','delayed'],['Served today',state.tickets.filter(x=>x.status==='Served'&&x.servedAt&&localDay(new Date(x.servedAt))===localDay()).length,'receipt','purple','history']];
+  return cards.map(([label,value,ic,color,action])=>`<button class="card ${kitchenView==='history'?action==='history'?'selected':'':kitchenFocus===action?'selected':''}" data-kact="summary" data-kid="${action}" aria-pressed="${kitchenView==='history'?action==='history':kitchenFocus===action}"><span class="tileicon ${color}">${ktIcon(ic)}</span><span><span class="slabel">${label}</span><span class="svalue">${value}</span></span></button>`).join('');
+}
+function ktTabs() {
+  return [['board','Live orders',state.tickets.filter(ktActive).length],['items','Item summary',null],['history','History',state.tickets.filter(x=>!ktActive(x)).length]].map(([view,label,n])=>`<button class="tab ${view===kitchenView?'active':''}" data-kact="view" data-kid="${view}" aria-pressed="${view===kitchenView}">${label}${n===null?'':` <span class="num">${n}</span>`}</button>`).join('');
+}
+function ktMeta() {
+  const list=ktFiltered();
+  const units=list.filter(ticket=>!ticket.kind&&['New','Preparing'].includes(ticket.status)).reduce((sum,ticket)=>sum+ticket.lines.filter(line=>!ktDone(ticket,line)&&(!kitchenStation||ktStation(line)===kitchenStation)).reduce((n,line)=>n+ktQty(line),0),0);
+  return `<span>${kitchenView==='history'?`${list.length} completed or cancelled tickets`:kitchenView==='items'?`${units} units awaiting preparation`:`${list.length} active ticket${list.length===1?'':'s'}`}${kitchenFocus&&kitchenView!=='history'?` · ${ktButton('Clear status filter','clear','ghost')}`:''}</span>${kitchenView==='history'?'':`<div class="legend"><span><i style="background:#b34d51"></i> Delayed</span><span><i style="background:#bd8a37"></i> Priority</span><button class="targetlabel" data-kact="settings" title="Kitchen display settings">Target: ${ktTarget()} min</button></div>`}`;
+}
+function ktCard(ticket) {
+  const count=ticket.lines.filter(line=>ktDone(ticket,line)).length;
+  const late=ktLate(ticket), ready=ticket.status==='Ready';
+  const start=ready?(ticket.handoffAt||ticket.readyAt||ticket.createdAt):ticket.createdAt;
+  const ic=(name,act,label)=>`<button class="iconbtn" data-kact="${act}" data-kid="${escape(ticket.id)}" title="${label}" aria-label="${label} ${escape(ticket.id)}">${ktIcon(name)}</button>`;
+  return `<article class="ticket ${late?'late':''} ${ticket.rush?'rush':''}" data-kticket="${escape(ticket.id)}"><div class="tickethead"><div><button class="ticketid" data-kact="detail" data-kid="${escape(ticket.id)}">${escape(ticket.id)}</button><div class="ticketref">Received ${ktTime(ticket.createdAt)}${ticket.table?' · Table '+escape(ticket.table):''}</div></div><div class="timer ${late?'late':''}" title="${ready&&(ticket.readyAt||ticket.handoffAt)?'Time waiting for handoff':'Time since order received'}">${ktIcon('clock')}<span data-ktimer="${escape(ticket.id)}">${ktDuration(start)}</span></div></div><div class="ticketmeta"><span class="badge ${{'Dine-in':'purple',Pickup:'amber',Delivery:'blue'}[ticket.mode]||''}">${escape(ticket.mode)}</span>${ticket.kind?'<span class="badge red">Cancellation</span>':''}${ticket.rush?'<span class="badge amber">Priority</span>':''}${late?'<span class="badge red">Delayed</span>':''}${ready?'<span class="badge green">Ready for handoff</span>':''}</div><div class="itemlist">${ticket.lines.map((line,index)=>`<label class="kitem ${ktDone(ticket,line)?'done':''}"><input type="checkbox" data-kitem="${index}" data-kid="${escape(ticket.id)}" ${ktDone(ticket,line)?'checked':''} ${ticket.status!=='Preparing'||ticket.kind||!ktQty(line)?'disabled':''} aria-label="${escape(line.name)} prepared"><span class="qty">${ktQty(line)} ×</span><span class="iname">${escape(line.name)}<small>${escape(ktStation(line))}${line.modifier?' · '+escape(line.modifier):''}${line.cancelled?' · '+line.cancelled+' cancelled':''}</small></span></label>`).join('')}</div>${ticket.note?`<div class="note">${ktIcon('receipt')}<span>${escape(ticket.note)}</span></div>`:''}<div class="ticketprogress"><span>${count} of ${ticket.lines.length} lines prepared</span><div class="progress"><i style="width:${ticket.lines.length?count/ticket.lines.length*100:0}%;background:#45917a"></i></div></div><div class="ticketfoot">${ic('print','print','Print')}${ic('dots','detail','Options for')}${ktButton(ticket.kind?'Acknowledge cancellation':{New:'Start preparing',Preparing:'Mark ready',Ready:'Mark served'}[ticket.status],'advance','primary','',ticket.id)}</div></article>`;
+}
+function ktWorkspace() {
+  const list=ktFiltered();
+  if (kitchenView==='board') return `<div class="board">${[['New','#426c9b','#e9f0fa'],['Preparing','#95631e','#fff1db'],['Ready','#237558','#e7f4ed']].map(([stage,color,tint])=>{const rows=list.filter(ticket=>ticket.status===stage);return `<section class="lane" style="--stage:${color};--tint:${tint}"><div class="lanehead"><h2><i class="stage-dot"></i>${stage}</h2><span class="badge">${rows.length}</span></div><div class="lanebody">${rows.length?rows.map(ktCard).join(''):`<div class="laneempty"><div>${ktIcon('check')}No ${stage.toLowerCase()} orders</div></div>`}</div></section>`;}).join('')}</div>`;
+  if (kitchenView==='items') {
+    const groups=new Map();
+    list.filter(ticket=>!ticket.kind&&['New','Preparing'].includes(ticket.status)).forEach(ticket=>ticket.lines.filter(line=>!ktDone(ticket,line)&&(!kitchenStation||ktStation(line)===kitchenStation)).forEach(line=>{
+      const station=ktStation(line),key=JSON.stringify([station,line.name,line.modifier||'']);
+      const row=groups.get(key)||{station,name:line.name,modifier:line.modifier,qty:0,tickets:new Set()};
+      row.qty+=ktQty(line); row.tickets.add(ticket.id); groups.set(key,row);
+    }));
+    return `<section class="card summarypanel"><h2>Items to prepare</h2><p class="sub">Combined quantities across new and preparing tickets, grouped by station and instructions.</p><div class="summarygrid">${ktStations().filter(station=>!kitchenStation||station===kitchenStation).map(station=>`<section class="station"><h3>${escape(station)}</h3>${[...groups.values()].filter(row=>row.station===station).sort((a,b)=>b.qty-a.qty).map(row=>`<div class="stationline"><span>${escape(row.name)}<small>${escape(row.modifier||'Standard')} · ${row.tickets.size} ticket(s)</small></span><b>${row.qty}</b></div>`).join('')||'<div class="empty">Nothing pending</div>'}</section>`).join('')}</div></section>`;
+  }
+  return `<section class="card history"><div class="panelhead"><div><h2>Order history</h2><p class="sub">Review served and cancelled tickets or recall a served ticket.</p></div>${ktButton('Export','export','small','download')}</div><div class="tablewrap" tabindex="0" role="region" aria-label="Kitchen order history"><table><thead><tr><th>KOT</th><th>Order type</th><th>Received</th><th>Finished</th><th>Prep time</th><th>Status</th><th class="right">Actions</th></tr></thead><tbody>${list.map(ticket=>`<tr><td><button class="ticketid" data-kact="detail" data-kid="${escape(ticket.id)}">${escape(ticket.id)}</button><small>${ticket.lines.reduce((n,line)=>n+ktQty(line),0)} items${ticket.kind?' · Cancellation':''}</small></td><td>${escape(ticket.mode)} ${escape(ticket.table)}</td><td>${time(ticket.createdAt)}</td><td>${ticket.servedAt||ticket.cancelledAt?time(ticket.servedAt||ticket.cancelledAt):'—'}</td><td>${ticket.readyAt?ktDuration(ticket.createdAt,ticket.readyAt):'—'}</td><td><span class="badge ${ticket.status==='Served'?'green':'red'}">${escape(ticket.status)}</span></td><td class="right"><button class="btn small" data-kact="print" data-kid="${escape(ticket.id)}" aria-label="Print ${escape(ticket.id)}">${ktIcon('print')}</button> ${ticket.status==='Served'&&!ticket.kind?ktButton('Recall','recall','small','undo',ticket.id):''}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No matching tickets.</td></tr>'}</tbody></table></div></section>`;
+}
+function refreshKitchen() {
+  if (page!=='Kitchen') return;
+  const focused=document.activeElement;
+  const act=focused?.dataset.kact, id=focused?.dataset.kid, item=focused?.dataset.kitem;
+  document.querySelector('#kt-summary').innerHTML=ktSummary();
+  document.querySelector('.kitchen-display .tabs').innerHTML=ktTabs();
+  document.querySelector('#kt-meta').innerHTML=ktMeta();
+  document.querySelector('#kt-workspace').innerHTML=ktWorkspace();
+  if (!focused?.isConnected) {
+    const candidates=[...document.querySelectorAll('.kitchen-display button,.kitchen-display [data-kitem]')];
+    const replacement=candidates.find(el=>item!==undefined?el.dataset.kitem===item&&el.dataset.kid===id:el.dataset.kact===act&&el.dataset.kid===id);
+    (replacement||document.querySelector('.kitchen-display .tab.active'))?.focus({preventScroll:true});
+  }
+}
+function ktModal(title,body) {openModal(title,`<div class="kitchen-modal">${body}</div>`);}
+const ktFooter=label=>`<div class="modalactions">${ktButton('Cancel','close')}<button class="btn primary" type="submit">${label}</button></div>`;
+function ktDetail(ticket) {
+  const row=(label,value)=>`<div class="modalrow"><span>${escape(label)}</span><b>${escape(value)}</b></div>`;
+  ktModal('Ticket '+ticket.id,row('Status',ticket.status)+row('Order type',ticket.mode+(ticket.table?' · '+ticket.table:''))+row('Received',time(ticket.createdAt))+row('Preparation started',ktTime(ticket.startedAt))+row('Ready',ktTime(ticket.readyAt))+row('Served',ktTime(ticket.servedAt))+row('Priority',ticket.rush?'Priority':'Normal')+(ticket.note?row('Instructions',ticket.note):'')+(ticket.cancellationReason?row('Cancellation reason',ticket.cancellationReason):'')+'<div class="itemsheading">Order items</div>'+ticket.lines.map(line=>row(ktQty(line)+' × '+line.name+(line.modifier?' · '+line.modifier:''),ktDone(ticket,line)?'Prepared':'Pending')).join('')+`<div class="modalactions">${ktButton('Print','print','','print',ticket.id)}${ktActive(ticket)&&!ticket.kind?ktButton(ticket.rush?'Remove priority':'Set priority','rush','','flag',ticket.id)+ktButton('Cancel ticket','cancel','danger','',ticket.id):ticket.status==='Served'&&!ticket.kind?ktButton('Recall','recall','','undo',ticket.id):''}${ktButton('Done','close','primary')}</div>`);
+}
+function ktOrderLine() {
+  return `<div class="orderline"><select name="item" aria-label="Menu item">${state.menu.filter(item=>item.active).map(item=>`<option value="${escape(item.id)}">${escape(item.name)}</option>`).join('')}</select><input name="qty" type="number" min="1" max="100" value="1" required aria-label="Quantity"><button type="button" class="iconbtn" data-kact="removeLine" title="Remove item" aria-label="Remove item">${ktIcon('x')}</button></div>`;
+}
+async function ktAction(action,id,button) {
+  const ticket=state.tickets.find(item=>item.id===id);
+  switch(action) {
+    case 'view': kitchenView=id; kitchenFocus=''; refreshKitchen(); break;
+    case 'summary': if(id==='history'){kitchenView='history';kitchenFocus='';}else{kitchenView='board';kitchenFocus=kitchenFocus===id?'':id;} refreshKitchen(); break;
+    case 'clear': kitchenFocus=''; refreshKitchen(); break;
+    case 'close': modal.close(); break;
+    case 'detail': if(ticket) ktDetail(ticket); break;
+    case 'print': if(ticket) print(kitchenReceipt(ticket,state.receiptSettings)); break;
+    case 'rush': save(next=>{const row=next.tickets.find(x=>x.id===id);row.rush=!row.rush;}); refreshKitchen(); ktDetail(state.tickets.find(x=>x.id===id)); status('Priority updated'); break;
+    case 'advance':
+      if(!ticket||!ktActive(ticket)) return;
+      if(ticket.status==='Preparing'&&!ticket.kind&&ticket.lines.some(line=>!ktDone(ticket,line))) {
+        ktModal('Mark '+id+' ready?',`<p>Some item lines are still unchecked. Confirm that all items are prepared before moving this ticket to Ready.</p><div class="modalactions">${ktButton('Back','close')}${ktButton('Confirm ready','forceReady','primary','',id)}</div>`); break;
+      }
+      // fall through: the existing POS transition posts inventory exactly once.
+    case 'forceReady':
+      if(action==='forceReady'&&ticket?.status!=='Preparing') return;
+      save(next=>advanceTicket(next,id)); refreshKitchen(); modal.close(); status(id+' · '+state.tickets.find(x=>x.id===id).status); break;
+    case 'cancel': ktModal('Cancel '+id+'?',`<p>This cancels the kitchen ticket only. Billing, refunds and stock adjustments must be handled separately in the POS.</p><form id="kt-cancel-form" data-id="${escape(id)}"><label class="field">Reason<input name="reason" required maxlength="180" placeholder="Reason for cancellation"></label>${formError}${ktFooter('Cancel ticket')}</form>`); break;
+    case 'recall': ktModal('Recall '+id+'?',`<p>Move this served ticket back to Ready for handoff. Prepared items will remain checked.</p><div class="modalactions">${ktButton('Back','close')}${ktButton('Recall ticket','confirmRecall','primary','',id)}</div>`); break;
+    case 'confirmRecall': save(next=>recallKitchenTicket(next,id)); kitchenView='board'; kitchenFocus=kitchenQuery=kitchenType=kitchenStation=''; render(); modal.close(); status(id+' recalled'); break;
+    case 'full': {
+      kitchenExpanded=!kitchenExpanded;
+      const display=document.querySelector('.kitchen-display');
+      display.classList.toggle('expanded',kitchenExpanded);
+      button.innerHTML=ktIcon(kitchenExpanded?'shrink':'expand');
+      button.title=button.ariaLabel=kitchenExpanded?'Exit expanded display':'Expand kitchen display';
+      break;
+    }
+    case 'settings': ktModal('Kitchen display settings',`<form id="kt-settings-form"><label class="field">Preparation delay target (minutes)<input type="number" min="1" max="120" name="target" value="${ktTarget()}" required></label><p>Applies to New and Preparing tickets. Ready tickets show time waiting for handoff.</p>${formError}${ktFooter('Save settings')}</form>`); break;
+    case 'add': ktModal('Add demo kitchen order',`<p>Simulate a new KOT received from billing. This creates an open demo bill in the register.</p><form id="kt-order-form"><div class="formgrid"><label class="field">Order type<select name="type" id="kt-newtype">${modes.map(mode=>`<option>${mode}</option>`).join('')}</select></label><label class="field">Table (dine-in only)<select name="table" id="kt-newtable" disabled><option value="">Choose a table</option>${tables.map(table=>`<option value="${table}" ${state.orders.some(order=>order.table===table)?'disabled':''}>${table}</option>`).join('')}</select></label><label class="field formwide">Instructions<textarea name="note" maxlength="180" placeholder="Preparation or packing instructions"></textarea></label></div><b>Items</b><div id="kt-orderlines">${ktOrderLine()}</div>${ktButton('Add item','addLine','small','plus')}<label class="check"><input type="checkbox" name="rush"> Priority order</label>${formError}${ktFooter('Send to kitchen')}</form>`); break;
+    case 'addLine': document.querySelector('#kt-orderlines').insertAdjacentHTML('beforeend',ktOrderLine()); break;
+    case 'removeLine': {const lines=document.querySelector('#kt-orderlines');if(lines.children.length>1){button.closest('.orderline').remove();modal.querySelector('[data-kact="addLine"]').focus();}else status('Keep at least one item on the order.');break;}
+    case 'export': {
+      const rows=[['KOT','Type','Table','Status','Received','Ready','Served','Cancelled','Note','Cancellation reason'],...ktFiltered(true).map(row=>[row.id,row.mode,row.table,row.status,row.createdAt,row.readyAt,row.servedAt,row.cancelledAt,row.note,row.cancellationReason])];
+      const quote=value=>'"'+String(value??'').replace(/^[=+@\-]/,"'$&").replaceAll('"','""')+'"';
+      const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+      const anchor=document.createElement('a');anchor.href=url;anchor.download='Eromart_Kitchen_History.csv';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('History exported');break;
+    }
+  }
+}
+function ktSubmit(form,data) {
+  if (form.id==='kt-settings-form') {
+    const target=Number(data.get('target'));
+    if(!Number.isInteger(target)||target<1||target>120) throw new Error('Enter a preparation target from 1 to 120 minutes.');
+    save(next=>{next.kitchen.displayTarget=target;}); refreshKitchen(); status('Settings saved');
+  } else if (form.id==='kt-cancel-form') {
+    save(next=>cancelKitchenTicket(next,form.dataset.id,data.get('reason'))); refreshKitchen(); status('Ticket cancelled');
+  } else if (form.id==='kt-order-form') {
+    const ticket=save(next=>{
+      const type=data.get('type'),table=data.get('table');
+      if(type==='Dine-in'&&next.orders.some(order=>order.table===table)) throw new Error('This table already has an open bill.');
+      const order=openOrder(next,type,table);
+      order.note=data.get('note').trim(); order.demoKitchen=true;
+      data.getAll('item').forEach((id,index)=>{
+        const product=next.menu.find(item=>item.id===id), qty=Number(data.getAll('qty')[index]);
+        if(!product||!Number.isSafeInteger(qty)||qty<1||qty>100) throw new Error('Choose a menu item and quantity from 1 to 100.');
+        for(let i=0;i<qty;i++) addLine(order,product);
+      });
+      checkOrderStock(next,order);
+      const ticket=makeTicket(next,order);ticket.rush=data.has('rush');ticket.demoKitchen=true;return ticket;
+    });
+    kitchenView='board'; kitchenFocus=kitchenQuery=kitchenType=kitchenStation=''; render(); status(ticket.id+' sent to kitchen');
+  }
+  modal.close();
+}
+function updateKitchenClock() {
+  if(page!=='Kitchen') return;
+  const signature=state.tickets.filter(ktLate).map(ticket=>ticket.id).join(',');
+  if(signature!==kitchenLateSignature&&!modal.open&&!document.activeElement?.matches('.kitchen-display input,.kitchen-display select')) {kitchenLateSignature=signature;refreshKitchen();}
+  document.querySelectorAll('[data-ktimer]').forEach(el=>{
+    const ticket=state.tickets.find(ticket=>ticket.id===el.dataset.ktimer);
+    if(ticket) el.textContent=ktDuration(ticket.status==='Ready'?(ticket.handoffAt||ticket.readyAt||ticket.createdAt):ticket.createdAt);
+  });
 }
 
 function receiptTable(rows) {
@@ -1438,6 +1611,7 @@ document.addEventListener('click', event=>{
   const b=event.target.closest('button');
   if (!b) return;
   const d=b.dataset;
+  if (d.kact) {event.preventDefault();ktAction(d.kact,d.kid,b).catch(error=>status(error.message));return;}
   if (d.action) event.preventDefault();
   try {
     if (d.page) {
@@ -1481,6 +1655,7 @@ document.addEventListener('click', event=>{
 });
 document.addEventListener('input', event=>{
   const target=event.target;
+  if (target.id==='kt-query') {kitchenQuery=target.value;refreshKitchen();return;}
   if (target.form?.id==='stock-form'&&target.name==='quantity') updateCount(target.form);
   if (target.form?.id==='refund-form' && target.name.startsWith('qty:')) updateReturnQuote(target.form);
   if (target.id==='product-search') {
@@ -1512,6 +1687,18 @@ document.addEventListener('keydown', event=>{
 document.addEventListener('change', event=>{
   const target=event.target;
   try {
+    if (['kt-type','kt-station','kt-sort'].includes(target.id)) {
+      if(target.id==='kt-type') kitchenType=target.value;
+      else if(target.id==='kt-station') kitchenStation=target.value;
+      else kitchenSort=target.value;
+      refreshKitchen();return;
+    }
+    if (target.hasAttribute('data-kitem')) {
+      save(next=>setTicketItemDone(next,target.dataset.kid,Number(target.dataset.kitem),target.checked));refreshKitchen();return;
+    }
+    if (target.id==='kt-newtype') {
+      const table=document.querySelector('#kt-newtable');table.disabled=target.value!=='Dine-in';table.required=target.value==='Dine-in';return;
+    }
     if (target.name==='stock-location') {stockLocation=target.value; render(); return;}
     if (target.name==='sale-location') {
       saleLocation=target.value;
@@ -1561,6 +1748,7 @@ document.addEventListener('submit', async event=>{
   const data=new FormData(form);
   event.preventDefault();
   try {
+    if (form.id.startsWith('kt-')) {ktSubmit(form,data);return;}
     if (form.id==='sidebar-form') {
       const visible=data.getAll('visible');
       if (!visible.length) throw new Error(t('Keep at least one module visible.'));
@@ -1755,6 +1943,13 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 window.addEventListener('online',onlineTick);
 window.addEventListener('offline',updateSyncLabel);
 setInterval(onlineTick,12000);
+setInterval(updateKitchenClock,1000);
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&kitchenExpanded&&!modal.open) {
+    const button=document.querySelector('[data-kact="full"]');
+    if(button) ktAction('full',null,button);
+  }
+});
 render();
 listPhotoIds().then(ids=>{
   photoIds=new Set([...ids,...photoIds]);

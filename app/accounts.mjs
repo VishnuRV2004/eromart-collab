@@ -54,7 +54,7 @@ export function kitchenWorkspaces(state) {
   const sales=new Map(state.receipts.map(row=>[row.orderId,row]));
   const orders=new Map(state.orders.map(row=>[row.id,row]));
   return state.kitchen.locations.map(location=>({id:location.id,name:location.name,
-    tickets:state.tickets.filter(ticket=>ticket.status!=='Served'&&(ticket.location ?? orders.get(ticket.orderId)?.location ??
+    tickets:state.tickets.filter(ticket=>['New','Preparing','Ready'].includes(ticket.status)&&(ticket.location ?? orders.get(ticket.orderId)?.location ??
       sales.get(ticket.orderId)?.location ?? mainKitchen)===location.id).map(({id,status,kind,table,lines})=>
       ({id,status,kind,table,items:lines.map(({name,qty,cancelled})=>({name,qty,cancelled}))})),
     stock:[...state.ingredients,...state.menu.filter(item=>Number.isSafeInteger(item.stock)&&(!item.recipe?.length||item.productionOutput))]

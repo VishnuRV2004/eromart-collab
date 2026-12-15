@@ -173,7 +173,7 @@ export function changeTable(state, order, table) {
   if (state.orders.some(other=>other.id!==order.id && other.table===table)) throw new Error('This table already has an open bill.');
   order.table=table;
   for (const ticket of state.tickets) {
-    if (ticket.orderId===order.id && ticket.status!=='Served') ticket.table=table;
+    if (ticket.orderId===order.id && ['New','Preparing','Ready'].includes(ticket.status)) ticket.table=table;
   }
 }
 
@@ -196,7 +196,8 @@ export function addLine(order, product) {
 
 export function makeTicket(state, order) {
   const lines = order.lines.filter(line => line.qty > line.sent).map(line => ({
-    id:line.id,name: line.name, qty: line.qty - line.sent
+    id:line.id,name: line.name, qty: line.qty - line.sent, category:line.category,
+    station:state.menu.find(item=>item.id===line.id)?.station, modifier:line.modifier ?? ''
   }));
   if (!lines.length) throw new Error('Add an item before sending another kitchen ticket.');
   const ticket = { id: 'K' + String(state.nextTicket++).padStart(4, '0'), orderId: order.id,
@@ -219,7 +220,9 @@ export function confirmPreparation(state, order, eventId, allowed) {
 export function advanceTicket(state,id) {
   const ticket=state.tickets.find(item=>item.id===id);
   if (!ticket) throw new Error('Kitchen ticket unavailable.');
-  if (ticket.kind==='Cancellation') { ticket.status='Served'; return; }
+  if (!['New','Preparing','Ready'].includes(ticket.status)) return;
+  const timestamp=new Date().toISOString();
+  if (ticket.kind==='Cancellation') { ticket.status='Served'; ticket.servedAt=timestamp; return; }
   if (ticket.status==='Preparing'&&kitchenSettings(state).posting==='prepare') {
     const order=state.orders.find(item=>item.id===ticket.orderId);
     if (order) {
@@ -230,7 +233,37 @@ export function advanceTicket(state,id) {
       confirmPreparation(state,order,ticket.id,allowed);
     }
   }
-  ticket.status={New:'Preparing',Preparing:'Ready',Ready:'Served'}[ticket.status] ?? ticket.status;
+  ticket.status={New:'Preparing',Preparing:'Ready',Ready:'Served'}[ticket.status];
+  ticket[{Preparing:'startedAt',Ready:'readyAt',Served:'servedAt'}[ticket.status]]=timestamp;
+  if (ticket.status==='Ready') ticket.lines.forEach(line=>{line.done=true;});
+}
+
+export function setTicketItemDone(state,id,index,done) {
+  const ticket=state.tickets.find(item=>item.id===id);
+  const line=ticket?.lines[index];
+  if (ticket?.status!=='Preparing'||ticket.kind||!line||line.qty<=(line.cancelled ?? 0)) {
+    throw new Error('Only pending lines on a preparing ticket can be checked.');
+  }
+  line.done=Boolean(done);
+}
+
+export function cancelKitchenTicket(state,id,reason) {
+  const ticket=state.tickets.find(item=>item.id===id);
+  if (!ticket||ticket.kind||!['New','Preparing','Ready'].includes(ticket.status)) throw new Error('Choose an active kitchen ticket.');
+  if (!reason.trim()) throw new Error('Enter a cancellation reason.');
+  // Kitchen cancellation is an audit record; billing, refunds and stock stay in the POS workflow.
+  ticket.status='Cancelled';
+  ticket.cancelledAt=new Date().toISOString();
+  ticket.cancellationReason=reason.trim();
+}
+
+export function recallKitchenTicket(state,id) {
+  const ticket=state.tickets.find(item=>item.id===id);
+  if (!ticket||ticket.kind||ticket.status!=='Served') throw new Error('Only a served order can be recalled.');
+  (ticket.handoffs ??= []).push({servedAt:ticket.servedAt ?? null,recalledAt:new Date().toISOString()});
+  ticket.status='Ready';
+  ticket.handoffAt=new Date().toISOString();
+  delete ticket.servedAt;
 }
 
 function preparedWaste(state,line,order,reference,detail,cost) {
