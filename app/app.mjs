@@ -1,4 +1,4 @@
-import { initialState, openOrder, modes, tables, tenders, amount, addLine, makeTicket, settle,
+import { initialState, openOrder, modes, tenders, amount, addLine, makeTicket, settle,
   adjustStock, checkOrderStock, isTracked, isLowStock, receiptTenders, drawerTotal, updateShift, refundBill,
   returnableLines, quoteReturn, saveSupplier, savePurchase, changePurchase, receivePurchase, cancelSentItem,
   ingredientUnits, saveIngredient, saveRecipe, availableUnits, saveCustomer, creditDue, customerDue, collectCredit,
@@ -11,7 +11,7 @@ import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos,
 import { locales, registerLanguage, translate } from './locale.mjs';
 import { saleReceipt, collectionReceipt, kitchenReceipt } from './receipt.mjs';
 import {mountTables} from './tables-view.mjs';
-import {diningRoom,ensureDining} from './tables-model.mjs';
+import {diningRoom,ensureDining,tableStatus} from './tables-model.mjs';
 
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
@@ -618,7 +618,7 @@ async function ktAction(action,id,button) {
       break;
     }
     case 'settings': ktModal('Kitchen display settings',`<form id="kt-settings-form"><label class="field">Preparation delay target (minutes)<input type="number" min="1" max="120" name="target" value="${ktTarget()}" required></label><p>Applies to New and Preparing tickets. Ready tickets show time waiting for handoff.</p>${formError}${ktFooter('Save settings')}</form>`); break;
-    case 'add': ktModal('Add demo kitchen order',`<p>Simulate a new KOT received from billing. This creates an open demo bill in the register.</p><form id="kt-order-form"><div class="formgrid"><label class="field">Order type<select name="type" id="kt-newtype">${modes.map(mode=>`<option>${mode}</option>`).join('')}</select></label><label class="field">Table (dine-in only)<select name="table" id="kt-newtable" disabled><option value="">Choose a table</option>${tables.map(table=>`<option value="${table}" ${state.orders.some(order=>order.table===table)?'disabled':''}>${table}</option>`).join('')}</select></label><label class="field formwide">Instructions<textarea name="note" maxlength="180" placeholder="Preparation or packing instructions"></textarea></label></div><b>Items</b><div id="kt-orderlines">${ktOrderLine()}</div>${ktButton('Add item','addLine','small','plus')}<label class="check"><input type="checkbox" name="rush"> Priority order</label>${formError}${ktFooter('Send to kitchen')}</form>`); break;
+    case 'add': ktModal('Add demo kitchen order',`<p>Simulate a new KOT received from billing. This creates an open demo bill in the register.</p><form id="kt-order-form"><div class="formgrid"><label class="field">Order type<select name="type" id="kt-newtype">${modes.map(mode=>`<option>${mode}</option>`).join('')}</select></label><label class="field">Table (dine-in only)<select name="table" id="kt-newtable" disabled><option value="">Choose a table</option>${diningRoom(state).tables.map(table=>`<option value="${escape(table.id)}" ${tableStatus(state,table)==='available'?'':'disabled'}>${escape(table.name)}</option>`).join('')}</select></label><label class="field formwide">Instructions<textarea name="note" maxlength="180" placeholder="Preparation or packing instructions"></textarea></label></div><b>Items</b><div id="kt-orderlines">${ktOrderLine()}</div>${ktButton('Add item','addLine','small','plus')}<label class="check"><input type="checkbox" name="rush"> Priority order</label>${formError}${ktFooter('Send to kitchen')}</form>`); break;
     case 'addLine': document.querySelector('#kt-orderlines').insertAdjacentHTML('beforeend',ktOrderLine()); break;
     case 'removeLine': {const lines=document.querySelector('#kt-orderlines');if(lines.children.length>1){button.closest('.orderline').remove();modal.querySelector('[data-kact="addLine"]').focus();}else status('Keep at least one item on the order.');break;}
     case 'export': {
