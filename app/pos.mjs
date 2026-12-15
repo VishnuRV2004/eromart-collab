@@ -3,6 +3,7 @@ import { mainKitchen, defaultKitchen, kitchenSettings, findStock as stockItem, s
 
 export const modes = ['Quick bill', 'Dine-in', 'Pickup', 'Delivery'];
 export const tenders = ['Cash', 'UPI', 'Card'];
+export const collectionMethods = [...tenders, 'Bank transfer'];
 export const tables = Array.from({length: 12}, (_, index) => 'T' + String(index + 1).padStart(2, '0'));
 
 export function initialState(menu) {
@@ -393,7 +394,7 @@ export function collectCredit(state, receiptId, method, value, operationId) {
   const existing=state.collections.find(item=>operationId && item.operationId===operationId);
   if (existing) return existing;
   const receipt=state.receipts.find(item=>item.id===receiptId && item.method==='Credit');
-  if (!receipt || !tenders.includes(method) || !Number.isSafeInteger(value) || value<1 || value>creditDue(state,receipt)) {
+  if (!receipt || !collectionMethods.includes(method) || !Number.isSafeInteger(value) || value<1 || value>creditDue(state,receipt)) {
     throw new Error('Choose a payment method and enter an amount within the outstanding balance.');
   }
   const collection={ id:'C-'+String(state.collections.length+1).padStart(5,'0'), receiptId,
@@ -531,7 +532,7 @@ export function quoteReturn(state, receipt, quantities) {
   if (receipt.method==='Credit') {
     const collected = (state.collections ?? []).filter(item=>item.receiptId===receipt.id);
     refundable = [{method:'Credit',amount:receipt.total-collected.reduce((value,item)=>value+item.total,0)},
-      ...tenders.map(method=>({method,amount:collected.filter(item=>item.method===method).reduce((value,item)=>value+item.total,0)}))];
+      ...collectionMethods.map(method=>({method,amount:collected.filter(item=>item.method===method).reduce((value,item)=>value+item.total,0)}))];
   }
   // An advance is returned by the method the customer paid it with.
   if (receipt.advances) refundable = tenders.map(method=>({method,amount:[...refundable,...receipt.advances]

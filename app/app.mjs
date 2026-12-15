@@ -1,4 +1,4 @@
-import { initialState, openOrder, modes, tenders, amount, addLine, makeTicket, settle,
+import { initialState, openOrder, modes, tenders, collectionMethods, amount, addLine, makeTicket, settle,
   adjustStock, checkOrderStock, isTracked, isLowStock, receiptTenders, drawerTotal, updateShift, refundBill,
   returnableLines, quoteReturn, saveSupplier, savePurchase, changePurchase, receivePurchase, cancelSentItem,
   ingredientUnits, saveIngredient, saveRecipe, availableUnits, saveCustomer, creditDue, customerDue, collectCredit,
@@ -16,6 +16,7 @@ import {categoryNames,categoryMatches,saveCategory,itemCategory as resolveItemCa
 import {staffRoles,hashPin,hashSecret,matches,newRecoveryCode,isManager,activeStaff,canOpenPage,saveStaff,assertCanTry,recordTry,sensitiveChanges,recordStaff,staffSales} from './staff.mjs';
 import {counterTools} from './counter-ui.mjs';
 import {mountTables} from './tables-view.mjs';
+import {mountCustomers} from './customers-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
 
@@ -429,7 +430,7 @@ const categoryTones=new Map([
   ['Breads','oat'],['Cakes','rose'],['Pastries','peach'],['South Indian','oat'],
   ['Mains','mint'],['Snacks','peach'],['Drinks','sky'],['Desserts','lilac']
 ]);
-const paymentTones={Cash:'mint',UPI:'sky',Card:'lilac',Online:'peach'};
+const paymentTones={Cash:'mint',UPI:'sky',Card:'lilac',Online:'peach','Bank transfer':'sky'};
 const billCount=count=>count+(count===1?' bill':' bills');
 
 const dashboardPaths={home:'<path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/>',bill:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2m4 0h2m-8 4h2m4 0h2"/>',table:'<path d="M3 9h18v5H3zM6 14v6m12-6v6M7 5h10"/>',chef:'<path d="M6 14a4 4 0 1 1 1-7 5 5 0 0 1 10 0 4 4 0 1 1 1 7v6H6zM6 17h12"/>',receipt:'<path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6m-6 4h6"/>',chart:'<path d="M4 4v16h16M8 15v-4m5 4V7m5 8V4"/>',user:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/>',box:'<path d="m12 3 9 5-9 5-9-5 9-5zm-9 5v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5"/>',settings:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="white"/><circle cx="15" cy="12" r="2" fill="white"/><circle cx="8" cy="18" r="2" fill="white"/>',plus:'<path d="M12 5v14M5 12h14"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',bell:'<path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 20h4"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 4h6v4h-6z"/>',alert:'<path d="M12 3 2 20h20zM12 9v5m0 3h.01"/>',userplus:'<circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m4-12v6m-3-3h6"/>',menuBook:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'};
@@ -463,7 +464,7 @@ function overview() {
   const gross=sum(receipts), returned=sum(refunds), net=gross-returned;
   const tenderRows=receipts.flatMap(receiptTenders);
   const refundTenders=refunds.flatMap(receiptTenders);
-  const methods=[...tenders,'Online'];
+  const methods=[...tenders,'Online',...(state.collections.some(row=>row.method==='Bank transfer')?['Bank transfer']:[])];
   const payments=methods.map(method=>({method,total:sum(tenderRows.filter(row=>row.method===method),'amount')+
     sum([...collections,...advances].filter(row=>row.method===method))-sum(refundTenders.filter(row=>row.method===method),'amount')}));
   const collected=sum(payments);
@@ -892,14 +893,7 @@ function cakeCancellation(id) {
     (paid?'<p>Advance paid '+money(paid)+'. Any amount you do not refund is recorded as income.</p><div class="operation-fields"><label>Refund (₹)<input name="refund" type="number" min="0" step=".01" max="'+paid/100+'" required value="'+(paid/100).toFixed(2)+'"></label>'+tenderChoice('Refund method')+'</div>':'')+
     formError+'<div class="dialog-actions">'+btn('Back','cake:'+id)+'<button class="primary">Cancel order</button></div></form>');
 }
-function customers() {
-  return header('Customers','Manage customer credit and collect outstanding bills.',btn('Add customer','customer:new',true))+
-    (state.customers.length?'<section class="panel table-wrap"><table><thead><tr><th>Customer</th><th>Phone</th><th>Credit limit</th><th>Outstanding</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+
-      state.customers.map(customer=>'<tr><td>'+escape(customer.name)+'</td><td>'+escape(customer.phone || '—')+'</td><td>'+money(customer.limit)+
-        '</td><td>'+money(customerDue(state,customer.id))+'</td><td>'+btn('View account','customer-view:'+customer.id)+
-        btn('Edit customer','customer:'+customer.id)+'</td></tr>').join('')+'</tbody></table></section>':
-      '<section class="panel empty"><b>No customers yet</b><span>Add a customer and set a limit to offer credit.</span></section>');
-}
+function customers() { return '<div id="customers-workspace"></div>'; }
 function customerEditor(id, orderId='') {
   const customer=state.customers.find(item=>item.id===id);
   openModal(customer?'Edit customer':'Add customer','<form id="customer-form" data-id="'+(customer?.id ?? '')+'" data-order-id="'+escape(orderId)+'">'+
@@ -949,7 +943,7 @@ function collectionEditor(receipt) {
   const due=creditDue(state,receipt);
   openModal('Collect '+receipt.id,'<form id="collection-form" data-id="'+receipt.id+'" data-operation="'+crypto.randomUUID()+'">'+
     '<p>Outstanding '+money(due)+'</p><label>Amount received (₹)<input name="amount" type="number" min=".01" max="'+due/100+'" step=".01" required value="'+(due/100).toFixed(2)+'"></label>'+
-    '<label>Collection method<select name="method">'+tenders.map(method=>'<option>'+method+'</option>').join('')+'</select></label>'+
+    '<label>Collection method<select name="method">'+collectionMethods.map(method=>'<option>'+method+'</option>').join('')+'</select></label>'+
     '<label class="check"><input type="checkbox" required> Payment has been received</label>'+
     '<p class="form-error" role="alert" hidden></p><div class="dialog-actions">'+btn('Back','receipt:'+receipt.id)+'<button class="primary">Record collection</button></div></form>');
 }
@@ -1017,7 +1011,7 @@ function reports() {
   const paymentRows = rows.flatMap(receiptTenders);
   const refundPayments = refunds.flatMap(receiptTenders);
   return header('Sales reports','Review payments and export receipt data for a date range.',btn('Print summary','print-summary')+btn('Export CSV','export',true))+
-    '<div class="filterbar">'+dates()+'</div><div class="payments">'+[...tenders,...(paymentRows.some(row=>row.method==='Online')||refundPayments.some(row=>row.method==='Online')?['Online']:[])].map(m=>{
+    '<div class="filterbar">'+dates()+'</div><div class="payments">'+[...tenders,...(paymentRows.some(row=>row.method==='Online')||refundPayments.some(row=>row.method==='Online')?['Online']:[]),...(state.collections.some(row=>row.method==='Bank transfer')?['Bank transfer']:[])].map(m=>{
       const paid=paymentRows.filter(r=>r.method===m);
       const collected=state.collections.filter(r=>r.method===m && belongsToRange(r));
       const advances=state.advances.filter(r=>r.method===m && belongsToRange(r));
@@ -1484,7 +1478,10 @@ function refreshSidebar(action) {
   app.querySelector('.sidebar nav').scrollTop=scroll;
   app.querySelector('[data-action="'+action+'"]').focus({preventScroll:true});
 }
+let disposeCustomers;
+const customerPreferences={};
 function render() {
+  disposeCustomers?.(); disposeCustomers=undefined;
   disposeTables?.();
   if(!canOpenPage(state,currentStaff(),page))page='Register';
   document.documentElement.lang=language+'-IN';
@@ -1495,6 +1492,11 @@ function render() {
     getState:()=>state,commit:change=>save(change),preferences:tablePreferences,
     onBilling:orderId=>{selectedId=orderId;mode='Dine-in';navigate('Register');},
     onReceipt:receipt=>status('Payment recorded for '+receipt.id)
+  });
+  if(page==='Customers')disposeCustomers=mountCustomers(document.querySelector('#customers-workspace'),{
+    getState:()=>state,commit:change=>save(change),preferences:customerPreferences,
+    getStatus:()=>state.demoSeeded?'Counter 01 · Demo':'Counter 01 · '+syncLabel(),
+    onPrint:content=>{const output=document.querySelector('#printout');output.dataset.paper='A4';output.innerHTML=content;window.print();}
   });
   loadVisiblePhotos(app);
 }
@@ -1782,20 +1784,20 @@ function changeQuantity(id, delta) {
 function csv() {
   const quote = value => '"'+String(value??'').replaceAll('"','""')+'"';
   const decimal = value => (value/100).toFixed(2);
-  const headers=['Receipt','Order type','Table','Date','Payment','Cash','UPI','Card','Subtotal','Discount','Tax','Total','Record type','Original receipt','Credit','Other online','Cake advance used'];
+  const headers=['Receipt','Order type','Table','Date','Payment','Cash','UPI','Card','Subtotal','Discount','Tax','Total','Record type','Original receipt','Credit','Other online','Cake advance used','Bank transfer'];
   const rows=filterReceipts().map(r=>[r.id,r.mode,r.table,r.createdAt,r.method,
     ...tenders.map(method=>decimal(receiptTenders(r).find(p=>p.method===method)?.amount ?? 0)),
     decimal(r.subtotal),decimal(r.discount ?? 0),decimal(r.tax),decimal(r.total),'Sale','',decimal(r.method==='Credit'?r.total:0),decimal(r.method==='Online'?r.total:0),
-    decimal(receiptTenders(r).find(p=>p.method==='Advance')?.amount ?? 0)]);
+    decimal(receiptTenders(r).find(p=>p.method==='Advance')?.amount ?? 0),'0.00']);
   const refunds=filterRefunds().map(r=>[r.id,'','',r.createdAt,r.tenders.map(p=>p.method).join(' + '),
     ...tenders.map(method=>decimal(-(r.tenders.find(p=>p.method===method)?.amount ?? 0))),
     r.subtotal===undefined?'':decimal(-r.subtotal),r.discount===undefined?'':decimal(-r.discount),
     decimal(-r.tax),decimal(-r.total),'Refund',r.receiptId,decimal(-(r.tenders.find(p=>p.method==='Credit')?.amount ?? 0)),
-    decimal(-(r.tenders.find(p=>p.method==='Online')?.amount ?? 0))]);
+    decimal(-(r.tenders.find(p=>p.method==='Online')?.amount ?? 0)),'0.00',decimal(-(r.tenders.find(p=>p.method==='Bank transfer')?.amount ?? 0))]);
   const collections=state.collections.filter(belongsToRange).map(entry=>[entry.id,'','',entry.createdAt,entry.method,
-    ...tenders.map(method=>decimal(method===entry.method?entry.total:0)),'','','','','Collection',entry.receiptId,decimal(-entry.total),'0.00']);
+    ...tenders.map(method=>decimal(method===entry.method?entry.total:0)),'','','','','Collection',entry.receiptId,decimal(-entry.total),'0.00','0.00',decimal(entry.method==='Bank transfer'?entry.total:0)]);
   const advances=state.advances.filter(row=>row.kind!=='Kept'&&belongsToRange(row)).map(entry=>[entry.id,'Pickup','',entry.createdAt,entry.method,
-    ...tenders.map(method=>decimal(method===entry.method?entry.total:0)),'','','','',entry.kind==='Refund'?'Cake advance refund':'Cake advance','','0.00','0.00']);
+    ...tenders.map(method=>decimal(method===entry.method?entry.total:0)),'','','','',entry.kind==='Refund'?'Cake advance refund':'Cake advance','','0.00','0.00','0.00','0.00']);
   const url=URL.createObjectURL(new Blob([[headers,...rows,...refunds,...collections,...advances].map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
   const anchor=document.createElement('a');
   anchor.href=url;
@@ -1828,7 +1830,7 @@ async function handleAction(action) {
       const rows=filterReceipts().flatMap(receiptTenders);
       const refunds=filterRefunds().flatMap(receiptTenders);
       const collections=[...state.collections,...state.advances].filter(belongsToRange);
-      const methods=[...tenders,'Online'];
+      const methods=[...tenders,'Online',...(state.collections.some(row=>row.method==='Bank transfer')?['Bank transfer']:[])];
       openModal('Payment breakdown','<p>Net collected for the selected dates, including credit collections, cake advances and refunds.</p>'+
         methods.map(method=>'<div class="dashboard-modal-row"><span>'+method+'</span><strong>'+money(sum(rows.filter(row=>row.method===method),'amount')+sum(collections.filter(row=>row.method===method))-sum(refunds.filter(row=>row.method===method),'amount'))+'</strong></div>').join('')+
         '<div class="dialog-actions">'+btn('View reports','dashboard-page:Reports')+'</div>');
@@ -2046,7 +2048,7 @@ async function handleAction(action) {
       const payments = rows.flatMap(receiptTenders);
       const returned = refunds.flatMap(receiptTenders);
       print(`<div class="print-body"><h2>Sales summary</h2><p>${from} to ${to}</p><p>${rows.length} bills</p><p>Sales ${money(sum(rows))}</p><p>Refunds ${money(sum(refunds))}</p><p>Net sales ${money(sum(rows)-sum(refunds))}</p><p>Net tax ${money(sum(rows,'tax')-sum(refunds,'tax'))}</p><p>Discount ${money(rows.reduce((total,r)=>total+(r.discount ?? 0),0))}</p>`+
-        [...tenders,'Online'].map(method=>`<p>${method} ${money(sum(payments.filter(p=>p.method===method),'amount')+
+        [...tenders,'Online',...(state.collections.some(row=>row.method==='Bank transfer')?['Bank transfer']:[])].map(method=>`<p>${method} ${money(sum(payments.filter(p=>p.method===method),'amount')+
           sum([...state.collections,...state.advances].filter(p=>p.method===method&&belongsToRange(p)))-sum(returned.filter(p=>p.method===method),'amount'))}</p>`).join('')+'</div>');
       break;
     }
