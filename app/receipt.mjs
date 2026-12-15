@@ -44,11 +44,14 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
   const units=receipt.lines.reduce((total,line)=>total+line.qty,0);
   return header({...config,gstin:receipt.gstin},saleTitle(receipt),receipt.id,receipt.createdAt,copy)+
     '<div><dt>Order type</dt><dd>'+text(receipt.mode)+'</dd></div>'+
-    (receipt.table?'<div><dt>Table</dt><dd>'+text(receipt.table)+'</dd></div>':'')+customer(receipt)+'</dl>'+
+    (receipt.table?'<div><dt>Table</dt><dd>'+text(receipt.table)+'</dd></div>':'')+
+    (receipt.cakeOrderNumber?'<div><dt>Cake order</dt><dd>'+text(receipt.cakeOrderNumber)+'</dd></div>':'')+customer(receipt)+'</dl>'+
     '<table class="receipt-items"><thead><tr><th scope="col">Item / qty × rate</th><th scope="col">Amount (₹)</th></tr></thead><tbody>'+
     receipt.lines.map(line=>'<tr><td><b class="receipt-item-name">'+text(line.name)+'</b><span class="receipt-item-detail">'+
       line.qty+' × '+money(line.price)+(config.hsn?'<span class="receipt-hsn">HSN '+escape(line.hsn || '—')+'</span>':'')+
-      '</span></td><td>'+decimal(line.qty*line.price)+'</td></tr>').join('')+'</tbody></table>'+
+      '</span>'+(receipt.cakeDetails?'<span class="receipt-item-detail">'+text([receipt.cakeDetails.flavour,receipt.cakeDetails.eggless?'Eggless':'With egg',
+        receipt.cakeDetails.message&&'Message: '+receipt.cakeDetails.message].filter(Boolean).join(' · '))+'</span>':'')+
+      '</td><td>'+decimal(line.qty*line.price)+'</td></tr>').join('')+'</tbody></table>'+
     '<p class="receipt-item-count">'+receipt.lines.length+(receipt.lines.length===1?' item':' items')+' · '+units+(units===1?' unit':' units')+'</p><section class="receipt-totals" aria-label="Bill totals">'+
     row('Subtotal',money(receipt.subtotal))+(receipt.discount?row('Discount','−'+money(receipt.discount)):'')+
     taxRows(receipt)+row('Total',money(receipt.total),'receipt-grand-total')+'</section>'+
@@ -69,14 +72,16 @@ export function collectionReceipt(entry, receipt, config={}, due=0) {
 }
 
 export function cakeReceipt(order, {total,paid,payments}, config={}) {
-  return header(config,'Cake order',order.number,order.createdAt,false,'Order')+
+  const cancelled=order.status==='Cancelled', collected=order.status==='Collected';
+  return header(config,cancelled?'Cancelled cake order':'Cake order',order.number,order.createdAt,false,'Order')+
     '<div><dt>Pickup</dt><dd>'+escape(date(order.pickupAt))+'</dd></div>'+customer({customerName:order.customerName,customerPhone:order.phone})+'</dl>'+
     '<section class="receipt-totals" aria-label="Cake">'+row('Cake',text(order.name))+row('Weight',order.weight/1000+' kg')+
     (order.flavour?row('Flavour',text(order.flavour)):'')+row('Type',order.eggless?'Eggless':'With egg')+
     (order.message?row('Message',text(order.message)):'')+(order.notes?row('Notes',text(order.notes)):'')+'</section>'+
-    '<section class="receipt-payments" aria-label="Payment">'+row('Total with tax',money(total))+
-    payments.map(entry=>row((entry.total<0?'Refund ':'Advance ')+entry.method+' · '+date(entry.createdAt),money(entry.total))).join('')+
-    row('Balance at pickup',money(total-paid),'receipt-grand-total')+'</section>'+footer(config);
+    '<section class="receipt-payments" aria-label="Payment">'+row(cancelled?'Quoted total with tax':'Total with tax',money(total))+
+    payments.map(entry=>row((entry.total<0?'Refund ':'Advance ')+entry.method+' · '+date(entry.createdAt),money(Math.abs(entry.total)))).join('')+
+    (collected?row('Paid at collection',money(total-paid))+row('Final bill',text(order.receiptId)):'')+
+    row(cancelled?'Amount retained':collected?'Balance due':'Balance at pickup',money(cancelled?paid:collected?0:total-paid),'receipt-grand-total')+'</section>'+footer(config);
 }
 
 export function kitchenReceipt(ticket, config={}) {

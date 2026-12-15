@@ -32,7 +32,7 @@ test('GSTIN, FSSAI and rates are validated',()=>{
   const state=shop();
   assert.throws(()=>saveGst(state,{rate:'5',gstin:'',fssai:'123'}),/14 digits/);
   assert.throws(()=>saveGst(state,{rate:'101',gstin:''}),/0 to 100/);
-  assert.equal(saveCategoryTax(state,'Meals','12','9963'),1);
+  assert.equal(saveCategoryTax(state,'meals','12','9963'),1);
   assert.equal(state.menu[1].taxBasisPoints,1200);
   saveCategoryTax(state,'Meals','','');
   assert.equal('taxBasisPoints' in state.menu[1],false);

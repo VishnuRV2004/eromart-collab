@@ -12,6 +12,7 @@ import { locales, registerLanguage, translate } from './locale.mjs';
 import { saleReceipt, collectionReceipt, kitchenReceipt, cakeReceipt } from './receipt.mjs';
 import {checkGstin,checkRate,setTaxOn,saveGst,saveCategoryTax,gstReport} from './gst.mjs';
 import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvance,sendCake,collectCake,cancelCake} from './cakes.mjs';
+import {categoryNames,categoryMatches,saveCategory,itemCategory as resolveItemCategory} from './categories.mjs';
 import {mountTables} from './tables-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
@@ -410,7 +411,7 @@ function overview() {
 function register() {
   const order = activeOrder();
   const customer=state.customers.find(item=>item.id===order?.customerId);
-  const categories = ['All', ...new Set(state.menu.map(product => product.category))];
+  const categories = ['All', ...categoryNames(state)];
   const drafts = [...state.orders].sort((a,b) => a.number - b.number);
   return header('Billing','Build a bill, send a kitchen ticket and take payment', btn('New bill','new',true)) +
     (state.kitchen.locations.length>1?'<div class="controls stock-tabs">'+locationField('Kitchen',order?.location ?? saleLocation,'sale-location',Boolean(order?.lines.length||order?.gateway))+'</div>':'')+
@@ -437,7 +438,7 @@ function register() {
 
 function products() {
   const q = search.trim().toLowerCase();
-  const visible = state.menu.filter(item => item.active && (category === 'All' || item.category === category) &&
+  const visible = state.menu.filter(item => item.active && (category === 'All' || categoryMatches(item.category,category)) &&
     [item.name,item.id,item.barcode,...Object.values(item.names ?? {})].some(value=>value?.toLowerCase().includes(q)));
   const photos=usePhotoGrid();
   const location=activeOrder()?.location ?? saleLocation;
@@ -676,7 +677,7 @@ const pickupTime=order=>time(order.pickupAt);
 function cakeBadge(order) {
   const label=cakeStatus(state,order);
   const late=isOpenCake(order)&&new Date(order.pickupAt)<new Date();
-  return '<span class="badge" data-tone="'+(late?'rose':{Booked:'sky','In kitchen':'oat',Ready:'mint',Collected:'mint',Cancelled:'rose'}[label])+'">'+label+(late?' · late':'')+'</span>';
+  return '<span class="badge" data-tone="'+(late?'rose':{Booked:'sky','In kitchen':'oat',Ready:'mint',Collected:'mint',Cancelled:'rose','Kitchen cancelled':'rose'}[label])+'">'+label+(late?' · late':'')+'</span>';
 }
 function cakes() {
   const open=state.cakeOrders.filter(isOpenCake);
@@ -710,7 +711,8 @@ function cakeEditor(id) {
     '<label>Notes<textarea name="notes" maxlength="300" rows="2">'+escape(order?.notes)+'</textarea></label>'+
     '<label>Design photo (optional)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
     (order?'':'<div class="operation-fields">'+field('Advance paid (₹)','advance','','type="number" min="0" step=".01" placeholder="0.00"')+tenderChoice('Advance method')+'</div>')+
-    '<p>'+((order?order.untaxed:state.taxOff)?'Tax is off for this order.':'Tax is added to the price.')+'</p>'+formError+
+    '<p>'+((order?order.untaxed:state.taxOff)?'Tax is off for this order.':'Tax is added to the price.')+'</p>'+
+    (order?.ticketId?'<p>Changing the cake or instructions restarts kitchen preparation. Price and customer details do not.</p>':'')+formError+
     '<div class="dialog-actions">'+btn('Cancel','close')+'<button class="primary">'+(order?'Save changes':'Book cake')+'</button></div></form>');
 }
 function viewCake(id) {
@@ -728,7 +730,7 @@ function viewCake(id) {
     (open?row('Balance at pickup',money(due)):'')+(order.cancellationReason?row('Cancelled',escape(order.cancellationReason)):'')+
     '<div class="dialog-actions">'+btn('Print order','cake-print:'+id)+(order.receiptId?btn('View bill','receipt:'+order.receiptId):'')+
     (open?btn('Cancel order','cake-cancel:'+id)+btn('Edit','cake-edit:'+id)+(due?btn('Take advance','cake-advance:'+id):'')+
-      (cakeStatus(state,order)==='Booked'?btn('Send to kitchen','cake-send:'+id):'')+btn('Collect and bill','cake-collect:'+id,true):'')+'</div>');
+      (['Booked','Kitchen cancelled'].includes(cakeStatus(state,order))?btn('Send to kitchen','cake-send:'+id):'')+btn('Collect and bill','cake-collect:'+id,true):'')+'</div>');
   loadVisiblePhotos(modal);
 }
 function cakePayment(id,collect) {
@@ -890,10 +892,16 @@ function reports() {
     state.shifts.filter(s=>s.closedAt).map(s=>`<tr><td>${time(s.openedAt)}</td><td>${time(s.closedAt)}</td><td>${money(s.expected)}</td><td>${money(s.counted)}</td><td>${money(s.counted-s.expected)}</td></tr>`).join('')+'</tbody></table></div>':'')+'</section>';
 }
 function menu() {
-  return header('Menu','Set prices and choose which items appear in the register.',btn('Add item','menu:new',true))+
+  return header('Menu','Set prices and choose which items appear in the register.',btn('Create category','category-new')+btn('Add item','menu:new',true))+
+    '<section class="panel setting"><h2>Categories</h2><p>Create a category, then choose it when adding or editing an item.</p><div class="categories">'+
+    categoryNames(state).map(name=>'<span class="badge">'+escape(name)+'</span>').join('')+'</div></section>'+
     '<section class="panel table-wrap"><table><thead><tr><th>Item</th><th>Code</th><th>Category</th><th>Price</th><th>Availability</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+
     state.menu.map(item=>'<tr><td><b>'+escape(itemName(item))+'</b></td><td>'+escape(item.id)+'</td><td>'+escape(item.category)+'</td><td>'+money(item.price)+'</td><td><span class="badge">'+(item.active?'Active':'Paused')+'</span></td><td>'+btn('Edit','menu:'+item.id)+
       btn('Item photo','item-photo:'+item.id)+btn(item.recipe?.length?'Edit recipe':'Set recipe','recipe:'+item.id)+'</td></tr>').join('')+'</tbody></table></section>';
+}
+function categoryEditor() {
+  openModal('Create category','<form id="category-form"><label>Category name<input name="name" maxlength="40" required></label>'+formError+
+    '<div class="dialog-actions">'+btn('Cancel','close')+'<button class="primary">Create category</button></div></form>');
 }
 function locationField(label,value=stockLocation,name='location',disabled=false) {
   return '<label>'+label+'<select name="'+name+'"'+(disabled?' disabled':'')+'>'+
@@ -1278,7 +1286,7 @@ function settings() {
     '<label>GSTIN<input name="gstin" maxlength="20" autocapitalize="characters" value="'+escape(state.gst?.gstin)+'"></label>'+
     '<label>FSSAI number<input name="fssai" inputmode="numeric" maxlength="20" value="'+escape(state.gst?.fssai)+'"></label>'+
     '<button class="primary">Save GST details</button>'+formError+'</form><p>With a GSTIN, bills print as tax invoices with CGST and SGST. This suits regular GST registration, not the composition scheme.</p>'+
-    '<form id="category-tax-form"><label>Menu category<select name="category">'+[...new Set(state.menu.map(item=>item.category))].map(name=>'<option value="'+escape(name)+'">'+escape(name)+'</option>').join('')+'</select></label>'+
+    '<form id="category-tax-form"><label>Menu category<select name="category">'+categoryNames(state).filter(name=>state.menu.some(item=>categoryMatches(item.category,name))).map(name=>'<option value="'+escape(name)+'">'+escape(name)+'</option>').join('')+'</select></label>'+
     '<label>Tax rate (%)<input name="rate" type="number" min="0" max="100" step=".01" placeholder="Shop rate"></label><label>HSN (optional)<input name="hsn" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8"></label>'+
     '<button>Apply to category</button>'+formError+'</form></section>'+
     `<section class="panel setting"><h2>Receipt printing</h2><form id="receipt-settings">
@@ -1547,7 +1555,8 @@ function stockEditor(id) {
 function menuEditor(id) {
   const item = state.menu.find(product=>product.id===id);
   openModal(item?'Edit menu item':'Add menu item','<form id="menu-form" data-id="'+(item?.id||'')+'">'+
-    '<label>Item name<input name="name" required maxlength="80" value="'+escape(item?.name)+'"></label><label>Category<input name="category" required maxlength="40" value="'+escape(item?.category)+'"></label>'+
+    '<label>Item name<input name="name" required maxlength="80" value="'+escape(item?.name)+'"></label><label>Category<input name="category" list="menu-category-options" required maxlength="40" value="'+escape(item?.category)+'"></label>'+
+    '<datalist id="menu-category-options">'+categoryNames(state).map(name=>'<option value="'+escape(name)+'"></option>').join('')+'</datalist>'+
     '<details class="regional-fields"><summary>'+t('Regional item names')+'</summary><div>'+[...locales].slice(1).map(([code,label])=>
       '<label lang="'+code+'">'+label+'<input name="name-'+code+'" lang="'+code+'" maxlength="80" value="'+escape(item?.names?.[code])+'"></label>').join('')+
     '</div></details><label>Barcode<input name="barcode" maxlength="40" value="'+escape(item?.barcode)+'"></label><label>HSN<input name="hsn" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" value="'+escape(item?.hsn)+'"></label>'+
@@ -1884,6 +1893,7 @@ function handleAction(action) {
       break;
     }
     case 'menu': menuEditor(id); break;
+    case 'category-new': categoryEditor(); break;
     case 'toggle-sidebar':
       saveSidebarPreferences({...sidebarPreferences,collapsed:!sidebarPreferences.collapsed});
       refreshSidebar('toggle-sidebar'); break;
@@ -2101,7 +2111,8 @@ document.addEventListener('submit', async event=>{
           try { await storeProductPhoto(cakePhoto(order),photo); photoIds.add(cakePhoto(order)); }
           catch (error) { message='Order saved without the photo. '+error.message; }
         }
-        render(); viewCake(order.id); status(message);
+        if (form.isConnected) { render(); viewCake(order.id); }
+        status(message);
       } finally { submit.disabled=false; }
     } else if (form.id==='cake-advance-form') {
       save(next=>takeAdvance(next,form.dataset.id,data.get('method'),paise(data.get('amount')),form.dataset.operation));
@@ -2128,6 +2139,9 @@ document.addEventListener('submit', async event=>{
       viewReceipt(receipt,false);
       if(event.submitter?.dataset.printBill==='true') print(formatReceipt(receipt,false));
       status((method==='Credit'?'Credit bill saved ':'Payment recorded for ')+receipt.id);
+    } else if (form.id==='category-form') {
+      save(next=>saveCategory(next,data.get('name')));
+      modal.close(); render(); status('Category created.');
     } else if (form.id==='menu-form') {
       const name=data.get('name').trim(), itemCategory=data.get('category').trim();
       if (!name || !itemCategory) throw new Error('Enter a name and category.');
@@ -2138,7 +2152,7 @@ document.addEventListener('submit', async event=>{
           throw new Error('This barcode is already used by another item.');
         }
         const names=Object.fromEntries([...locales].slice(1).map(([code])=>[code,data.get('name-'+code).trim()]).filter(([,value])=>value));
-        const fields={name,names,category:itemCategory,price:paise(data.get('price')),diet:data.get('diet'),active:data.has('active'),barcode,hsn:data.get('hsn').trim(),taxBasisPoints:checkRate(data.get('tax-rate'))};
+        const fields={name,names,category:resolveItemCategory(next,itemCategory),price:paise(data.get('price')),diet:data.get('diet'),active:data.has('active'),barcode,hsn:data.get('hsn').trim(),taxBasisPoints:checkRate(data.get('tax-rate'))};
         if (form.elements['option-type']) {
           fields.optionType=data.get('option-type');
           fields.parentId=fields.optionType?data.get('parent'):'';

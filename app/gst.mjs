@@ -1,4 +1,5 @@
 import {quoteReturn} from './pos.mjs';
+import {categoryMatches} from './categories.mjs';
 
 const digits='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
@@ -42,7 +43,7 @@ export function saveGst(state,{rate,gstin,fssai}) {
 }
 
 export function saveCategoryTax(state,category,rate,hsn) {
-  const items=state.menu.filter(item=>item.category===category), code=String(hsn ?? '').trim();
+  const items=state.menu.filter(item=>categoryMatches(item.category,category)), code=String(hsn ?? '').trim();
   if (!items.length) throw new Error('Choose a menu category.');
   if (code && !/^\d{4,8}$/.test(code)) throw new Error('Enter an HSN code with 4 to 8 digits.');
   const taxBasisPoints=checkRate(rate);

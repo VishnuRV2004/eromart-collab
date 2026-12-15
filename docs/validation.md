@@ -4,7 +4,7 @@ Validated on 13 December 2026 with Node.js 24 and headless Microsoft Edge. All b
 
 ## Automated checks
 
-`npm test` passes 25 tests covering incremental kitchen tickets, settled receipt snapshots, sold-out guards, stock movements, cash and split settlement, partial refunds, discounts, tax rounding, customer credit, purchase receiving, recipe consumption, production, FEFO transfers, count approval, sync replay protection, payment verification, kitchen permissions, payroll, receipt escaping and cached assets during stalled networks. All JavaScript modules pass `node --check`, and `git diff --check` passes.
+`npm test` passes 53 tests covering cake advances and billing, categories, backups, tables, incremental kitchen tickets, settled receipt snapshots, sold-out guards, stock movements, cash and split settlement, partial refunds, discounts, tax rounding, customer credit, purchase receiving, recipe consumption, production, FEFO transfers, count approval, sync replay protection, payment verification, kitchen permissions, payroll, receipt escaping and cached assets during stalled networks. All JavaScript modules pass `node --check`, and `git diff --check` passes.
 
 ## Browser checks
 

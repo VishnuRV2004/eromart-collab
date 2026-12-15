@@ -7,7 +7,7 @@ export const tables = Array.from({length: 12}, (_, index) => 'T' + String(index 
 
 export function initialState(menu) {
   return { menu, orders: [], tickets: [], receipts: [], refunds: [], stockMovements: [], shifts: [],
-    suppliers: [], purchases: [], ingredients: [], customers: [], collections: [], cakeOrders: [], advances: [],
+    suppliers: [], purchases: [], ingredients: [], customers: [], collections: [], cakeOrders: [], advances: [], categories: [],
     nextNumber: 1, nextTicket: 1, taxBasisPoints: 0, kitchen:defaultKitchen() };
 }
 
