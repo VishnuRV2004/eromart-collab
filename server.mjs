@@ -8,6 +8,7 @@ import { razorpayGateway } from './razorpay.mjs';
 const types = {
   '/': 'text/html; charset=utf-8',
   '/style.css': 'text/css',
+  '/dashboard.css': 'text/css',
   '/app.mjs': 'text/javascript',
   '/tables-view.mjs': 'text/javascript',
   '/tables-theme.mjs': 'text/javascript',
