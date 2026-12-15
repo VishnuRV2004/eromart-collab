@@ -12,7 +12,12 @@ export function initialState(menu) {
 }
 
 export function openOrder(state, mode, table, location=mainKitchen) {
-  const order = createOrder(mode, table);
+  const order = createOrder(mode, table, state.dining?.tables.map(row=>row.id));
+  if (mode==='Dine-in') {
+    if (state.orders.some(row=>row.table===table)) throw new Error('This table already has an open bill.');
+    const seating=state.dining?.tables.find(row=>row.id===table);
+    if (seating&&(['cleaning','disabled'].includes(seating.status)||seating.reservation)) throw new Error('This table is not ready for seating.');
+  }
   const slots = new Set(state.orders.map(draft => draft.number));
   let number = 1;
   while (slots.has(number)) number++;
@@ -150,9 +155,9 @@ function commitUsage(state,plan,reason,reference,channel) {
   }]));
 }
 
-export function createOrder(mode, table = null) {
+export function createOrder(mode, table = null, validTables = tables) {
   if (!modes.includes(mode)) throw new Error('Choose an order type.');
-  if (mode === 'Dine-in' && !tables.includes(table)) throw new Error('Choose a table.');
+  if (mode === 'Dine-in' && !validTables.includes(table)) throw new Error('Choose a table.');
   return { id: crypto.randomUUID(), mode, table: mode === 'Dine-in' ? table : null, lines: [], note: '', createdAt: new Date().toISOString() };
 }
 
@@ -169,8 +174,13 @@ export function assignCustomer(state, order, customerId) {
 export function changeTable(state, order, table) {
   if (!state.orders.includes(order) || order.mode!=='Dine-in') throw new Error('Choose an open dine-in bill.');
   if (order.gateway) throw new Error('Resolve the online payment before changing tables.');
-  if (!tables.includes(table)) throw new Error('Choose a valid table.');
+  if (!(state.dining?.tables.map(row=>row.id)??tables).includes(table)) throw new Error('Choose a valid table.');
+  const seating=state.dining?.tables.find(row=>row.id===table);
+  if (seating&&(['cleaning','disabled'].includes(seating.status)||seating.reservation)) throw new Error('This table is not available.');
   if (state.orders.some(other=>other.id!==order.id && other.table===table)) throw new Error('This table already has an open bill.');
+  if (seating&&seating.seats<(order.guests??1)) throw new Error('The destination table cannot seat this party.');
+  const source=state.dining?.tables.find(row=>row.id===order.table);
+  if (source&&order.table!==table) source.status='cleaning';
   order.table=table;
   for (const ticket of state.tickets) {
     if (ticket.orderId===order.id && ['New','Preparing','Ready'].includes(ticket.status)) ticket.table=table;
@@ -403,6 +413,8 @@ export function settle(state, order, method, received, split = [], customerId, g
   state.nextNumber++;
   state.receipts.unshift(receipt);
   state.orders = state.orders.filter(item => item.id !== order.id);
+  const seating=state.dining?.tables.find(row=>row.id===order.table);
+  if (seating) {seating.status='cleaning';delete seating.reservation;}
   return receipt;
 }
 

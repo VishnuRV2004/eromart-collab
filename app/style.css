@@ -1,3 +1,6 @@
+/* Tables owns its middle workspace styles; sidebar styles remain shared. */
+main:has(>#tables-workspace){padding:0;max-width:none;width:100%}
+#tables-workspace{min-width:0}
 :root {
   color-scheme: light;
   --surface: #fff;
