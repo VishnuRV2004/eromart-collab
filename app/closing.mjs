@@ -3,20 +3,21 @@ import {cakeDue,isOpenCake} from './cakes.mjs';
 
 export const localDay=(value=new Date())=>[value.getFullYear(),String(value.getMonth()+1).padStart(2,'0'),String(value.getDate()).padStart(2,'0')].join('-');
 const sum=(rows,key='total')=>rows.reduce((value,row)=>value+(row[key] ?? 0),0);
-const methods=['Cash','UPI','Card','Online'];
-const payments=rows=>methods.map(method=>({method,total:sum(rows.flatMap(receiptTenders).filter(row=>row.method===method),'amount')}));
+const baseMethods=['Cash','UPI','Card','Online'];
+const payments=(rows,methods)=>methods.map(method=>({method,total:sum(rows.flatMap(receiptTenders).filter(row=>row.method===method),'amount')}));
 const cashEvents=state=>[['sale',state.receipts],['collection',state.collections],['advance',(state.advances ?? []).filter(row=>row.kind!=='Kept')],['refund',state.refunds]]
   .flatMap(([kind,rows])=>rows.map(row=>({key:kind+':'+row.id,row,sign:kind==='refund'?-1:1})));
 
 export function dailySummary(state,day=localDay()) {
+  const methods=state.receipts.some(row=>row.method==='Marketplace')?[...baseMethods,'Marketplace']:baseMethods;
   const inDay=row=>localDay(new Date(row.createdAt))===day;
   const sales=state.receipts.filter(inDay), refunds=state.refunds.filter(inDay);
   const collections=state.collections.filter(inDay);
   const advances=(state.advances ?? []).filter(inDay);
   const deposits=advances.filter(row=>row.kind==='Advance');
   const depositRefunds=advances.filter(row=>row.kind==='Refund');
-  const incoming=payments([...sales,...collections,...deposits,...depositRefunds]);
-  const outgoing=payments(refunds);
+  const incoming=payments([...sales,...collections,...deposits,...depositRefunds],methods);
+  const outgoing=payments(refunds,methods);
   const byMethod=incoming.map((row,index)=>({...row,total:row.total-outgoing[index].total}));
   return {day,billCount:sales.length,sales:sum(sales),salesTax:sum(sales,'tax'),salesRefunds:sum(refunds),
     refundCount:refunds.length,netSales:sum(sales)-sum(refunds),netTax:sum(sales,'tax')-sum(refunds,'tax'),

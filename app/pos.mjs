@@ -7,7 +7,7 @@ export const tables = Array.from({length: 12}, (_, index) => 'T' + String(index 
 
 export function initialState(menu) {
   return { menu, orders: [], tickets: [], receipts: [], refunds: [], stockMovements: [], shifts: [],
-    suppliers: [], purchases: [], ingredients: [], customers: [], collections: [], cakeOrders: [], advances: [], categories: [], staff: [], approvals: [], closings: [], combos: [],
+    suppliers: [], purchases: [], ingredients: [], customers: [], collections: [], cakeOrders: [], advances: [], categories: [], staff: [], approvals: [], closings: [], combos: [], bakePlans: [],deliveries: [],
     nextNumber: 1, nextTicket: 1, taxBasisPoints: 0, kitchen:defaultKitchen() };
 }
 
@@ -109,11 +109,13 @@ export function saveRecipe(state, id, rows, options={}) {
   }
   const yieldUnits=options.yield ?? 1;
   if (!Number.isSafeInteger(yieldUnits)||yieldUnits<1) throw new Error('Enter a positive recipe yield.');
-  const previous={recipe:product.recipe,yield:product.recipeYield,version:product.recipeVersion,instructions:product.instructions};
+  if(options.bakeryCost&&(!Number.isSafeInteger(options.bakeryCost.labour)||options.bakeryCost.labour<0||!Number.isSafeInteger(options.bakeryCost.overhead)||options.bakeryCost.overhead<0))throw new Error('Enter valid recipe labour and overhead costs.');
+  const previous=structuredClone({recipe:product.recipe,yield:product.recipeYield,version:product.recipeVersion,instructions:product.instructions,bakeryCost:product.bakeryCost});
   if (previous.recipe?.length) (product.recipeHistory ??= []).push({...previous,endedAt:new Date().toISOString()});
   product.recipe = rows.map(({id,qty})=>({id,qty}));
   product.recipeYield=yieldUnits;
   product.recipeVersion=(product.recipeVersion ?? 0)+1;
+  if(options.bakeryCost)product.bakeryCost={...options.bakeryCost};
   if (options.instructions!==undefined) product.instructions=options.instructions.trim();
   if (options.productionOutput!==undefined) {
     product.productionOutput=Boolean(options.productionOutput);
@@ -130,7 +132,7 @@ function planStock(state, order, allowed, preparation=false) {
   // Separate combo price lines still share one recipe yield and rounding boundary.
   const portions = new Map();
   for (const line of order.lines) {
-    const key=(line.location ?? order.location ?? mainKitchen)+':'+(line.productId ?? line.id);
+    const key=(line.reservationKey||'')+':'+(line.location ?? order.location ?? mainKitchen)+':'+(line.productId ?? line.id);
     portions.set(key,(portions.get(key) ?? 0)+preparedUnits(line));
   }
   for (const line of order.lines) {
@@ -139,7 +141,7 @@ function planStock(state, order, allowed, preparation=false) {
     const cooked=preparedUnits(line);
     const qty=Math.min(allowed?(allowed.get(line.id) ?? 0):line.qty,line.qty-cooked);
     if (!qty||(preparation&&(!product||stockedDish(product)))) continue;
-    const portionKey=location+':'+(line.productId ?? line.id);
+    const portionKey=(line.reservationKey||'')+':'+location+':'+(line.productId ?? line.id);
     const parts = product&&!stockedDish(product)?recipeDemand(product,qty,portions.get(portionKey) ?? 0):
       isTracked(product)?[{ id:product.id, qty }]:[];
     portions.set(portionKey,(portions.get(portionKey) ?? 0)+qty);
@@ -235,7 +237,7 @@ export function addLine(order, product) {
 }
 
 export function makeTicket(state, order) {
-  const lines = order.lines.filter(line => line.qty > line.sent).map(line => ({
+  const lines = order.lines.filter(line => !line.service&&line.qty > line.sent).map(line => ({
     id:line.id,productId:line.productId ?? line.id,name: line.name, qty: line.qty - line.sent, category:line.category,
     station:state.menu.find(item=>item.id===(line.productId ?? line.id))?.station, modifier:line.modifier ?? ''
   }));
@@ -405,7 +407,10 @@ export function collectCredit(state, receiptId, method, value, operationId) {
 
 export function settle(state, order, method, received, split = [], customerId, gateway) {
   if (!order?.lines.length) throw new Error('Add items before taking payment.');
-  if (!tenders.includes(method) && method !== 'Split' && method !== 'Credit' && !(gateway&&method==='Online')) throw new Error('Choose a payment method.');
+  const marketplace=method==='Marketplace'&&order.external?.prepaid&&['Swiggy','Zomato'].includes(order.external.source);
+  if(order.external&&method==='Credit')throw new Error('Customer website orders must be paid at collection. Use cash, card, UPI or a verified online payment.');
+  if(order.external?.prepaid&&!marketplace)throw new Error('This marketplace order is already prepaid. Record its marketplace settlement without collecting again.');
+  if (!tenders.includes(method) && method !== 'Split' && method !== 'Credit' && !(gateway&&method==='Online')&&!marketplace) throw new Error('Choose a payment method.');
   if (state.receipts.some(receipt => receipt.orderId === order.id)) throw new Error('This order has already been paid.');
   const totals = amount(order, state.taxBasisPoints);
   if (order.gateway && (!gateway || gateway.id!==order.gateway.id || gateway.status!=='captured' ||
@@ -444,7 +449,7 @@ export function settle(state, order, method, received, split = [], customerId, g
     inventoryUses:[...(prepared ?? []),...(consumed.has(order.lines[index])?[consumed.get(order.lines[index])]:[])]}));
   const receipt = { ...totals, id, orderId: order.id, location:order.location ?? mainKitchen,
     mode: order.mode, table: order.table, lines, method, tenders:[...structuredClone(payments),...(advance?[{method:'Advance',amount:advance}]:[])],
-    ...(advance?{advances:structuredClone(order.advances)}:{}),
+    ...(advance?{advances:structuredClone(order.advances)}:{}),...(order.external?{external:structuredClone(order.external)}:{}),
     taxes:taxGroups(order,state.taxBasisPoints), ...(order.gst&&state.gst?.gstin?{gstin:state.gst.gstin,...(customer?.gstin?{customerGstin:customer.gstin}:{})}:{}),
     customerId:customer?.id, customerName:customer?.name, customerPhone:customer?.phone, ...(gateway?{gateway:{id:gateway.id,paymentId:gateway.paymentId}}:{}),
     shiftId:state.shifts?.find(shift => !shift.closedAt)?.id, change: cash ? received - cash.amount : 0,

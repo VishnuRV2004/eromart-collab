@@ -28,6 +28,12 @@ A prepared cancellation or cooked return contributes to waste. It leaves raw sto
 
 In **Stock → Suppliers**, add your supplier, then create and approve an order under **Purchase orders**. Post each delivery with its supplier reference and the quantities received. An approved order starts affecting stock with its first delivery. Optional batch and expiry details stay with that delivery. Cancelling the remaining order quantity preserves units already received.
 
+## Restaurant, bakery and customer ordering
+
+Eromart now connects the existing offline restaurant register to **Bakery planning**, **Customer orders**, the branded **/shop** customer site and **/online-admin** branch controls. Weekly batch plans preserve recipe versions and cost estimates; completion consumes ingredients by earliest usable expiry and produces finished stock. Make sheets and food labels print from the register. Customer orders, table requests, delivery zones, coupons and verified reviews use a server queue, then accepted orders follow normal POS/KOT/settlement and return handling.
+
+Start with [the food-workflow setup guide](docs/food-workflows.md). It includes the feature map, branch pairing, deployment boundaries, FSSAI label fields, and signed Swiggy/Zomato bridge contract. [Validation notes](docs/food-workflow-validation.md) describe the automated and browser flows. Live marketplace activation requires approved provider access; the signed intake endpoint alone is not a live Swiggy/Zomato connection.
+
 ## GST and tax
 
 Open **Settings → GST and tax**. **Charge tax on bills** switches tax on or off for new and open bills. Saved rates are kept while it is off. Finished bills, booked cakes and bills with a pending online payment do not change.

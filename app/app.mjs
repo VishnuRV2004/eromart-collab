@@ -15,6 +15,9 @@ import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvan
 import {categoryNames,categoryMatches,saveCategory,itemCategory as resolveItemCategory} from './categories.mjs';
 import {staffRoles,hashPin,hashSecret,matches,newRecoveryCode,isManager,activeStaff,canOpenPage,saveStaff,assertCanTry,recordTry,sensitiveChanges,recordStaff,staffSales} from './staff.mjs';
 import {counterTools} from './counter-ui.mjs';
+import {bakeryTools} from './bakery-ui.mjs';
+import {onlineTools} from './online-ui.mjs';
+import {assertOnlineBills} from './online.mjs';
 import {mountTables} from './tables-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
@@ -57,7 +60,7 @@ try {
   throw new Error('Invalid register data');
 }
 
-const pages = ['Overview', 'Register', 'Floor', 'Kitchen', 'Cakes', 'Receipts', 'Reports', 'Customers', 'Stock', 'Menu', 'Settings', 'Closing'];
+const pages = ['Overview', 'Register', 'Floor', 'Kitchen', 'Cakes', 'Receipts', 'Reports', 'Customers', 'Stock', 'Menu', 'Settings', 'Closing','Bakery','Online'];
 const sidebarGroups = [
   { label: 'Sales', pages: pages.filter(page=>!['Stock','Menu','Settings'].includes(page)) },
   { label: 'Stock & setup', pages: ['Stock','Menu','Settings'] }
@@ -91,6 +94,8 @@ const navigation = {
   Receipts: { label: 'Receipts', path: 'M5 2.5 7.3 4 9.7 2.5 12 4l2.3-1.5L16.7 4 19 2.5v19L16.7 20l-2.4 1.5L12 20l-2.3 1.5L7.3 20 5 21.5zm3 5v2h8v-2zm0 4v2h8v-2zm0 4v2h5v-2z' },
   Reports: { label: 'Reports', path: 'M3 13h4v7H3zm7-5h4v12h-4zm7-5h4v17h-4z' },
   Closing: { label: 'Daily closing', path: 'M5 2h14v20l-3-2-4 2-4-2-3 2zm3 4v2h8V6zm0 5v2h8v-2zm0 5v2h5v-2z' },
+  Bakery: {label:'Bakery planning',path:'M3 9a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v11H3zm4-1v5h2V8zm5 0v5h2V8z'},
+  Online: {label:'Customer orders',path:'M4 3h16v18H4zm3 4v2h10V7zm0 5v2h7v-2zm0 5v2h5v-2z'},
   Customers: { label: 'Customers', path: 'M12 3a4.3 4.3 0 1 0 0 8.6A4.3 4.3 0 0 0 12 3zm0 10c-4.6 0-8 2.4-8 5.3V21h16v-2.7c0-2.9-3.4-5.3-8-5.3z' },
   Stock: { label: 'Stock', path: 'M3 4h18v4H3zm1 5.5h16V20H4zm5 2.5v2h6v-2z' },
   Menu: { label: 'Menu', path: 'M2 4.5c3.4-1 6.6-.5 9.2 1.2v14c-2.6-1.7-5.8-2.1-9.2-1.2zm10.8 1.2c2.6-1.7 5.8-2.2 9.2-1.2v14c-3.4-.9-6.6-.5-9.2 1.2zM5 8v1.6l4 1V9zm10 1v1.6l4-1V8z' },
@@ -125,7 +130,7 @@ const localDay = (date = new Date()) => [date.getFullYear(), date.getMonth()+1, 
 const dayAgo = days => { const date = new Date(); date.setDate(date.getDate() - days); return date; };
 const time = iso => new Date(iso).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'});
 const sum = (rows, field = 'total') => rows.reduce((acc, row) => acc + row[field], 0);
-let page = location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
+let page = location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
 let stockSearch = '';
 let stockView = 'on-hand';
 let stockLocation = mainKitchen;
@@ -147,6 +152,10 @@ const counter=counterTools({getState:()=>state,save,header,btn:(...args)=>btn(..
     if(!activeOrder())selectedId=save(next=>openOrder(next,mode,undefined,saleLocation).id);
     render();return activeOrder();
   }});
+const bakery=bakeryTools({getState:()=>state,save,header,btn:(...args)=>btn(...args),money,escape,openModal,modal,status,render,print,
+  openIngredients:()=>{stockView='ingredients';navigate('Stock');}});
+const online=onlineTools({getState:()=>state,save,header,btn:(...args)=>btn(...args),money,escape,openModal,modal,status,render,
+  currentPage:()=>page,openReceipt:receipt=>viewReceipt(receipt,false),openOrder:id=>{selectedId=id;mode=activeOrder()?.mode||'Quick bill';navigate('Register');}});
 const lastBackupKey='eromart.register.last-backup';
 let backupDirectory, backupProblem='', backupBusy=false, pendingRestore;
 let syncTimer, syncing=false, syncError='', paymentBusy=false, workBusy=false;
@@ -166,11 +175,12 @@ function persist(next) {
 function save(change, resolving) {
   const next = structuredClone(state);
   const result = change(next);
+  assertOnlineBills(state,next);
   for (const pending of state.orders.filter(order=>order.gateway && order.id!==resolving)) {
     const updated=next.orders.find(order=>order.id===pending.id);
     if (JSON.stringify(updated)!==JSON.stringify(pending)) throw new Error('Resolve the online payment before changing this bill.');
   }
-  const reserved=next.orders.filter(order=>order.gateway).flatMap(order=>order.lines.map(line=>({...line,location:order.location})));
+  const reserved=next.orders.filter(order=>order.gateway||order.external).flatMap(order=>order.lines.map(line=>({...line,location:order.location,reservationKey:order.id})));
   if (reserved.length) checkOrderStock(next,{lines:reserved});
   if (state.staff.length) {
     const member=currentStaff(), changes=sensitiveChanges(state,next), request=JSON.stringify(changes);
@@ -396,8 +406,8 @@ async function syncStaffWork() {
 }
 const activeOrder = (source = state) => source.orders.find(order => order.id === selectedId);
 function checkAvailable(order) {
-  const reserved=state.orders.filter(draft=>draft.gateway&&draft.id!==order.id)
-    .flatMap(draft=>draft.lines.map(line=>({...line,location:draft.location})));
+  const reserved=state.orders.filter(draft=>(draft.gateway||draft.external)&&draft.id!==order.id)
+    .flatMap(draft=>draft.lines.map(line=>({...line,location:draft.location,reservationKey:draft.id})));
   checkOrderStock(state,{location:order.location,lines:[...order.lines,...reserved]});
 }
 const belongsToRange = record => {
@@ -565,16 +575,16 @@ function register() {
       icon(10)+'<input id="product-search" type="search" placeholder="'+t('Name, code or barcode')+'" aria-label="'+t('Find an item')+'" value="'+escape(search)+'"></label>'+
       '<button type="button" data-action="toggle-photos" aria-pressed="'+usePhotoGrid()+'">'+t('Photo grid')+'</button></div></div>'+
       '<div class="categories" aria-label="Menu categories">'+categories.map(c=>'<button data-category="'+escape(c)+'" data-tone="'+(categoryTones.get(c) ?? 'sky')+'" aria-pressed="'+(category===c)+'">'+escape(t(c))+'</button>').join('')+'</div>'+
-      counter.comboCards()+'<div class="product-grid'+(usePhotoGrid()?' has-photos':'')+'" id="products">'+products()+'</div>'+
+      (order?.external?'':counter.comboCards())+'<div class="product-grid'+(usePhotoGrid()?' has-photos':'')+'" id="products">'+products()+'</div>'+
       (usePhotoGrid()?'<p class="menu-photo-credits"><a href="/images/credits.md" target="_blank" rel="noopener">'+t('Photo credits')+'</a></p>':'')+'</section>'+
-    '<section class="panel cart"><div class="panel-head"><div><h2>'+t('Current order')+'</h2><p>'+ (order ? modeLabel(order) : t(mode)) +'</p></div>'+(order?.table ? '<span class="badge">Table '+order.table+'</span>' : '')+'</div>'+
+    '<section class="panel cart"><div class="panel-head"><div><h2>'+t('Current order')+'</h2><p>'+ (order ? modeLabel(order) : t(mode)) +'</p></div>'+(order?.external?'<span class="badge">'+escape(order.external.reference)+'</span>':order?.table ? '<span class="badge">Table '+order.table+'</span>' : '')+'</div>'+
     '<div class="bill-customer"><div><b>'+escape(customer?.name ?? t('Walk-in customer'))+'</b>'+
     (customer?.phone?'<small>'+escape(customer.phone)+'</small>':'')+'</div><div class="controls">'+
     (order?.gateway?'':btn(customer?'Change customer':'Add customer','bill-customer')+
       (order?.table?btn('Change table','change-table'):''))+'</div></div>'+
     (order?.lines.length ? '<ul class="cart-lines">'+order.lines.map(line=>'<li><div><b>'+escape(itemName(line))+'</b>'+(line.comboName?'<small>'+escape(line.comboName)+'</small>':'')+'<small>'+ (line.sent ? line.sent + ' sent to kitchen' : money(line.price)+' each') +'</small>'+
-      (line.sent?btn('Cancel sent item','cancel-ticket:'+line.id):line.comboGroup&&order.lines.find(row=>row.comboGroup===line.comboGroup)===line?btn('Remove meal','combo-remove:'+line.comboGroup):'')+'</div>'+
-      (line.comboGroup?'<span>Qty '+line.qty+'</span>':'<div class="stepper"><button data-minus="'+line.id+'" aria-label="Remove one '+escape(line.name)+'" '+(line.qty<=line.sent?'disabled':'')+'>−</button><span>'+line.qty+'</span><button data-plus="'+line.id+'" aria-label="Add one '+escape(line.name)+'">+</button></div>')+'<strong>'+money(line.qty*line.price)+'</strong></li>').join('')+'</ul>' :
+      (line.sent&&!order.external?btn('Cancel sent item','cancel-ticket:'+line.id):line.comboGroup&&order.lines.find(row=>row.comboGroup===line.comboGroup)===line?btn('Remove meal','combo-remove:'+line.comboGroup):'')+'</div>'+
+      (line.comboGroup||order.external?'<span>Qty '+line.qty+'</span>':'<div class="stepper"><button data-minus="'+line.id+'" aria-label="Remove one '+escape(line.name)+'" '+(line.qty<=line.sent?'disabled':'')+'>−</button><span>'+line.qty+'</span><button data-plus="'+line.id+'" aria-label="Add one '+escape(line.name)+'">+</button></div>')+'<strong>'+money(line.qty*line.price)+'</strong></li>').join('')+'</ul>' :
       '<div class="empty"><b>'+t('Your order is empty')+'</b><span>'+t('Add an item from the menu to begin.')+'</span></div>')+
     (order?.lines.length ? '<label class="order-note">'+t('Kitchen note')+'<input id="order-note" maxlength="180" value="'+escape(order.note)+'" placeholder="Optional"></label>' : '')+
     cartFooter(order)+'</section></div>';
@@ -592,7 +602,7 @@ function products() {
     const photo=photos?'<span class="product-visual">'+(photoIds.has(item.id)?
       '<img data-item-photo="'+escape(item.id)+'" alt="" decoding="async">':starterPhoto(item)?
       '<img src="'+starterPhoto(item)+'" alt="" loading="lazy" decoding="async">':icon(3))+'</span>':'';
-    return '<button class="product" data-tone="'+tone+'" data-product="'+escape(item.id)+'" '+(available===0?'disabled':'')+'>'+photo+'<span class="product-top"><span class="diet '+escape(item.diet)+
+    return '<button class="product" data-tone="'+tone+'" data-product="'+escape(item.id)+'" '+(available===0||activeOrder()?.external?'disabled':'')+'>'+photo+'<span class="product-top"><span class="diet '+escape(item.diet)+
     '" aria-label="'+(item.diet==='veg'?'Vegetarian':'Non-vegetarian')+'"></span><small class="product-code" data-tone="'+tone+'">'+escape(item.id)+'</small></span><b>'+escape(itemName(item))+
     '</b>'+(item.optionType?'<small>'+escape(item.optionType+' for '+(state.menu.find(parent=>parent.id===item.parentId)?.name ?? 'menu item'))+'</small>':'')+
     '<strong>'+money(item.price)+'</strong>'+(available===undefined?'':'<small>'+(available===0?t('Sold out'):available+(!stockedDish(item)?' can be made':' in stock'))+'</small>')+'</button>';
@@ -603,10 +613,10 @@ function products() {
 function cartFooter(order) {
   const totals = amount(order ?? {lines:[]},state.taxBasisPoints);
   return '<footer class="cart-footer"><div><span>'+t('Subtotal')+'</span><b>'+money(totals.subtotal)+'</b></div>'+
-    (totals.discount ? '<div><span>'+t('Discount')+'</span><b>−'+money(totals.discount)+'</b></div>' : '')+'<div><span>'+t('Tax')+(state.taxOff?' (off)':'')+'</span><b>'+money(totals.tax)+'</b></div>'+
-    (order&&!order.gateway ? '<div class="controls bill-tools">'+(order.lines.length?btn('Discount','discount'):'')+
+    (totals.discount ? '<div><span>'+t('Discount')+'</span><b>−'+money(totals.discount)+'</b></div>' : '')+'<div><span>'+t('Tax')+((order?.untaxed ?? state.taxOff)?' (off)':'')+'</span><b>'+money(totals.tax)+'</b></div>'+
+    (order&&!order.gateway ? '<div class="controls bill-tools">'+(order.lines.length&&!order.external?btn('Discount','discount'):'')+
       (state.kitchen.posting==='prepare'&&order.lines.some(line=>line.qty>(line.prepared ?? []).reduce((total,entry)=>total+entry.qty,0)&&state.menu.some(item=>item.id===(line.productId ?? line.id)&&!stockedDish(item)))?
-        btn('Confirm preparation','prepare-order'):'')+(order.lines.some(line=>line.sent)?'':btn('Clear bill','clear-bill'))+'</div>' : '')+
+        btn('Confirm preparation','prepare-order'):'')+(order.lines.some(line=>line.sent)||order.external?'':btn('Clear bill','clear-bill'))+'</div>' : '')+
     '<div class="total"><span>'+t('Total')+'</span><b>'+money(totals.total)+'</b></div>'+
     (order?.gateway?'<p>Online payment pending. The ingredients and stock for this bill are reserved.</p>':'')+
     '<div class="cart-actions"><button data-action="send" '+(!order?.lines.some(line=>line.qty>line.sent)||order.gateway?'disabled':'')+'>'+t('Save KOT')+'</button>'+
@@ -1454,7 +1464,7 @@ function settings() {
     '<section class="panel setting"><h2>Desktop app</h2><p>Install Eromart as an app using your browser’s install menu.</p>'+(installEvent?btn('Install Eromart','install',true):'')+'</section>';
 }
 
-const views = [overview,register,floor,kitchen,cakes,receipts,reports,customers,stock,menu,settings,()=>counter.closingPage()];
+const views = [overview,register,floor,kitchen,cakes,receipts,reports,customers,stock,menu,settings,()=>counter.closingPage(),()=>bakery.page(),()=>online.page()];
 function sidebar() {
   const {order,hidden,collapsed}=sidebarPreferences;
   const toggle=t(collapsed?'Expand sidebar':'Retract sidebar');
@@ -1598,7 +1608,10 @@ function payment() {
   if (order.gateway) { runOnline(order,'start'); return; }
   checkAvailable(order);
   const total=amount(order,state.taxBasisPoints).total;
-  openModal('Take payment','<p class="payment-total">'+money(total)+'</p><form id="payment-form"><label>'+t('Payment method')+'<select name="method">'+[...tenders,'Split',...(state.customers.length?['Credit']:[])].map(m=>'<option value="'+m+'">'+t(m)+'</option>').join('')+
+  if(order.external?.prepaid){
+    openModal('Record marketplace settlement','<form id="marketplace-payment-form"><p>'+escape(order.external.source)+' has already collected '+money(total)+'. This records marketplace clearing and does not collect money from the customer again.</p>'+formError+'<div class="dialog-actions">'+btn('Cancel','close')+'<button class="primary">Record paid order</button></div></form>');return;
+  }
+  openModal('Take payment','<p class="payment-total">'+money(total)+'</p><form id="payment-form"><label>'+t('Payment method')+'<select name="method">'+[...tenders,'Split',...(state.customers.length&&!order.external?['Credit']:[])].map(m=>'<option value="'+m+'">'+t(m)+'</option>').join('')+
     '</select></label><label id="cash-label">'+t('Cash received (₹)')+'<input name="received" type="number" min="0" step=".01" value="'+(total/100).toFixed(2)+'" required></label>'+
     '<div id="split-fields" class="split-fields" hidden>'+tenders.map(m=>`<label>${m} (₹)<input name="split-${m}" type="number" min="0" step=".01" placeholder="0.00"></label>`).join('')+'</div>'+
     '<label id="credit-label" hidden>Customer account<select name="customer" disabled required><option value="">Choose customer</option>'+
@@ -1752,6 +1765,7 @@ function chooseTable(id) {
   navigate('Register');
 }
 function addProduct(id, fromSearch = false) {
+  if(activeOrder()?.external)throw new Error('This customer order keeps its confirmed items. Start a new bill to add other products.');
   if (mode==='Dine-in' && !activeOrder()) { navigate('Floor'); status('Choose a table before adding items.'); return; }
   selectedId=save(next=>{
     const order=activeOrder(next) ?? openOrder(next,mode,undefined,saleLocation);
@@ -1820,6 +1834,7 @@ function dashboardCsv() {
 async function handleAction(action) {
   const [key,id]=action.split(':');
   if(counter.action(key,id))return;
+  if(bakery.action(key,id)||online.action(key,id))return;
   switch(key) {
     case 'dashboard-previous': dashboardPage=Math.max(1,dashboardPage-1); refreshDashboardTransactions(); break;
     case 'dashboard-next': dashboardPage++; refreshDashboardTransactions(); break;
@@ -2164,6 +2179,7 @@ document.addEventListener('change', event=>{
   const target=event.target;
   try {
     counter.input(target);
+    if(bakery.change(target))return;
     if (['kt-type','kt-station','kt-sort'].includes(target.id)) {
       if(target.id==='kt-type') kitchenType=target.value;
       else if(target.id==='kt-station') kitchenStation=target.value;
@@ -2240,6 +2256,11 @@ document.addEventListener('submit', async event=>{
   event.preventDefault();
   try {
     if(counter.submit(form,data))return;
+    if(bakery.submit(form,data)||online.submit(form,data))return;
+    if(form.id==='marketplace-payment-form'){
+      const receipt=save(next=>settle(next,activeOrder(next),'Marketplace'));
+      selectedId=null;render();viewReceipt(receipt,false);status('Marketplace settlement recorded. No new payment collected.');online.sync();return;
+    }
     if (form.id.startsWith('kt-')) {ktSubmit(form,data);return;}
     if (form.id==='staff-login-form' || form.id==='staff-approval-form') { await checkStaffPin(form,data); return; }
     if (form.id==='staff-form') { await saveStaffForm(form,data); return; }
@@ -2487,6 +2508,8 @@ if ('serviceWorker' in navigator) {
 window.addEventListener('online',onlineTick);
 window.addEventListener('offline',updateSyncLabel);
 setInterval(onlineTick,12000);
+setInterval(()=>online.tick(),12000);
+window.addEventListener('online',()=>online.sync());
 setInterval(autoBackup,60*60*1000);
 setInterval(updateKitchenClock,1000);
 document.addEventListener('keydown',event=>{
@@ -2504,3 +2527,4 @@ listPhotoIds().then(ids=>{
 }).catch(()=>{});
 backupFolder().then(folder=>{ backupDirectory=folder; return autoBackup(); }).catch(()=>{});
 onlineTick();
+online.sync();

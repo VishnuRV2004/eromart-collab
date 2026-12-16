@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createCloud } from './cloud.mjs';
 import { razorpayGateway } from './razorpay.mjs';
+import {createCommerce} from './commerce.mjs';
 
 const types = {
   '/': 'text/html; charset=utf-8',
@@ -23,6 +24,13 @@ const types = {
   '/sharing.mjs': 'text/javascript',
   '/combos.mjs': 'text/javascript',
   '/counter-ui.mjs': 'text/javascript',
+  '/bakery.mjs': 'text/javascript',
+  '/bakery-ui.mjs': 'text/javascript',
+  '/online.mjs': 'text/javascript',
+  '/online-ui.mjs': 'text/javascript',
+  '/shop.mjs': 'text/javascript',
+  '/shop': 'text/html; charset=utf-8',
+  '/online-admin': 'text/html; charset=utf-8',
   '/receipt.mjs': 'text/javascript',
   '/accounts.mjs': 'text/javascript',
   '/photos.mjs': 'text/javascript',
@@ -69,6 +77,10 @@ const types = {
   '/operations.mjs': 'text/javascript'
 };
 export function eromartServer({ gateway, registerOrigin=process.env.EROMART_REGISTER_ORIGIN, ...config } = {}) {
+  const registerOrigins=(Array.isArray(registerOrigin)?registerOrigin:String(registerOrigin||'').split(',')).map(value=>value.trim()).filter(Boolean);
+  const commerce=createCommerce({directory:resolve(config.directory || process.env.EROMART_DATA_DIR || '.eromart-data'),
+    registerKey:config.registerKey ?? process.env.EROMART_REGISTER_KEY,ownerKey:config.ownerKey ?? process.env.EROMART_OWNER_KEY,
+    marketplaceKey:config.marketplaceKey ?? process.env.EROMART_MARKETPLACE_KEY,log:config.log});
   const api=createCloud({
     directory:resolve(process.env.EROMART_DATA_DIR || '.eromart-data'),
     registerKey:process.env.EROMART_REGISTER_KEY,ownerKey:process.env.EROMART_OWNER_KEY,...config,
@@ -78,14 +90,15 @@ export function eromartServer({ gateway, registerOrigin=process.env.EROMART_REGI
   return createServer(async (req, res) => {
   const path = (req.url || '/').split('?')[0];
   if (path.startsWith('/api/')) {
-    if (registerOrigin && req.headers.origin===registerOrigin) {
-      res.setHeader('Access-Control-Allow-Origin',registerOrigin);
+    if (registerOrigins.includes(req.headers.origin)) {
+      res.setHeader('Access-Control-Allow-Origin',req.headers.origin);
       res.setHeader('Vary','Origin');
       res.setHeader('Access-Control-Allow-Methods','GET, POST');
       res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
       if (req.method==='OPTIONS') { res.writeHead(204).end(); return; }
     }
-    await api(req,res,path);
+    if(path.startsWith('/api/shop/')||path.startsWith('/api/commerce/')||path.startsWith('/api/marketplace/'))await commerce(req,res,path);
+    else await api(req,res,path);
     return;
   }
   if (!Object.hasOwn(types, path)) {
@@ -93,7 +106,7 @@ export function eromartServer({ gateway, registerOrigin=process.env.EROMART_REGI
     return;
   }
   try {
-    const html={'/':'/index.html','/owner':'/owner.html','/staff':'/operations.html','/back-office':'/operations.html'};
+    const html={'/':'/index.html','/owner':'/owner.html','/staff':'/operations.html','/back-office':'/operations.html','/shop':'/shop.html','/online-admin':'/shop.html'};
     const content = await readFile(new URL('./app' + (html[path] ?? path), import.meta.url));
     res.writeHead(200, { 'Content-Type': types[path], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }).end(content);
   } catch {

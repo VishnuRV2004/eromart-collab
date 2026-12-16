@@ -242,7 +242,7 @@ export function kitchenProfit(state,{from,to,location='',channel=''}) {
   const waste=ledger.filter(row=>row.loss).reduce((total,row)=>total-row.valueDelta,0);
   const expenses=kitchenSettings(state).expenses.filter(row=>matches(row)&&(!channel||row.channel===channel))
     .reduce((total,row)=>total+expensePortion(row,from,to),0);
-  return {net,foodCost,waste,expenses,profit:net-foodCost-waste-expenses,units:sales.reduce((total,row)=>total+sum(row.lines,'qty'),0)};
+  return {net,foodCost,waste,expenses,profit:net-foodCost-waste-expenses,units:sales.reduce((total,row)=>total+sum(row.lines.filter(line=>!line.service),'qty'),0)};
 }
 
 export function ingredientVariance(state,{from,to,location}) {

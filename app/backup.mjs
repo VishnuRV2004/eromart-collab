@@ -9,6 +9,8 @@ export function normalizeState(state) {
     if (!Array.isArray(state?.[key])) throw new Error('Invalid local data.');
   }
   for (const key of ['stockMovements','shifts','refunds','suppliers','purchases','ingredients','customers','collections','cakeOrders','advances','categories','staff','approvals','closings','combos']) state[key] ??= [];
+  state.bakePlans ??= [];
+  state.deliveries ??= [];
   state.workResults ??= {};
   state.kitchen ??= defaultKitchen();
   ensureDining(state);
@@ -20,6 +22,7 @@ export function normalizeState(state) {
 export function createBackup(state,photos={},createdAt=new Date().toISOString()) {
   const copy=structuredClone(state);
   if (copy.sync) delete copy.sync.key;
+  if(copy.online)delete copy.online.key;
   delete copy.staff; delete copy.recovery;
   return JSON.stringify({format,version:1,createdAt,state:copy,photos});
 }
@@ -49,6 +52,11 @@ export function readBackup(text) {
   if (data.state.receipts.some(row=>!Number.isSafeInteger(row.total) || !Array.isArray(row.lines)) ||
     [...data.state.orders,...data.state.tickets].some(row=>!Array.isArray(row.lines))) throw new Error('This backup is incomplete or damaged.');
   checkCodes(data.state);
+  if(data.state.bakePlans?.some(row=>!Number.isSafeInteger(row.quantity)||row.quantity<1||!['Planned','Completed','Cancelled'].includes(row.status)||
+    !row.recipe||!Number.isSafeInteger(row.recipe.recipeVersion)||!Number.isSafeInteger(row.recipe.recipeYield)||row.recipe.recipeYield<1||!Array.isArray(row.recipe.recipe)||
+    row.recipe.recipe.some(part=>!Number.isSafeInteger(part.qty)||part.qty<1)||!row.estimate||!Array.isArray(row.estimate.ingredients)||
+    row.estimate.ingredients.some(part=>!Number.isSafeInteger(part.qty)||part.qty<0)||row.status==='Completed'&&(!Number.isSafeInteger(row.output)||row.output<0)||
+    ['material','labour','overhead','total','unit'].some(key=>!Number.isSafeInteger(row.estimate[key])||row.estimate[key]<0)))throw new Error('This backup has damaged bakery plans.');
   return {createdAt:data.createdAt,state:normalizeState({...defaults,...data.state}),photos:data.photos ?? {}};
 }
 
@@ -56,6 +64,12 @@ export function restoredState(current,saved) {
   if (current.orders.some(order=>order.gateway)) throw new Error('Resolve the pending online payment before restoring a backup.');
   const next=structuredClone(saved);
   if (next.sync) delete next.sync.key;
+  if(next.online)delete next.online.key;
+  if(current.online){
+    if(next.online?.branchId&&next.online.branchId!==current.online.branchId)throw new Error('This backup belongs to another online branch.');
+    next.online={...next.online,...Object.fromEntries(['key','server','branchId','terminal','location'].map(key=>[key,current.online[key]])),revision:Math.max(current.online.revision ?? 0,next.online?.revision ?? 0)+1};
+    delete next.online.pendingPublication;
+  }
   next.staff=structuredClone(current.staff ?? []);
   if (current.recovery) next.recovery={...current.recovery}; else delete next.recovery;
   if (current.sync) {

@@ -64,6 +64,70 @@ dialog{width:min(500px,calc(100vw - 30px));border:0;border-radius:15px;padding:2
 .split-fields input, .order-note input { min-width: 0; }
 .stock-tabs { margin-bottom: 16px; }
 .owner-status { margin: 12px 0; }
+/* Food operations keep the register's white canvas and use colour to group work. */
+.bakery-week { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; align-items:start; }
+.bakery-day { padding:20px; min-width:0; }
+.bakery-day h2 { margin:0 0 16px; font-size:17px; }
+.bakery-day:nth-child(3n+1) { background:linear-gradient(#edf6f1 0 44px,#fff 44px); }
+.bakery-day:nth-child(3n+2) { background:linear-gradient(#edf3fc 0 44px,#fff 44px); }
+.bakery-day:nth-child(3n+3) { background:linear-gradient(#fff5df 0 44px,#fff 44px); }
+.batch-row,.pickup-row { display:grid; gap:8px; margin-top:20px; overflow-wrap:anywhere; }
+.batch-row .controls { gap:8px; }
+.batch-row small,.pickup-row small,.module-note,.muted { color:var(--muted); }
+.module-note { font-size:13px; line-height:1.6; margin-top:24px; }
+.online-intro,.shop-welcome { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:24px; margin-bottom:24px; }
+.online-intro { padding:24px; background:#edf3fc; }
+.online-intro h2 { margin:0; }
+.online-order-grid,.branch-overview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-bottom:28px; }
+.online-order { padding:24px; min-width:0; }
+.online-order header { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; }
+.online-order p { overflow-wrap:anywhere; }
+.online-order li { padding:4px 0; }
+.online-order-grid:empty { display:none; }
+.shop-body { background:#fff; color:var(--ink); }
+.shop-header { display:flex; align-items:center; gap:24px; padding:12px max(20px,calc((100vw - 1280px)/2)); background:#f4f6fa; }
+.shop-header img { object-fit:contain; }
+.shop-header>a:last-child { margin-left:auto; font-size:14px; }
+.shop-main { max-width:1328px; margin:auto; padding:32px 24px; min-width:0; }
+.shop-main h1 { font-size:32px; margin:8px 0; }
+.shop-main .setting { margin-bottom:24px; }
+.shop-main form.setting { display:grid; gap:16px; }
+.shop-main form label { min-width:0; }
+.shop-layout { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:24px; align-items:start; }
+.shop-items { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.shop-category { margin-bottom:32px; }
+.shop-category h2 { margin-top:0; }
+.shop-item { overflow:hidden; display:flex; flex-direction:column; background:#fff; min-width:0; }
+.shop-item[hidden] { display:none; }
+.shop-search { margin-bottom:24px; max-width:600px; }
+.shop-item>div { padding:20px; }
+.shop-item h3 { margin:0 0 8px; }
+.shop-item img { width:100%; height:160px; object-fit:cover; }
+.shop-item button { margin-top:12px; background:#edf6f1; color:var(--ink); min-height:44px; }
+.shop-item small { display:block; }
+.shop-cart { padding:24px; position:sticky; top:16px; min-width:0; }
+.shop-cart-row { display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px; margin:20px 0; }
+.shop-cart-row>strong { grid-column:1/-1; text-align:right; }
+.shop-cart .stepper button { min-width:36px; padding:4px 8px; }
+.shop-cart .stepper b { min-width:24px; text-align:center; }
+.shop-cart p { font-size:13px; color:var(--muted); line-height:1.6; }
+.shop-cart>.primary { width:100%; }
+.shop-reviews { margin-top:24px; padding:24px; }
+.shop-status { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); max-width:calc(100% - 24px); padding:16px 24px; border-radius:12px; background:var(--navy); color:#fff; z-index:100; box-shadow:0 8px 24px #10285122; }
+.shop-status[hidden] { display:none; }
+.notice-inline { padding:20px; background:#fff5df; margin-bottom:24px; }
+.commerce-settings { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; align-items:start; }
+.commerce-settings .setting,.branch-card { padding:24px; min-width:0; }
+.branch-card dl,.branch-card dd { margin:0; }
+.branch-card details { margin-top:16px; }
+.food-label { font-size:13px; max-width:480px; line-height:1.5; padding:16px; color:#000; background:#fff; }
+.food-label p { white-space:pre-wrap; }
+.operation-tabs button.primary { background:var(--navy); color:#fff; }
+.shop-mobile-checkout { display:none; }
+.make-sheet { font-size:15px; }
+@media(max-width:1100px) { .bakery-week,.commerce-settings { grid-template-columns:repeat(2,minmax(0,1fr)); } .shop-layout { grid-template-columns:minmax(0,1fr) 300px; } }
+@media(max-width:800px) { .shop-layout { grid-template-columns:minmax(0,1fr); } .shop-cart { position:static; } .shop-header { gap:12px; } .shop-main { padding:24px 16px 96px; } .online-order-grid,.branch-overview { grid-template-columns:minmax(0,1fr); } .shop-mobile-checkout { display:flex; position:fixed; bottom:16px; left:16px; right:16px; z-index:80; box-shadow:0 4px 16px #10285122; } }
+@media(max-width:560px) { .bakery-week,.commerce-settings,.shop-items { grid-template-columns:minmax(0,1fr); } .shop-header #shop-caption { display:none; } .shop-main h1 { font-size:26px; } }
 .operation-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .operations h1 { margin-bottom: 16px; }
 .operations [role=status], .operation-tabs { margin-block: 12px; }

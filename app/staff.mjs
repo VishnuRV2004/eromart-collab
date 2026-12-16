@@ -1,5 +1,5 @@
 export const staffRoles=['Cashier','Manager'];
-const managerPages=['Menu','Settings'];
+const managerPages=['Menu','Settings','Bakery'];
 const tries=5, waitMs=60000;
 
 const hex=bytes=>[...new Uint8Array(bytes)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -51,13 +51,16 @@ export function recordTry(member,correct,now=Date.now()) {
   return {...member,failed:failed%tries,waitUntil:failed===tries?now+waitMs:0};
 }
 
-const discounts=state=>state.orders.reduce((total,order)=>total+(order.discount ?? 0),0);
+const discounts=state=>state.orders.filter(order=>!order.external).reduce((total,order)=>total+(order.discount ?? 0),0);
 const added=(before,after)=>{ const ids=new Set(before.map(row=>row.id)); return after.filter(row=>!ids.has(row.id)); };
 
 // Compares the register before and after a change, so every screen and shortcut follows the same rules.
 export function sensitiveChanges(before,after) {
   const changes=[];
   const note=(action,reference='',value=0)=>changes.push({action,reference,value});
+  const connection=state=>Object.fromEntries(['server','key','branchId','terminal','location'].map(key=>[key,state.online?.[key]]));
+  if(JSON.stringify(connection(before))!==JSON.stringify(connection(after)))note('Settings changed','Online branch connection');
+  if(JSON.stringify(before.bakePlans)!==JSON.stringify(after.bakePlans)||JSON.stringify(before.deliveries)!==JSON.stringify(after.deliveries))note('Settings changed','Bakery planning');
   // Merging tables moves discounts between bills, so only a higher total is a new discount.
   const discount=discounts(after)-discounts(before);
   if (discount>0) {

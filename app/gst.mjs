@@ -24,7 +24,7 @@ export function checkRate(value) {
 
 // Open bills follow the switch. Finished bills, booked cakes and bills with a pending online payment keep their tax.
 function refreshOpenBills(state) {
-  for (const order of state.orders) if (!order.gateway) Object.assign(order,taxFields(state));
+  for (const order of state.orders) if (!order.gateway&&!order.external) Object.assign(order,taxFields(state));
 }
 export const taxFields=state=>({untaxed:Boolean(state.taxOff),gst:!state.taxOff&&Boolean(state.gst?.gstin)});
 
