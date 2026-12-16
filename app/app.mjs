@@ -20,6 +20,7 @@ import {onlineTools} from './online-ui.mjs';
 import {assertOnlineBills} from './online.mjs';
 import {mountTables} from './tables-view.mjs';
 import {mountCustomers} from './customers-view.mjs';
+import {mountSalesReports} from './reports-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
 
@@ -131,7 +132,7 @@ const localDay = (date = new Date()) => [date.getFullYear(), date.getMonth()+1, 
 const dayAgo = days => { const date = new Date(); date.setDate(date.getDate() - days); return date; };
 const time = iso => new Date(iso).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'});
 const sum = (rows, field = 'total') => rows.reduce((acc, row) => acc + row[field], 0);
-let page = location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
+let page = location.hash==='#reports'?'Reports':location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
 let stockSearch = '';
 let stockView = 'on-hand';
 let stockLocation = mainKitchen;
@@ -141,6 +142,8 @@ let from = localDay(), to = localDay(), period = 'Today', toastTimer;
 let kitchenView='board', kitchenFocus='', kitchenQuery='', kitchenType='', kitchenStation='', kitchenSort='priority';
 let kitchenLateSignature='', kitchenExpanded=false;
 let disposeTables;
+let disposeReports;
+const reportPreferences={};
 const tablePreferences={};
 const staffSessionKey='eromart.register.staff';
 let staffId=sessionStorage.getItem(staffSessionKey), approval, lastEvent, lastActivity=Date.now();
@@ -1015,30 +1018,7 @@ function gstCsv() {
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function reports() {
-  const rows = filterReceipts();
-  const refunds = filterRefunds();
-  const shift = state.shifts.find(item=>!item.closedAt);
-  const paymentRows = rows.flatMap(receiptTenders);
-  const refundPayments = refunds.flatMap(receiptTenders);
-  return header('Sales reports','Review payments and export receipt data for a date range.',btn('Print summary','print-summary')+btn('Export CSV','export',true))+
-    '<div class="filterbar">'+dates()+'</div><div class="payments">'+[...tenders,...(paymentRows.some(row=>row.method==='Online')||refundPayments.some(row=>row.method==='Online')?['Online']:[]),...(state.collections.some(row=>row.method==='Bank transfer')?['Bank transfer']:[])].map(m=>{
-      const paid=paymentRows.filter(r=>r.method===m);
-      const collected=state.collections.filter(r=>r.method===m && belongsToRange(r));
-      const advances=state.advances.filter(r=>r.method===m && belongsToRange(r));
-      const refunded=sum(refundPayments.filter(r=>r.method===m),'amount');
-      return '<section class="panel metric" data-tone="'+paymentTones[m]+'"><div class="metric-label">'+m+'</div><strong>'+money(sum(paid,'amount')+sum(collected)+sum(advances)-refunded)+'</strong><small>'+paid.length+' payments'+
-        (collected.length?' · '+money(sum(collected))+' collected on credit':'')+(advances.length?' · '+money(sum(advances))+' cake advances':'')+(refunded?' · '+money(refunded)+' refunded':'')+'</small></section>';
-    }).join('')+'</div><section class="panel"><div class="panel-head"><div><h2>Sales ledger</h2><p>Sales '+money(sum(rows))+' · Refunds '+money(sum(refunds))+'</p></div><strong>Net '+money(sum(rows)-sum(refunds))+'</strong></div>'+receiptTable(rows)+'</section>'+gstSection(rows,refunds)+staffReport(rows,refunds)+
-    (state.customers.length?'<section class="panel report-section"><div class="panel-head"><div><h2>Customer credit</h2><p>Current outstanding '+money(state.customers.reduce((total,customer)=>total+customerDue(state,customer.id),0))+'</p></div>'+
-      '<strong>'+money(sum(state.collections.filter(belongsToRange)))+' collected</strong></div></section>':'')+
-    '<section class="panel report-section"><div class="panel-head"><div><h2>Product sales</h2><p>Items sold before refunds</p></div></div>'+productSales(rows)+'</section>'+categorySales(rows)+
-    (refunds.length?'<section class="panel report-section"><div class="panel-head"><h2>Refunds</h2></div><div class="table-wrap"><table><thead><tr><th>Refund</th><th>Bill</th><th>Time</th><th>Reason</th><th>Amount</th></tr></thead><tbody>'+
-      refunds.map(r=>`<tr><td>${r.id}</td><td>${r.receiptId}</td><td>${time(r.createdAt)}</td><td>${escape(r.reason)}</td><td>${money(r.total)}</td></tr>`).join('')+'</tbody></table></div></section>':'')+
-    '<section class="panel report-section"><div class="panel-head"><div><h2>Cash drawer shifts</h2><p>'+(shift?'Expected cash '+money(drawerTotal(state,shift)):'No shift open')+'</p></div><div class="controls">'+
-    (shift?btn('Cash in','shift:in')+btn('Cash out','shift:out')+btn('Daily closing','closing-open',true):btn('Open shift','shift:open',true))+'</div></div>'+
-    (shift?.movements.length?'<ul class="drawer-movements">'+shift.movements.map(m=>`<li>${time(m.createdAt)} · ${escape(m.reason)} · <b>${money(m.amount)}</b></li>`).join('')+'</ul>':'')+
-    (state.shifts.some(s=>s.closedAt)?'<div class="table-wrap"><table><thead><tr><th>Opened</th><th>Closed</th><th>Expected</th><th>Counted</th><th>Difference</th></tr></thead><tbody>'+
-    state.shifts.filter(s=>s.closedAt).map(s=>`<tr><td>${time(s.openedAt)}</td><td>${time(s.closedAt)}${s.closedBy?' · '+escape(s.closedBy):''}</td><td>${money(s.expected)}</td><td>${money(s.counted)}</td><td>${money(s.counted-s.expected)}</td></tr>`).join('')+'</tbody></table></div>':'')+'</section>';
+  return '<div id="sales-reports-workspace"></div>';
 }
 function menu() {
   return header('Menu','Set prices and choose which items appear in the register.',btn('Meal combos','combos')+btn('Create category','category-new')+btn('Add item','menu:new',true))+
@@ -1493,6 +1473,7 @@ const customerPreferences={};
 function render() {
   disposeCustomers?.(); disposeCustomers=undefined;
   disposeTables?.();
+  disposeReports?.();
   if(!canOpenPage(state,currentStaff(),page))page='Register';
   document.documentElement.lang=language+'-IN';
   app.classList.toggle('sidebar-retracted',sidebarPreferences.collapsed);
@@ -1507,6 +1488,10 @@ function render() {
     getState:()=>state,commit:change=>save(change),preferences:customerPreferences,
     getStatus:()=>state.demoSeeded?'Counter 01 · Demo':'Counter 01 · '+syncLabel(),
     onPrint:content=>{const output=document.querySelector('#printout');output.dataset.paper='A4';output.innerHTML=content;window.print();}
+  });
+  if (page==='Reports') disposeReports=mountSalesReports(document.querySelector('#sales-reports-workspace'),{
+    getState:()=>state,commit:change=>save(change),preferences:reportPreferences,
+    onClosing:()=>navigate('Closing')
   });
   loadVisiblePhotos(app);
 }

@@ -10,6 +10,9 @@ main:has(>#customers-workspace){padding:0;max-width:none;width:100%}
 /* Tables owns its middle workspace styles; sidebar styles remain shared. */
 main:has(>#tables-workspace){padding:0;max-width:none;width:100%}
 #tables-workspace{min-width:0}
+/* The report reference styles are isolated from the existing navigation. */
+main:has(>#sales-reports-workspace){padding:0;max-width:none;width:100%}
+#sales-reports-workspace{min-width:0}
 :root {
   color-scheme: light;
   --surface: #fff;
