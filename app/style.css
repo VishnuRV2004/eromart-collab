@@ -1,3 +1,12 @@
+main:has(>#customers-workspace){padding:0;max-width:none;width:100%}
+#customers-workspace{min-width:0}
+#printout .customer-statement{font:12px/1.45 "Segoe UI",Arial,sans-serif;color:#111;width:100%;max-width:180mm;margin:0 auto}
+#printout .customer-statement h1{font-size:20px;letter-spacing:0}
+#printout .customer-statement table{width:100%;white-space:normal;border-collapse:collapse}
+#printout .customer-statement th,#printout .customer-statement td{padding:8px;border-bottom:1px solid #ddd}
+#printout .customer-statement .empty{display:table-cell;min-height:0;height:auto;padding:16px 8px;text-align:center}
+#printout .customer-statement .right{text-align:right}
+#printout .customer-statement small{display:block}
 /* Tables owns its middle workspace styles; sidebar styles remain shared. */
 main:has(>#tables-workspace){padding:0;max-width:none;width:100%}
 #tables-workspace{min-width:0}

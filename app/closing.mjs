@@ -9,13 +9,14 @@ const cashEvents=state=>[['sale',state.receipts],['collection',state.collections
   .flatMap(([kind,rows])=>rows.map(row=>({key:kind+':'+row.id,row,sign:kind==='refund'?-1:1})));
 
 export function dailySummary(state,day=localDay()) {
-  const methods=state.receipts.some(row=>row.method==='Marketplace')?[...baseMethods,'Marketplace']:baseMethods;
   const inDay=row=>localDay(new Date(row.createdAt))===day;
   const sales=state.receipts.filter(inDay), refunds=state.refunds.filter(inDay);
   const collections=state.collections.filter(inDay);
   const advances=(state.advances ?? []).filter(inDay);
   const deposits=advances.filter(row=>row.kind==='Advance');
   const depositRefunds=advances.filter(row=>row.kind==='Refund');
+  const methods=[...baseMethods,...(state.receipts.some(row=>row.method==='Marketplace')?['Marketplace']:[]),
+    ...([...collections,...refunds].flatMap(receiptTenders).some(row=>row.method==='Bank transfer')?['Bank transfer']:[])];
   const incoming=payments([...sales,...collections,...deposits,...depositRefunds],methods);
   const outgoing=payments(refunds,methods);
   const byMethod=incoming.map((row,index)=>({...row,total:row.total-outgoing[index].total}));
