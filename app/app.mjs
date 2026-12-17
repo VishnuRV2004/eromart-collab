@@ -20,6 +20,7 @@ import {onlineTools} from './online-ui.mjs';
 import {assertOnlineBills} from './online.mjs';
 import {mountTables} from './tables-view.mjs';
 import {mountCustomers} from './customers-view.mjs';
+import {mountStock} from './stock-view.mjs';
 import {mountSalesReports} from './reports-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
@@ -134,7 +135,7 @@ const time = iso => new Date(iso).toLocaleString('en-IN', {dateStyle:'medium',ti
 const sum = (rows, field = 'total') => rows.reduce((acc, row) => acc + row[field], 0);
 let page = location.hash==='#reports'?'Reports':location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
 let stockSearch = '';
-let stockView = 'on-hand';
+let stockView = 'overview';
 let stockLocation = mainKitchen;
 let saleLocation = mainKitchen;
 let reportChannel='';
@@ -1062,68 +1063,8 @@ function stockRows() {
         '</span></td><td>'+(recipe?btn('Edit recipe','recipe:'+item.id):btn(isTracked(item)?'Adjust stock':'Count stock','stock:'+item.id))+'</td></tr>';
     }).join('')+'</tbody></table></div>';
 }
-function stock() {
-  const {mode,production,language}=state.kitchen;
-  const advanced=mode==='advanced';
-  const labels=[
-    ['overview','Overview','கண்ணோட்டம்'],['purchases','Purchases','கொள்முதல்'],['on-hand','Stock on hand','இருப்பு'],
-    ['ingredients','Ingredients','மூலப்பொருட்கள்'],['recipes','Recipes','செய்முறைகள்'],['waste','Wastage','வீணாக்கம்'],
-    ['expenses','Expenses','செலவுகள்'],['profit','Profit & reports','லாபம் மற்றும் அறிக்கைகள்'],
-    ...(advanced?[['transfers','Transfers','இடமாற்றங்கள்'],...(production?[['production','Production','உற்பத்தி']]:[])]:[])
-  ];
-  const tabs = '<div class="segments stock-tabs" aria-label="Stock views">'+labels.map(([value,label,tamil]) =>
-      '<button type="button" data-stock-view="'+value+'" aria-pressed="'+(stockView===value)+'">'+(language==='ta'?tamil:label)+'</button>').join('')+'</div>'+
-    (state.kitchen.locations.length>1?'<div class="controls stock-tabs">'+locationField('Stock location',stockLocation,'stock-location')+'</div>':'');
-  if (stockView==='overview') {
-    const value=stockItems(state).reduce((total,item)=>total+stockPosition(item,stockLocation).value,0);
-    const alerts=stockItems(state).map(item=>({item,...stockAlert(state,item,stockLocation)}))
-      .filter(row=>row.expired||row.nearExpiry||row.needed);
-    return header('Kitchen inventory','Stock and costs for '+kitchenName(state,stockLocation)+'.',btn('Inventory settings','kitchen-settings'))+tabs+
-      '<section class="panel metric" data-tone="sky"><div class="metric-label">Stock value</div><strong>'+money(value)+'</strong><small>Weighted-average value</small></section>'+
-      kitchenTable('Stock alerts',['Item','Expired','Near expiry','Suggested reorder'],alerts.map(row=>
-        [escape(row.item.name),row.expired,row.nearExpiry?'Within 7 days':'—',row.needed || '—']));
-  }
-  if (stockView === 'purchases') return header('Purchase orders','Order stock and record supplier deliveries.',
-    btn('Add purchase','quick-purchase',true)+(state.suppliers.length ? btn('New purchase order','purchase:new') : btn('Add supplier','supplier:new')))+
-    tabs+purchases()+suppliers()+kitchenTable('Direct purchases',['Date','Item','Location','Quantity','Cost'],
-      state.kitchen.manualPurchases.filter(row=>row.location===stockLocation).map(row=>[
-        time(row.createdAt),escape(stockItems(state).find(item=>item.id===row.productId)?.name),escape(kitchenName(state,row.location)),row.qty,money(row.value)
-      ]));
-  if (stockView === 'ingredients') return header('Ingredients','Count ingredients in their recipe units.',btn('Add ingredient','ingredient:new',true))+tabs+ingredients();
-  if (stockView==='recipes') return header('Recipes','Costs are estimated using current ingredient stock values.')+tabs+recipeCosts();
-  if (stockView==='waste') return header('Wastage','Record ingredients or finished stock that cannot be used.',btn('Record waste','waste',true))+tabs+
-    kitchenTable('Loss history',['Date','Item','Reason','Value'],
-      state.stockMovements.filter(row=>row.loss&&(row.location ?? mainKitchen)===stockLocation)
-        .map(row=>[time(row.createdAt),escape(row.name),escape(row.detail || row.reference || row.reason),money(-row.valueDelta)]));
-  if (stockView==='expenses') return header('Expenses','Enter actual operating costs for a day or a period.',btn('Add expense','expense',true))+tabs+
-    kitchenTable('Expense entries',['Category','From','To','Amount'],state.kitchen.expenses.filter(row=>row.location===stockLocation)
-      .map(row=>[escape(row.category)+(row.channel?' · '+escape(row.channel):''),row.from,row.to,money(row.value)]));
-  if (stockView==='profit') return kitchenReport(tabs);
-  if (stockView==='transfers'&&advanced) return header('Transfers','Dispatch stock and confirm receipt at the destination.',btn('New transfer','transfer',true))+tabs+
-    kitchenTable('Stock transfers',['From','To','Item','Qty','Value','Status','Actions'],state.kitchen.transfers.map(row=>[
-      escape(kitchenName(state,row.from)),escape(kitchenName(state,row.to)),escape(stockItems(state).find(item=>item.id===row.productId)?.name),
-      row.qty,money(row.value),row.status,row.status==='In transit'?btn('Receive transfer','transfer-receive:'+row.id)+btn('Return to origin','transfer-cancel:'+row.id):'—'
-    ]));
-  if (stockView==='production'&&production) return header('Production','Post actual ingredients and usable output for a batch.',btn('New production batch','production',true))+tabs+
-    kitchenTable('Production history',['Date','Output item','Planned','Usable output','Batch cost','Input variance','Reason'],state.kitchen.productionRuns
-      .filter(row=>row.location===stockLocation).map(row=>[time(row.createdAt),escape(stockItems(state).find(item=>item.id===row.outputId)?.name),
-        row.planned,row.output,money(row.cost),escape(productionVariance(row)),escape(row.reason)]));
-  const tracked = state.menu.filter(item=>isTracked(item)&&!item.recipe?.length);
-  const movements = state.stockMovements.slice(0,12);
-  return header('Stock','Count finished items, receive stock and record waste.',btn('Manage menu','menu-page'))+tabs+
-    '<div class="payments"><section class="panel metric" data-tone="sky"><div class="metric-label">Tracked items</div><strong>'+tracked.length+
-    '</strong><small>Menu items with stock counts</small></section><section class="panel metric" data-tone="oat"><div class="metric-label">Low stock</div><strong>'+
-    state.menu.filter(isLowStock).filter(item=>item.stock>0).length+'</strong><small>1–5 units remaining</small></section>'+
-    '<section class="panel metric" data-tone="rose"><div class="metric-label">Sold out</div><strong>'+tracked.filter(item=>item.active && item.stock===0).length+
-    '</strong><small>Active items with zero stock</small></section></div>'+
-    '<section class="panel"><div class="panel-head"><h2>Stock on hand</h2><label class="search">'+icon(10)+
-    '<input id="stock-search" type="search" aria-label="Search stock" placeholder="Find an item" value="'+escape(stockSearch)+'"></label></div>'+
-    '<div id="stock-rows">'+stockRows()+'</div></section><section class="panel stock-history"><div class="panel-head"><h2>Recent movements</h2></div>'+
-    (movements.length ? '<div class="table-wrap"><table><thead><tr><th>Item</th><th>Movement</th><th class="numeric">Balance</th><th>Date and time</th></tr></thead><tbody>'+
-     movements.map(m=>'<tr><td>'+escape(m.name)+'</td><td>'+escape([m.reason,m.reference].filter(Boolean).join(' · '))+'</td><td class="numeric">'+
-       (m.stock===undefined?'—':(m.before??'—')+' → <b>'+m.stock+'</b> '+escape(m.unit))+'</td><td>'+time(m.createdAt)+'</td></tr>').join('')+'</tbody></table></div>' :
-     '<p class="lane-empty">Stock movements will appear as you count, receive, sell or record waste.</p>')+'</section>';
-}
+function stock() {return '<div id="stock-workspace"></div>';}
+
 function ingredients() {
   return state.ingredients.length?'<section class="panel table-wrap"><table><thead><tr><th>Ingredient</th><th>On hand</th><th>Value</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+
     state.ingredients.map(item=>{const position=stockPosition(item,stockLocation);
@@ -1469,9 +1410,12 @@ function refreshSidebar(action) {
   app.querySelector('.sidebar nav').scrollTop=scroll;
   app.querySelector('[data-action="'+action+'"]').focus({preventScroll:true});
 }
-let disposeCustomers;
+let disposeCustomers,disposeStock;
+const stockPreferences={};
+const stockTabNames={overview:'Overview',purchases:'Purchases','on-hand':'Stock on hand',ingredients:'Ingredients',recipes:'Recipes',waste:'Wastage',expenses:'Expenses',profit:'Profit & reports'};
 const customerPreferences={};
 function render() {
+  disposeStock?.();disposeStock=undefined;
   disposeCustomers?.(); disposeCustomers=undefined;
   disposeTables?.();
   disposeReports?.();
@@ -1493,6 +1437,12 @@ function render() {
   if (page==='Reports') disposeReports=mountSalesReports(document.querySelector('#sales-reports-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:reportPreferences,
     onClosing:()=>navigate('Closing')
+  });
+  if(page==='Stock')disposeStock=mountStock(document.querySelector('#stock-workspace'),{
+    getState:()=>state,commit:change=>save(change),preferences:stockPreferences,initialView:stockTabNames[stockView]??'Overview',
+    onView:tab=>{stockView=Object.keys(stockTabNames).find(key=>stockTabNames[key]===tab)||'overview';},
+    onLegacyAction:action=>handleAction(action).catch(error=>status(error.message)),
+    onPrint:content=>{const output=document.querySelector('#printout');output.dataset.paper='A4';output.innerHTML='<div class="stock-print">'+content+'</div>';window.print();}
   });
   loadVisiblePhotos(app);
 }
