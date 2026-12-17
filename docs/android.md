@@ -17,6 +17,35 @@ Do not change the origin in `WebAssets.kt` or the application ID `com.eromart.po
 
 ## Build
 
+### Download a test APK from GitHub
+
+The **Android APK** workflow builds the selected revision on GitHub, so Android
+Studio and the SDK are not needed on your own computer. It runs on register or
+Android changes in pushes and pull requests. After the workflow reaches the
+default branch, **Actions → Android APK → Run workflow** also supports a manual
+build of a selected branch.
+
+Open a successful run and download **Eromart-Android-APK-<run number>** under
+**Artifacts** while signed in to GitHub. Extract the ZIP and open
+`Eromart-POS-Android-debug.apk` on an Android 8+ phone to install it. Android may
+ask you to allow installation from the browser or file manager used to open it.
+The package also contains its SHA-256 checksum and source commit information.
+Artifacts are retained for 30 days.
+
+Each APK includes the module changes in that run's commit. An unmerged module
+change is included only when building a branch that contains it. The workflow
+runs the register tests, Android debug lint, signature verification, and a
+byte-for-byte check of the bundled register files before uploading the APK.
+
+This is a debug test build with application ID `com.eromart.pos.debug`, separate
+from the release register. Its data starts separately from the computer's
+browser data. Use **Settings → Backup and restore** to transfer a register.
+GitHub runners generate a debug signing key for each fresh build environment;
+future test APKs may require reinstalling, so keep a backup before updating.
+Production updates require the persistent release signing key described below.
+
+### Build on your computer
+
 Install JDK 17 or newer and the Android SDK (platform 36). Set `JAVA_HOME` and `ANDROID_HOME`, then run from `android/`:
 
 ```

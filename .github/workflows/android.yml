@@ -1,0 +1,122 @@
+name: Android APK
+
+on:
+  push:
+    paths:
+      - 'app/**'
+      - 'android/**'
+      - '*.test.mjs'
+      - 'package.json'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'android/**'
+      - '*.test.mjs'
+      - 'package.json'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build and check Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+
+      - name: Test the register
+        run: npm test
+
+      - name: Set up Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle and validate the wrapper
+        uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-provider: basic
+
+      - name: Install the Android SDK tools and required packages
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Build and lint the installable debug APK
+        working-directory: android
+        run: bash gradlew --no-daemon :app:assembleDebug :app:lintDebug
+
+      - name: Verify bundled modules and APK signature
+        run: |
+          python3 android/verify-apk.py android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Prepare the download
+        run: |
+          mkdir -p dist/android
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/android/Eromart-POS-Android-debug.apk
+          python3 - <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+          import os
+          import subprocess
+          output = Path('dist/android')
+          apk = output / 'Eromart-POS-Android-debug.apk'
+          (output / 'SHA256SUMS.txt').write_text(sha256(apk.read_bytes()).hexdigest() + '  ' + apk.name + '\n')
+          commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          run = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          (output / 'BUILD-INFO.txt').write_text(f'Eromart POS Android test build\nCommit: {commit}\nRun: {run}\nRequires Android 8 or newer.\nApplication ID: com.eromart.pos.debug\n')
+          PY
+
+      - name: Upload the APK and build information
+        id: download
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Eromart-Android-APK-${{ github.run_number }}
+          path: dist/android/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+      - name: Upload Android lint reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Android-lint-${{ github.run_number }}
+          path: android/app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Add installation instructions to the run summary
+        env:
+          ARTIFACT_URL: ${{ steps.download.outputs.artifact-url }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          summary = f"""## Eromart Android APK
+          [Download the APK package]({os.environ['ARTIFACT_URL']}) (GitHub sign-in required; retained for 30 days).
+
+          Extract the ZIP, transfer `Eromart-POS-Android-debug.apk` to an Android 8+ phone, and open it to install.
+          This test app uses `com.eromart.pos.debug` and keeps its own register data.
+          Use Settings → Backup and restore to transfer an existing register or keep a backup before updating.
+          The APK bundles the selected commit's modules and works offline for core register tasks.
+          """
+          with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as file:
+              file.write(summary)
+          PY

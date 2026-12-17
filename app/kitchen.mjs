@@ -78,11 +78,18 @@ export function issueStock(state,item,location,qty,reason,reference='',includeEx
   assertLocation(state,location);
   assertAvailable(state,item,location,qty,includeExpired);
   const before=stockPosition(item,location);
+  const selected=details.selectedLot;
+  if(selected){
+    const lot=before.lots[selected.index];
+    if(!lot||lot.qty!==selected.qty||lot.batch!==selected.batch||lot.expiry!==selected.expiry)throw new Error('This batch changed. Reopen the stock form.');
+    if(qty>lot.qty||(!includeExpired&&kitchenSettings(state).batches&&expired(lot)))throw new Error('The selected batch does not have enough usable stock.');
+  }
   const lots=structuredClone(before.lots);
-  if (kitchenSettings(state).batches) lots.sort((a,b)=>(a.expiry||'9999').localeCompare(b.expiry||'9999'));
+  if (kitchenSettings(state).batches&&!selected) lots.sort((a,b)=>(a.expiry||'9999').localeCompare(b.expiry||'9999'));
   const used=[];
   let remaining=qty;
-  for (const lot of lots) {
+  for (const [index,lot] of lots.entries()) {
+    if(selected&&index!==selected.index)continue;
     if (!includeExpired && kitchenSettings(state).batches && expired(lot)) continue;
     const take=Math.min(remaining,lot.qty);
     if (take) used.push({...lot,qty:take});
@@ -94,12 +101,19 @@ export function issueStock(state,item,location,qty,reason,reference='',includeEx
     reason,reference,-value,{lots:used,...details});
   return {id:item.id,qty,value,location,lots:used,ingredient:Boolean(item.unit)};
 }
-export function countInventory(state,item,location,actual,reason) {
+export function countInventory(state,item,location,actual,reason,options={}) {
   if (!reason.trim()) throw new Error('Enter a reason for the stock count.');
   if (!quantityOK(actual)) throw new Error('Enter a valid stock count.');
   const before=stockPosition(item,location);
-  if (actual<before.qty) issueStock(state,item,location,before.qty-actual,'Stock count',reason,true,{loss:'count'});
-  else receiveStock(state,item,location,actual-before.qty,proportional(before.value,actual-before.qty,before.qty),'Stock count',reason);
+  const selected=options.selectedLot,lot=selected&&before.lots[selected.index];
+  if(selected&&(!lot||lot.qty!==selected.qty||lot.batch!==selected.batch||lot.expiry!==selected.expiry))throw new Error('This batch changed. Reopen the stock form.');
+  const current=selected?lot.qty:before.qty,delta=actual-current;
+  if(delta<0)issueStock(state,item,location,-delta,'Stock count',reason,true,{loss:'count',...(selected?{selectedLot:selected}:{})});
+  else if(delta>0){
+    const value=before.qty?proportional(before.value,delta,before.qty):Math.round(delta*(options.unitCost ?? 0));
+    if(selected){const lots=structuredClone(before.lots);lots[selected.index].qty+=delta;storeMovement(state,item,location,{qty:before.qty+delta,value:before.value+value,lots},'Stock count',reason,value,{selectedLot:selected});}
+    else receiveStock(state,item,location,delta,value,'Stock count',reason,options.newLot?[{qty:delta,...options.newLot}]:undefined);
+  }
 }
 
 export function saveKitchenSettings(state, options) {
@@ -111,19 +125,20 @@ export function saveKitchenSettings(state, options) {
     countApprovals:previous.countApprovals ?? [],
     minimumMargin:Math.max(0,Math.min(99,Number(options.minimumMargin)||0)), language:options.language==='ta'?'ta':'en'};
 }
-export function requestStockCount(state,{id,productId,location,actual,reason}) {
+export function requestStockCount(state,{id,productId,location,actual,reason,options={}}) {
   assertLocation(state,location);
   const item=findStock(state,productId);
   if (!item||!stockedDish(item)||!quantityOK(actual)||!reason.trim()) throw new Error('Enter an item, valid count and reason.');
   const settings=kitchenSettings(state);
   const before=stockPosition(item,location).qty;
-  if (settings.mode!=='advanced'||!settings.countThreshold||Math.abs(actual-before)<=settings.countThreshold) {
-    countInventory(state,item,location,actual,reason);
+  const book=options.selectedLot?.qty ?? before;
+  if (settings.mode!=='advanced'||!settings.countThreshold||Math.abs(actual-book)<=settings.countThreshold) {
+    countInventory(state,item,location,actual,reason,options);
     return false;
   }
   const pending=settings.countApprovals ??= [];
   if (pending.some(item=>item.id===id)) return true;
-  pending.unshift({id,productId,location,before,actual,reason,createdAt:clock(),status:'Pending'});
+  pending.unshift({id,productId,location,before,actual:options.selectedLot?before+actual-book:actual,reason,options,lotActual:actual,createdAt:clock(),status:'Pending'});
   return true;
 }
 export function resolveStockCount(state,id,decision) {
@@ -133,7 +148,7 @@ export function resolveStockCount(state,id,decision) {
   if (decision==='approve') {
     const item=findStock(state,request.productId);
     if (stockPosition(item,request.location).qty!==request.before) throw new Error('Stock moved after this count. Reject it and record a new count.');
-    countInventory(state,item,request.location,request.actual,request.reason+' · approved '+request.id);
+    countInventory(state,item,request.location,request.options?.selectedLot?request.lotActual:request.actual,request.reason+' · approved '+request.id,request.options);
   }
   request.status=decision==='approve'?'Approved':'Rejected';
   request.resolvedAt=clock();

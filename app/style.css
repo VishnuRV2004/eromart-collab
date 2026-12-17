@@ -1,3 +1,6 @@
+main:has(>#stock-workspace){padding:0;max-width:none;width:100%}
+#stock-workspace{min-width:0}
+#printout .stock-print{font:12px/1.45 "Segoe UI",Arial,sans-serif}#printout .stock-print table{border-collapse:collapse;width:100%}#printout .stock-print th,#printout .stock-print td{padding:8px;border-bottom:1px solid #d5dee9}#printout .stock-print h1{font-size:18px;font-weight:700;margin:0 0 14px}#printout .stock-print .num{text-align:right}#printout .stock-print .summaryrow{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #d5dee9}#printout .stock-print button{display:none}
 main:has(>#customers-workspace){padding:0;max-width:none;width:100%}
 #customers-workspace{min-width:0}
 #printout .customer-statement{font:12px/1.45 "Segoe UI",Arial,sans-serif;color:#111;width:100%;max-width:180mm;margin:0 auto}

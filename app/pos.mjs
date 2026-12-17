@@ -603,8 +603,8 @@ export function savePurchase(state, supplierId, rows, id, location=mainKitchen) 
   if (!rows.length || new Set(rows.map(row => row.id)).size !== rows.length) throw new Error('Add at least one item and use each item once.');
   const lines = rows.map(row => {
     const product = stockItem(state,row.id);
-    if (!product || !stockedDish(product) || !Number.isSafeInteger(row.qty) || row.qty <= 0 || !Number.isSafeInteger(row.cost) || row.cost < 0 ||
-      !Number.isSafeInteger(row.cost*row.qty)) throw new Error('Choose an item and enter a valid quantity and unit cost for every row.');
+    if (!product || !stockedDish(product) || !Number.isSafeInteger(row.qty) || row.qty <= 0 || !Number.isFinite(row.cost) || row.cost < 0 ||
+      !Number.isSafeInteger(Math.round(row.cost*row.qty))) throw new Error('Choose an item and enter a valid quantity and unit cost for every row.');
     return { id:product.id, name:product.name, unit:product.unit, qty:row.qty, cost:row.cost, received:0 };
   });
   const order = state.purchases.find(item => item.id === id);
@@ -640,7 +640,8 @@ export function receivePurchase(state, id, reference, quantities, details = new 
   const accepted = [];
   for (const line of order.lines) {
     const qty = quantities.get(line.id) ?? 0;
-    const { batch = '', expiry = '', rejected = 0, quality = '' } = details.get(line.id) ?? {};
+    const { batch = '', expiry = '', rejected = 0, quality = '', cost=line.cost } = details.get(line.id) ?? {};
+    if(!Number.isFinite(cost)||cost<0||!Number.isSafeInteger(Math.round(cost*qty)))throw new Error('Enter a valid received unit cost.');
     if (!Number.isSafeInteger(qty) || qty < 0 || !Number.isSafeInteger(rejected) || rejected<0 || qty+rejected > line.qty-line.received) {
       throw new Error(`Enter up to ${line.qty-line.received} for ${line.name}.`);
     }
@@ -652,15 +653,15 @@ export function receivePurchase(state, id, reference, quantities, details = new 
     }
     const stock = stockPosition(product,order.location ?? mainKitchen).qty+qty;
     if (!Number.isSafeInteger(stock)) throw new Error('The receipt would exceed the supported stock balance.');
-    accepted.push({ line, qty, product, batch:batch.trim(), expiry, rejected, quality:quality.trim() });
+    accepted.push({ line, qty, product, cost, costRecorded:Object.hasOwn(details.get(line.id)??{},'cost'), batch:batch.trim(), expiry, rejected, quality:quality.trim() });
   }
   if (!accepted.length) throw new Error('Enter at least one received quantity.');
-  for (const {line,qty,product,batch,expiry} of accepted) {
+  for (const {line,qty,product,cost,batch,expiry} of accepted) {
     line.received += qty;
-    if (qty) receiveStock(state,product,order.location ?? mainKitchen,qty,qty*line.cost,'Purchase receipt',order.id+' · '+deliveryRef,[{qty,batch,expiry}]);
+    if (qty) receiveStock(state,product,order.location ?? mainKitchen,qty,Math.round(qty*cost),'Purchase receipt',order.id+' · '+deliveryRef,[{qty,batch,expiry}]);
   }
   order.deliveries.unshift({ reference:deliveryRef, createdAt:new Date().toISOString(),
-    lines:accepted.map(({line,qty,batch,expiry,rejected,quality}) => ({ id:line.id, name:line.name, qty, batch, expiry,
+    lines:accepted.map(({line,qty,cost,costRecorded,batch,expiry,rejected,quality}) => ({ id:line.id, name:line.name, qty, ...(costRecorded?{cost}:{}), batch, expiry,
       ...(rejected?{rejected}:{}),...(quality?{quality}:{}) })) });
   order.status = order.lines.every(line => line.received === line.qty) ? 'Received' : order.lines.some(line=>line.received)?'Part received':'Ordered';
   return order;
