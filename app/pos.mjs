@@ -36,12 +36,12 @@ export const isLowStock = product => product.active && stockedDish(product) && i
 export const ingredientUnits = ['g','ml','pcs'];
 
 export function availableUnits(state, product, location=mainKitchen) {
-  if (stockedDish(product)) return isTracked(product)?usableStock(state,product,location):undefined;
+  if (stockedDish(product)) return isTracked(product)?Math.floor(usableStock(state,product,location)/(product.stockPerSale??1)):undefined;
   return Math.min(...product.recipe.map(part=>Math.floor(usableStock(state,stockItem(state,part.id),location)*(product.recipeYield ?? 1)/part.qty)));
 }
 
 function checkQuantity(product, quantity) {
-  if (isTracked(product) && quantity > product.stock) {
+  if (isTracked(product) && quantity*(product.stockPerSale??1) > product.stock) {
     throw new Error(product.name + ' has only ' + product.stock + ' in stock.');
   }
 }
@@ -139,12 +139,13 @@ function planStock(state, order, allowed, preparation=false) {
   for (const line of order.lines) {
     const location=line.location ?? order.location ?? mainKitchen;
     const product=state.menu.find(item=>item.id===(line.productId ?? line.id));
+    if(product?.stockMode==='recipe'&&!product.recipe?.length)throw new Error('Set a recipe for '+product.name+' before adding it to a bill.');
     const cooked=preparedUnits(line);
     const qty=Math.min(allowed?(allowed.get(line.id) ?? 0):line.qty,line.qty-cooked);
     if (!qty||(preparation&&(!product||stockedDish(product)))) continue;
     const portionKey=(line.reservationKey||'')+':'+location+':'+(line.productId ?? line.id);
     const parts = product&&!stockedDish(product)?recipeDemand(product,qty,portions.get(portionKey) ?? 0):
-      isTracked(product)?[{ id:product.id, qty }]:[];
+      isTracked(product)?[{ id:product.id, qty:qty*(line.stockPerSale??product.stockPerSale??1) }]:[];
     portions.set(portionKey,(portions.get(portionKey) ?? 0)+qty);
     snapshots.set(line,{qty,parts,location,version:product?.recipeVersion});
     for (const part of parts) {
@@ -234,18 +235,21 @@ export function addLine(order, product) {
   if (stockedDish(product)) checkQuantity(product, (line?.qty || 0) + 1);
   if (line) { line.qty++; return; }
   order.lines.push({ id: product.id, name: product.name, names:product.names, price: product.price, qty: 1, sent: 0, category:product.category, hsn:product.hsn,
+    ...(product.printName?{printName:product.printName}:{}),...(product.stockPerSale?{stockPerSale:product.stockPerSale}:{}),
+    ...(product.station?{station:product.station}:{}),...(product.station==='No kitchen ticket'?{noKitchen:true}:{}),
     ...(product.taxBasisPoints===undefined?{}:{taxBasisPoints:product.taxBasisPoints}) });
 }
 
 export function makeTicket(state, order) {
-  const lines = order.lines.filter(line => !line.service&&line.qty > line.sent).map(line => ({
+  const lines = order.lines.filter(line => !line.service&&!line.noKitchen&&line.qty > line.sent).map(line => ({
     id:line.id,productId:line.productId ?? line.id,name: line.name, qty: line.qty - line.sent, category:line.category,
-    station:state.menu.find(item=>item.id===(line.productId ?? line.id))?.station, modifier:line.modifier ?? ''
+    ...(line.printName?{printName:line.printName}:{}),
+    station:line.station??state.menu.find(item=>item.id===(line.productId ?? line.id))?.station, modifier:line.modifier ?? ''
   }));
   if (!lines.length) throw new Error('Add an item before sending another kitchen ticket.');
   const ticket = { id: 'K' + String(state.nextTicket++).padStart(4, '0'), orderId: order.id,
     mode: order.mode, table: order.table, location:order.location ?? mainKitchen, lines, note: order.note, status: 'New', createdAt: new Date().toISOString() };
-  order.lines.forEach(line => { line.sent = line.qty; });
+  order.lines.forEach(line => { if(!line.noKitchen)line.sent = line.qty; });
   state.tickets.unshift(ticket);
   return ticket;
 }

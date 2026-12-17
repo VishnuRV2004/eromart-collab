@@ -22,6 +22,7 @@ import {mountTables} from './tables-view.mjs';
 import {mountCustomers} from './customers-view.mjs';
 import {mountStock} from './stock-view.mjs';
 import {mountSalesReports} from './reports-view.mjs';
+import {mountProducts} from './products-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
 
@@ -133,7 +134,7 @@ const localDay = (date = new Date()) => [date.getFullYear(), date.getMonth()+1, 
 const dayAgo = days => { const date = new Date(); date.setDate(date.getDate() - days); return date; };
 const time = iso => new Date(iso).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'});
 const sum = (rows, field = 'total') => rows.reduce((acc, row) => acc + row[field], 0);
-let page = location.hash==='#reports'?'Reports':location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
+let page = ['#products','#items','#menu'].includes(location.hash)?'Menu':location.hash==='#reports'?'Reports':location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
 let stockSearch = '';
 let stockView = 'overview';
 let stockLocation = mainKitchen;
@@ -608,7 +609,7 @@ function products() {
       '<img data-item-photo="'+escape(item.id)+'" alt="" decoding="async">':starterPhoto(item)?
       '<img src="'+starterPhoto(item)+'" alt="" loading="lazy" decoding="async">':icon(3))+'</span>':'';
     return '<button class="product" data-tone="'+tone+'" data-product="'+escape(item.id)+'" '+(available===0||activeOrder()?.external?'disabled':'')+'>'+photo+'<span class="product-top"><span class="diet '+escape(item.diet)+
-    '" aria-label="'+(item.diet==='veg'?'Vegetarian':'Non-vegetarian')+'"></span><small class="product-code" data-tone="'+tone+'">'+escape(item.id)+'</small></span><b>'+escape(itemName(item))+
+    '" aria-label="'+({veg:'Vegetarian',nonveg:'Non-vegetarian',egg:'Egg',vegan:'Vegan'}[item.diet]||'Vegetarian')+'"></span><small class="product-code" data-tone="'+tone+'">'+escape(item.id)+'</small></span><b>'+escape(itemName(item))+
     '</b>'+(item.optionType?'<small>'+escape(item.optionType+' for '+(state.menu.find(parent=>parent.id===item.parentId)?.name ?? 'menu item'))+'</small>':'')+
     '<strong>'+money(item.price)+'</strong>'+(available===undefined?'':'<small>'+(available===0?t('Sold out'):available+(!stockedDish(item)?' can be made':' in stock'))+'</small>')+'</button>';
   }).join('') ||
@@ -624,8 +625,8 @@ function cartFooter(order) {
         btn('Confirm preparation','prepare-order'):'')+(order.lines.some(line=>line.sent)||order.external?'':btn('Clear bill','clear-bill'))+'</div>' : '')+
     '<div class="total"><span>'+t('Total')+'</span><b>'+money(totals.total)+'</b></div>'+
     (order?.gateway?'<p>Online payment pending. The ingredients and stock for this bill are reserved.</p>':'')+
-    '<div class="cart-actions"><button data-action="send" '+(!order?.lines.some(line=>line.qty>line.sent)||order.gateway?'disabled':'')+'>'+t('Save KOT')+'</button>'+
-    '<button data-action="send-print" '+(!order?.lines.some(line=>line.qty>line.sent)||order.gateway?'disabled':'')+'>'+t('Save & print KOT')+'</button>'+
+    '<div class="cart-actions"><button data-action="send" '+(!order?.lines.some(line=>line.qty>line.sent&&!line.noKitchen)||order.gateway?'disabled':'')+'>'+t('Save KOT')+'</button>'+
+    '<button data-action="send-print" '+(!order?.lines.some(line=>line.qty>line.sent&&!line.noKitchen)||order.gateway?'disabled':'')+'>'+t('Save & print KOT')+'</button>'+
     '<button class="primary" data-action="payment" '+(!order?.lines.length?'disabled':'')+'>'+t(order?.gateway?'Resume payment':'Take payment')+'</button></div></footer>';
 }
 
@@ -1021,14 +1022,7 @@ function gstCsv() {
 function reports() {
   return '<div id="sales-reports-workspace"></div>';
 }
-function menu() {
-  return header('Menu','Set prices and choose which items appear in the register.',btn('Meal combos','combos')+btn('Create category','category-new')+btn('Add item','menu:new',true))+
-    '<section class="panel setting"><h2>Categories</h2><p>Create a category, then choose it when adding or editing an item.</p><div class="categories">'+
-    categoryNames(state).map(name=>'<span class="badge">'+escape(name)+'</span>').join('')+'</div></section>'+
-    '<section class="panel table-wrap"><table><thead><tr><th>Item</th><th>Code</th><th>Category</th><th>Price</th><th>Availability</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+
-    state.menu.map(item=>'<tr><td><b>'+escape(itemName(item))+'</b></td><td>'+escape(item.id)+'</td><td>'+escape(item.category)+'</td><td>'+money(item.price)+'</td><td><span class="badge">'+(item.active?'Active':'Paused')+'</span></td><td>'+btn('Edit','menu:'+item.id)+
-      btn('Item photo','item-photo:'+item.id)+btn(item.recipe?.length?'Edit recipe':'Set recipe','recipe:'+item.id)+'</td></tr>').join('')+'</tbody></table></section>';
-}
+function menu() {return '<div id="products-workspace"></div>';}
 function categoryEditor() {
   openModal('Create category','<form id="category-form"><label>Category name<input name="name" maxlength="40" required></label>'+formError+
     '<div class="dialog-actions">'+btn('Cancel','close')+'<button class="primary">Create category</button></div></form>');
@@ -1410,12 +1404,14 @@ function refreshSidebar(action) {
   app.querySelector('.sidebar nav').scrollTop=scroll;
   app.querySelector('[data-action="'+action+'"]').focus({preventScroll:true});
 }
-let disposeCustomers,disposeStock;
+let disposeCustomers,disposeStock,disposeProducts;
 const stockPreferences={};
 const stockTabNames={overview:'Overview',purchases:'Purchases','on-hand':'Stock on hand',ingredients:'Ingredients',recipes:'Recipes',waste:'Wastage',expenses:'Expenses',profit:'Profit & reports'};
 const customerPreferences={};
+const productPreferences={};
 function render() {
   disposeStock?.();disposeStock=undefined;
+  disposeProducts?.();disposeProducts=undefined;
   disposeCustomers?.(); disposeCustomers=undefined;
   disposeTables?.();
   disposeReports?.();
@@ -1443,6 +1439,12 @@ function render() {
     onView:tab=>{stockView=Object.keys(stockTabNames).find(key=>stockTabNames[key]===tab)||'overview';},
     onLegacyAction:action=>handleAction(action).catch(error=>status(error.message)),
     onPrint:content=>{const output=document.querySelector('#printout');output.dataset.paper='A4';output.innerHTML='<div class="stock-print">'+content+'</div>';window.print();}
+  });
+  if(page==='Menu')disposeProducts=mountProducts(document.querySelector('#products-workspace'),{
+    getState:()=>state,commit:change=>save(change),preferences:productPreferences,status,
+    getStatus:()=>state.demoSeeded?'Counter 01 · Demo':'Counter 01 · '+syncLabel(),
+    onPhotoChange:(id,available)=>{if(available)photoIds.add(id);else photoIds.delete(id);},
+    onIngredients:()=>{stockView='ingredients';navigate('Stock');}
   });
   loadVisiblePhotos(app);
 }
@@ -1661,7 +1663,7 @@ function menuEditor(id) {
       '<label lang="'+code+'">'+label+'<input name="name-'+code+'" lang="'+code+'" maxlength="80" value="'+escape(item?.names?.[code])+'"></label>').join('')+
     '</div></details><label>Barcode<input name="barcode" maxlength="40" value="'+escape(item?.barcode)+'"></label><label>HSN<input name="hsn" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" value="'+escape(item?.hsn)+'"></label>'+
     '<label>Tax rate (%)<input name="tax-rate" type="number" min="0" max="100" step=".01" placeholder="Shop rate ('+state.taxBasisPoints/100+')" value="'+(item?.taxBasisPoints===undefined?'':item.taxBasisPoints/100)+'"></label>'+
-    '<label>Price (₹)<input name="price" type="number" min=".01" max="999999" step=".01" required value="'+(item?item.price/100:'')+'"></label><label>Diet<select name="diet"><option value="veg">Vegetarian</option><option value="nonveg" '+(item?.diet==='nonveg'?'selected':'')+'>Non-vegetarian</option></select></label>'+
+    '<label>Price (₹)<input name="price" type="number" min=".01" max="999999" step=".01" required value="'+(item?item.price/100:'')+'"></label><label>Diet<select name="diet"><option value="veg">Vegetarian</option><option value="nonveg" '+(item?.diet==='nonveg'?'selected':'')+'>Non-vegetarian</option><option value="egg" '+(item?.diet==='egg'?'selected':'')+'>Egg</option><option value="vegan" '+(item?.diet==='vegan'?'selected':'')+'>Vegan</option></select></label>'+
     (state.kitchen.mode==='advanced'?'<label>POS item type<select name="option-type"><option value="">Regular item</option>'+
       ['Variant','Add-on'].map(value=>'<option'+(item?.optionType===value?' selected':'')+'>'+value+'</option>').join('')+
       '</select></label><label>Parent menu item<select name="parent"><option value="">Choose item</option>'+
