@@ -3,6 +3,7 @@ import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { workforce } from './workforce.mjs';
+import {newPayroll,changePayroll,publicPayroll} from './app/payroll-model.mjs';
 
 const isUuid = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const whole = value => Number.isSafeInteger(value) && value >= 0;
@@ -144,7 +145,21 @@ export function createCloud({ directory, registerKey, ownerKey, gateway, log = c
         result={ snapshot:data.snapshot?publicSummary:null };
       } else if (path.startsWith('/api/back-office/')) {
         if (!authenticated(req.headers.authorization,ownerKey)) fail(401,'Enter the owner access key.');
-        if (path==='/api/back-office/state'&&req.method==='GET') {
+        if(path==='/api/back-office/payroll-workspace'&&req.method==='GET') {
+          const data=await read();result={payroll:publicPayroll(data.payrollWorkspace??newPayroll())};
+        } else if(path==='/api/back-office/payroll-workspace'&&req.method==='POST') {
+          const input=await body(req,256*1024);
+          result=await serialized(async()=>{
+            const data=await read(),outcome=changePayroll(data.payrollWorkspace??newPayroll(),input);
+            if(!outcome.repeated) {
+              data.payrollWorkspace=outcome.payroll;
+              const kitchen=data.snapshot?.workspaces?.find(row=>row.id==='main')?.id??data.snapshot?.workspaces?.[0]?.id??'main';
+              data.commands.push(...outcome.commands.map(command=>({...command,kitchen,status:'Pending'})));
+              await commit(data);
+            }
+            return {payroll:publicPayroll(outcome.payroll)};
+          });
+        } else if (path==='/api/back-office/state'&&req.method==='GET') {
           const data=await read();
           result={ kitchens:staffService.kitchenRows(data).map(({id,name})=>({id,name})),
             staff:data.staff.map(staffService.publicStaff),time:data.time,payroll:data.payroll,journal:data.snapshot?.journal ?? [],

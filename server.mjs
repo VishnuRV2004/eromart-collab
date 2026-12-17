@@ -89,6 +89,8 @@ const types = {
   '/back-office': 'text/html; charset=utf-8',
   '/operations.mjs': 'text/javascript'
 };
+Object.assign(types,{'/payroll-view.mjs':'text/javascript; charset=utf-8','/payroll-model.mjs':'text/javascript; charset=utf-8','/payroll-ledger.mjs':'text/javascript; charset=utf-8','/payroll.css':'text/css; charset=utf-8'});
+
 export function eromartServer({ gateway, registerOrigin=process.env.EROMART_REGISTER_ORIGIN, ...config } = {}) {
   const registerOrigins=(Array.isArray(registerOrigin)?registerOrigin:String(registerOrigin||'').split(',')).map(value=>value.trim()).filter(Boolean);
   const commerce=createCommerce({directory:resolve(config.directory || process.env.EROMART_DATA_DIR || '.eromart-data'),

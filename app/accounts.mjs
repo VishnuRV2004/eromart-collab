@@ -1,5 +1,6 @@
 import { receiptTenders, advanceTicket } from './pos.mjs';
 import { mainKitchen, stockPosition, findStock, requestStockCount, recordExpense } from './kitchen.mjs';
+import {applyPayrollWork,payrollDeductionLines,payrollPaymentAccount} from './payroll-ledger.mjs';
 
 const settleAccount=method=>method==='Cash'?'Cash':method==='Credit'?'Customer receivables':method==='Advance'?'Customer advances':'Payment clearing';
 
@@ -50,8 +51,9 @@ export function accountingJournal(state) {
       debit(expense.payroll?'Wages expense':'Operating expenses',expense.value),
       credit(expense.payroll?'Wages payable':'Expense payables',expense.value)
     ]);
+  for(const row of state.payrollWithholdings??[])post(row.id,row.createdAt,row.kitchen,'Payroll deductions · '+row.run,payrollDeductionLines(row.deductions));
   for (const payout of state.payrollPayouts ?? []) post(payout.id,payout.createdAt,payout.kitchen,'Payroll payout · '+payout.reference,
-    [debit('Wages payable',payout.gross),credit('Bank',payout.gross)]);
+    [debit('Wages payable',payout.gross),credit(payrollPaymentAccount(payout.method),payout.gross)]);
   return entries;
 }
 
@@ -69,6 +71,7 @@ export function kitchenWorkspaces(state) {
 
 export function applyRegisterWork(state,command) {
   if (!state.kitchen.locations.some(row=>row.id===command.kitchen)) throw new Error('Kitchen assignment is unavailable on this register.');
+  if(command.kind==='payroll-workspace') {applyPayrollWork(state,command,recordExpense);return 'Payroll posted to register.';}
   if (command.kind==='payroll') {
     for (const row of command.expenses) {
       if (!row.amount) continue;
