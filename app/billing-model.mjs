@@ -1,0 +1,307 @@
+import {
+  openOrder,
+  addLine,
+  amount,
+  availableUnits,
+  checkOrderStock,
+  makeTicket,
+  cancelSentItem,
+  saveCustomer,
+  assignCustomer,
+  settle,
+  changeTable,
+} from "./pos.mjs";
+import { categoryMatches } from "./categories.mjs";
+import { mainKitchen } from "./kitchen.mjs";
+import { checkGstin } from "./gst.mjs";
+
+export function billingMoney(value) {
+  const text = String(value ?? "").trim();
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(text))
+    throw new Error("Enter an amount with up to two decimal places.");
+  const [whole, fraction = ""] = text.split("."),
+    result = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  if (!Number.isSafeInteger(result))
+    throw new Error("This amount is too large.");
+  return result;
+}
+export function billingOrder(state, id, editable = false) {
+  const order = state.orders.find((row) => row.id === id);
+  if (!order) throw new Error("This bill is no longer open.");
+  if (editable && (order.gateway || order.external || order.billRequested))
+    throw new Error(
+      order.gateway
+        ? "Resolve the pending online payment before editing this bill."
+        : order.external
+          ? "Customer orders must be amended in Customer orders."
+          : "Reopen the issued bill before editing.",
+    );
+  return order;
+}
+export function newBillingOrder(
+  state,
+  mode = "Quick bill",
+  location = mainKitchen,
+) {
+  return openOrder(state, mode, undefined, location);
+}
+export function billingProducts(
+  state,
+  { query = "", category = "All", vegOnly = false } = {},
+) {
+  const q = query.trim().toLocaleLowerCase();
+  return state.menu.filter(
+    (item) =>
+      item.active &&
+      (category === "All" || categoryMatches(item.category, category)) &&
+      (!vegOnly || !item.diet || ["veg", "vegan"].includes(item.diet)) &&
+      [
+        item.name,
+        item.id,
+        item.barcode,
+        item.printName,
+        ...Object.values(item.names ?? {}),
+      ].some((value) =>
+        String(value ?? "")
+          .toLocaleLowerCase()
+          .includes(q),
+      ),
+  );
+}
+export function addBillingItem(state, id, productId) {
+  const order = billingOrder(state, id, true),
+    product = state.menu.find((row) => row.id === productId);
+  if (!product) throw new Error("This product is unavailable.");
+  addLine(order, product);
+  if (order.billingTaxOverride !== undefined)
+    order.lines.find((row) => row.id === product.id).taxBasisPoints =
+      order.billingTaxOverride;
+  checkOrderStock(state, order);
+  return order;
+}
+export const preparedBillingQty = (line) =>
+  (line.prepared ?? []).reduce((total, row) => total + row.qty, 0);
+export const protectedBillingQty = (line) =>
+  Math.max(line.sent ?? 0, preparedBillingQty(line));
+export function decreaseBillingItem(state, id, lineId) {
+  const order = billingOrder(state, id, true),
+    line = order.lines.find((row) => row.id === lineId);
+  if (!line) throw new Error("This item is no longer on the bill.");
+  if (line.comboGroup) throw new Error("Remove the complete meal combo.");
+  if (line.qty <= protectedBillingQty(line))
+    throw new Error("Use Cancel sent for items already sent or prepared.");
+  line.qty--;
+  if (!line.qty) order.lines = order.lines.filter((row) => row !== line);
+  order.discount = Math.min(
+    order.discount ?? 0,
+    amount({ ...order, discount: 0 }, state.taxBasisPoints).subtotal,
+  );
+}
+export function clearBillingUnsent(state, id) {
+  const order = billingOrder(state, id, true);
+  // Keep complete sent/prepared combo groups to preserve their price allocation.
+  const groups = new Set(
+    order.lines
+      .filter((line) => line.comboGroup && protectedBillingQty(line))
+      .map((line) => line.comboGroup),
+  );
+  order.lines = order.lines
+    .map((line) => ({
+      ...line,
+      qty: groups.has(line.comboGroup) ? line.qty : protectedBillingQty(line),
+    }))
+    .filter((line) => line.qty);
+  order.discount = Math.min(
+    order.discount ?? 0,
+    amount({ ...order, discount: 0 }, state.taxBasisPoints).subtotal,
+  );
+}
+export function setBillingDiscount(state, id, value) {
+  const order = billingOrder(state, id, true),
+    discount = billingMoney(value);
+  if (
+    discount > amount({ ...order, discount: 0 }, state.taxBasisPoints).subtotal
+  )
+    throw new Error("Discount cannot exceed the subtotal.");
+  order.discount = discount;
+}
+export function setBillingTax(state, id, value) {
+  const order = billingOrder(state, id, true),
+    rate = billingMoney(value);
+  if (rate > 10000) throw new Error("Enter a tax rate between 0 and 100.");
+  order.untaxed = false;
+  order.taxBasisPoints = rate;
+  order.billingTaxOverride = rate;
+  for (const line of order.lines) line.taxBasisPoints = rate;
+}
+export function setBillingNote(state, id, value, lineId) {
+  const order = billingOrder(state, id, true),
+    note = String(value ?? "").trim();
+  if (note.length > 180)
+    throw new Error("Keep instructions within 180 characters.");
+  if (!lineId) {
+    order.note = note;
+    return;
+  }
+  const line = order.lines.find((row) => row.id === lineId);
+  if (!line) throw new Error("This item is no longer on the bill.");
+  line.note = note;
+  line.modifier = [line.comboName ? "Combo: " + line.comboName : "", note]
+    .filter(Boolean)
+    .join(" · ");
+}
+export function sendBillingKot(state, id) {
+  const order = billingOrder(state, id);
+  if (order.gateway || order.billRequested)
+    throw new Error(
+      "Resolve payment or reopen this bill before sending items.",
+    );
+  return makeTicket(state, order);
+}
+export function cancelBillingSent(state, id, lineId, qty, reason) {
+  const order = billingOrder(state, id, true);
+  const ticket = cancelSentItem(
+    state,
+    order,
+    lineId,
+    Number(qty),
+    String(reason ?? ""),
+  );
+  order.discount = Math.min(
+    order.discount ?? 0,
+    amount({ ...order, discount: 0 }, state.taxBasisPoints).subtotal,
+  );
+  return ticket;
+}
+export function saveBillingCustomer(state, id, fields) {
+  const order = billingOrder(state, id, true),
+    existing =
+      fields.customerId &&
+      state.customers.find((row) => row.id === fields.customerId);
+  if (fields.customerId && !existing)
+    throw new Error("Choose an existing customer.");
+  const name = String(fields.name ?? "").trim(),
+    phone = String(fields.phone ?? "").trim(),
+    address = String(fields.address ?? "").trim();
+  if (!name || name.length > 100 || phone.length > 30 || address.length > 500)
+    throw new Error("Enter a customer name and valid contact details.");
+  if (order.mode === "Delivery" && !address)
+    throw new Error("Enter the delivery address.");
+  const customer = saveCustomer(
+    state,
+    {
+      name,
+      phone,
+      limit: existing?.limit ?? 0,
+      gstin: checkGstin(fields.gstin ?? existing?.gstin ?? ""),
+    },
+    existing?.id,
+  );
+  customer.address = address;
+  assignCustomer(state, order, customer.id);
+  order.deliveryAddress = address;
+  return customer;
+}
+export function issueBillingBill(state, id) {
+  const order = billingOrder(state, id);
+  if (order.gateway)
+    throw new Error("Resolve the pending online payment first.");
+  if (!order.lines.length) throw new Error("Add items before billing.");
+  if (order.mode !== "Dine-in")
+    throw new Error("Take payment directly for this order type.");
+  checkOrderStock(state, order);
+  if (!order.billRequested) {
+    order.billRequested = true;
+    order.billIssuedAt = new Date().toISOString();
+  }
+  return order;
+}
+export function reopenBillingBill(state, id) {
+  const order = billingOrder(state, id);
+  if (order.gateway || order.external)
+    throw new Error("This bill cannot be amended here.");
+  delete order.billRequested;
+  delete order.billIssuedAt;
+}
+export function changeBillingTable(state, id, table) {
+  return changeTable(state, billingOrder(state, id, true), table);
+}
+export function billingCashOptions(total) {
+  return [
+    ...new Set([
+      total,
+      ...[10000, 50000, 100000, 200000]
+        .map((value) => Math.ceil(total / value) * value)
+        .filter((value) => value > total),
+    ]),
+  ].slice(0, 4);
+}
+export function payBillingOrder(
+  state,
+  id,
+  { method = "Cash", received = "", split = {}, reference = "", expectedTotal },
+) {
+  const order = billingOrder(state, id),
+    total = amount(order, state.taxBasisPoints).total;
+  if (expectedTotal !== undefined && total !== expectedTotal)
+    throw new Error("The bill total changed. Review the payment again.");
+  if (order.mode === "Dine-in" && !order.billRequested)
+    throw new Error("Print the unpaid bill before recording payment.");
+  const customer = state.customers.find((row) => row.id === order.customerId);
+  if (
+    order.mode === "Delivery" &&
+    !(order.deliveryAddress || customer?.address)?.trim()
+  )
+    throw new Error("Add the customer delivery address before payment.");
+  if (order.gateway || order.external?.prepaid)
+    throw new Error("Use the existing online or marketplace settlement.");
+  const payments =
+    method === "Split"
+      ? ["Cash", "UPI", "Card"]
+          .map((name) => ({
+            method: name,
+            amount: billingMoney(split[name] || "0"),
+          }))
+          .filter((row) => row.amount > 0)
+      : [];
+  const cashPart = payments.find((row) => row.method === "Cash")?.amount ?? 0;
+  const cash =
+    method === "Cash"
+      ? billingMoney(received)
+      : method === "Split"
+        ? cashPart
+        : 0;
+  const receipt = settle(
+    state,
+    order,
+    method,
+    cash,
+    payments,
+    order.customerId,
+  );
+  receipt.cashReceived = cash;
+  receipt.paymentReference = String(reference ?? "")
+    .trim()
+    .slice(0, 100);
+  receipt.note = order.note;
+  receipt.guests = order.guests;
+  receipt.server = order.server;
+  receipt.customerAddress = order.deliveryAddress || customer?.address || "";
+  return receipt;
+}
+export function billingAvailability(state, product, order) {
+  const available = availableUnits(
+    state,
+    product,
+    order?.location ?? mainKitchen,
+  );
+  if (available === undefined) return undefined;
+  const used =
+    order?.lines
+      .filter((line) => (line.productId ?? line.id) === product.id)
+      .reduce(
+        (total, line) => total + line.qty - preparedBillingQty(line),
+        0,
+      ) ?? 0;
+  return Math.max(0, available - used);
+}

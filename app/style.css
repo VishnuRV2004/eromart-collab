@@ -16,6 +16,9 @@ main:has(>#tables-workspace){padding:0;max-width:none;width:100%}
 /* The report reference styles are isolated from the existing navigation. */
 main:has(>#sales-reports-workspace){padding:0;max-width:none;width:100%}
 #sales-reports-workspace{min-width:0}
+/* Billing owns its middle workspace; navigation keeps the shared styles. */
+main:has(>#billing-workspace){padding:0;max-width:none;width:100%;height:100dvh;min-width:0}
+#billing-workspace{min-width:0;height:100%}
 :root {
   color-scheme: light;
   --surface: #fff;

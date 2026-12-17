@@ -23,6 +23,7 @@ import {mountCustomers} from './customers-view.mjs';
 import {mountStock} from './stock-view.mjs';
 import {mountSalesReports} from './reports-view.mjs';
 import {mountProducts} from './products-view.mjs';
+import {mountBilling} from './billing-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
 
@@ -134,7 +135,7 @@ const localDay = (date = new Date()) => [date.getFullYear(), date.getMonth()+1, 
 const dayAgo = days => { const date = new Date(); date.setDate(date.getDate() - days); return date; };
 const time = iso => new Date(iso).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'});
 const sum = (rows, field = 'total') => rows.reduce((acc, row) => acc + row[field], 0);
-let page = ['#products','#items','#menu'].includes(location.hash)?'Menu':location.hash==='#reports'?'Reports':location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
+let page = ['#billing','#register'].includes(location.hash)?'Register':['#products','#items','#menu'].includes(location.hash)?'Menu':location.hash==='#reports'?'Reports':location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
 let stockSearch = '';
 let stockView = 'overview';
 let stockLocation = mainKitchen;
@@ -567,7 +568,8 @@ function overview() {
 }
 
 
-function register() {
+function register() { return '<div id="billing-workspace"></div>'; }
+function legacyRegister() {
   const order = activeOrder();
   const customer=state.customers.find(item=>item.id===order?.customerId);
   const categories = ['All', ...categoryNames(state)];
@@ -1404,12 +1406,14 @@ function refreshSidebar(action) {
   app.querySelector('.sidebar nav').scrollTop=scroll;
   app.querySelector('[data-action="'+action+'"]').focus({preventScroll:true});
 }
-let disposeCustomers,disposeStock,disposeProducts;
+let disposeCustomers,disposeStock,disposeProducts,disposeBilling;
+const billingPreferences={};
 const stockPreferences={};
 const stockTabNames={overview:'Overview',purchases:'Purchases','on-hand':'Stock on hand',ingredients:'Ingredients',recipes:'Recipes',waste:'Wastage',expenses:'Expenses',profit:'Profit & reports'};
 const customerPreferences={};
 const productPreferences={};
 function render() {
+  disposeBilling?.();disposeBilling=undefined;
   disposeStock?.();disposeStock=undefined;
   disposeProducts?.();disposeProducts=undefined;
   disposeCustomers?.(); disposeCustomers=undefined;
@@ -1446,10 +1450,24 @@ function render() {
     onPhotoChange:(id,available)=>{if(available)photoIds.add(id);else photoIds.delete(id);},
     onIngredients:()=>{stockView='ingredients';navigate('Stock');}
   });
+  if(page==='Register')disposeBilling=mountBilling(document.querySelector('#billing-workspace'),{
+    getState:()=>state,commit:change=>save(change),preferences:billingPreferences,
+    getSelected:()=>selectedId,onSelect:id=>{selectedId=id;mode=activeOrder()?.mode??'Quick bill';},
+    getLocation:()=>saleLocation,onLocation:value=>{saleLocation=value;},
+    onNavigate:navigate,onLegacyAction:action=>handleAction(action).catch(error=>status(error.message)),
+    onMutationEvent:(event,target)=>{lastEvent={type:event.type,target,submitter:event.submitter};},
+    onPrintKot:ticket=>print(kitchenReceipt(ticket,{...state.receiptSettings,...state.gst})),
+    onPrintReceipt:receipt=>print(formatReceipt(receipt,false)),
+    onPrintUnpaid:printUnpaidBilling
+  });
   loadVisiblePhotos(app);
 }
 function navigate(destination) {
   if (!canOpenPage(state,currentStaff(),destination)) { status('Only a manager can open this page.'); return; }
+  if(destination==='Register'){
+    disposeBilling?.();disposeBilling=undefined;
+    billingPreferences.screen='order';
+  }
   page=destination;
   render();
 }
@@ -1494,6 +1512,20 @@ function print(content) {
   printout.dataset.paper = state.receiptSettings?.paper ?? '80 mm';
   printout.innerHTML=content;
   window.print();
+}
+function printUnpaidBilling(content) {
+  document.querySelector('iframe[data-billing-print]')?.remove();
+  const frame=document.createElement('iframe');
+  frame.dataset.billingPrint='true';frame.title='Unpaid customer bill';
+  frame.style.cssText='position:fixed;left:-100000px;top:0;width:800px;height:900px;border:0';
+  document.body.append(frame);
+  const doc=frame.contentDocument;
+  const configured=state.receiptSettings?.paper??'80 mm',paper=configured.includes('58')?'58mm':configured==='A4'?'A4':'80mm';
+  doc.open();doc.write('<!doctype html><html><head><meta charset="utf-8"><title>Unpaid bill</title><style>@page{size:'+(paper==='A4'?'A4':'auto')+';margin:4mm}body{max-width:'+(paper==='A4'?'none':paper==='58mm'?'50mm':'72mm')+';margin:0;font:12px/1.45 Segoe UI,Arial,sans-serif;color:#18263b}h2{font-size:18px;margin:0}.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.stack{display:grid;gap:7px}.divider{border-top:1px solid #e2e6ed;margin:12px 0}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:7px 2px;text-align:left;border-bottom:1px solid #e2e6ed}td:last-child,th:last-child{text-align:right}.total{font-size:15px;font-weight:bold}.paystatus{font-weight:bold}small{font-size:11px}*{overflow-wrap:anywhere}button{display:none}</style></head><body>'+content+'</body></html>');doc.close();
+  const billingRoot=document.querySelector('#billing-workspace')?.shadowRoot;
+  const restore=billingRoot?.activeElement??billingRoot?.querySelector('[data-billing="payment"]')??document.activeElement;
+  frame.contentWindow.addEventListener('afterprint',()=>{frame.remove();restore?.isConnected&&restore.focus({preventScroll:true});},{once:true});
+  frame.contentWindow.focus();frame.contentWindow.print();
 }
 function viewReceipt(receipt, isCopy = true) {
   const refunds = state.refunds.filter(record=>record.receiptId===receipt.id);
@@ -1815,7 +1847,7 @@ async function handleAction(action) {
       selectedId=save(next=>openOrder(next,mode,undefined,saleLocation).id);
       search=''; category='All';
       navigate('Register');
-      app.querySelector('#product-search').focus();
+      app.querySelector('#product-search')?.focus();
       break;
     }
     case 'send-print':
@@ -1831,11 +1863,11 @@ async function handleAction(action) {
         formError+'<div class="dialog-actions"><button class="primary">Post preparation</button></div></form>');
       break;
     }
-    case 'open': selectedId=id; mode=activeOrder().mode; render(); app.querySelector('#product-search').focus(); break;
+    case 'open': selectedId=id; mode=activeOrder().mode; render(); app.querySelector('#product-search')?.focus(); break;
     case 'clear-bill': {
       save(next=>{next.orders=next.orders.filter(order=>order.id!==selectedId || order.lines.some(line=>line.sent));});
       if (!activeOrder()) selectedId=null;
-      render(); app.querySelector('#product-search').focus();
+      render(); app.querySelector('#product-search')?.focus();
       break;
     }
     case 'discount': {
