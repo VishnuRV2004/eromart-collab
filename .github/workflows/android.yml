@@ -52,8 +52,10 @@ jobs:
         with:
           cache-provider: basic
 
-      - name: Install the required Android SDK packages
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Install the Android SDK tools and required packages
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
       - name: Build and lint the installable debug APK
         working-directory: android
