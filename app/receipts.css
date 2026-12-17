@@ -1,0 +1,329 @@
+/* Receipt workspace: exact typography, colors and spacing from the supplied reference. */
+.receipts-workspace,.receipts-modal,.receipts-print{--navy:#18365f;--ink:#151d2b;--muted:#667387;--line:#d8e0e9;color:var(--ink);font:14px/1.45 'Inter','Segoe UI',Arial,sans-serif}
+main:has(.receipts-workspace){padding:22px 28px 28px;max-width:1680px;width:100%;min-width:0}
+.receipts-workspace{container-type:inline-size;min-width:0}
+.receipts-workspace button,.receipts-modal button{font:inherit;cursor:pointer;color:inherit;min-height:0;padding:1px 6px;border-radius:0;display:inline-block;letter-spacing:normal;transition:background .15s,border-color .15s}
+.receipts-workspace input,.receipts-workspace select,.receipts-modal input,.receipts-modal select{font:inherit;min-height:0;color:#000;background:#fff}
+.receipts-workspace label,.receipts-modal label{display:inline;font-size:inherit;font-weight:400;gap:normal}
+.receipts-workspace h1,.receipts-workspace h2,.receipts-workspace h3,.receipts-modal h2,.receipts-modal h3{line-height:1.45}
+.receipts-workspace h2,.receipts-modal h2{letter-spacing:normal}
+.receipts-workspace button:hover,.receipts-modal button:hover{filter:brightness(.97)}
+.receipts-workspace :focus-visible,.receipts-modal :focus-visible{outline:2px solid #648bc5;outline-offset:2px}
+.receipts-workspace .search{display:block;color:#000;border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:172px;font-size:12px}
+.receipts-workspace .empty{display:table-cell;min-height:0}
+.receipts-workspace .tablefooter .inline{font-weight:400}
+.receipts-workspace p,.receipts-modal p{line-height:1.45}
+.receipts-workspace small,.receipts-modal small{font-size:inherit}
+.receipts-modal{display:flex;flex-direction:column;max-height:92dvh;overflow:hidden}
+dialog:has(.receipts-modal){padding:0;border:0;width:850px;max-width:calc(100vw - 36px);max-height:92dvh;border-radius:13px;overflow:hidden;box-shadow:0 20px 70px #142b4633}
+dialog:has(.receipts-modal)::backdrop{background:#13213866}
+.receipts-modal .modalhead{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+.receipts-modal .modalhead h2{margin:0;font-size:18px}
+.receipts-workspace .ico,.receipts-modal .ico,.receipts-print .ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.receipts-workspace .dot,.receipts-modal .dot,.receipts-print .dot{width:7px;height:7px;display:inline-block;border-radius:50%;background:#3e9878;vertical-align:middle;margin-right:5px}
+.receipts-workspace .sub,.receipts-modal .sub,.receipts-print .sub{font-size:12px;color:var(--muted);margin:0}
+.receipts-workspace .filters,.receipts-modal .filters,.receipts-print .filters,.receipts-workspace .inline,.receipts-modal .inline,.receipts-print .inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.receipts-workspace .btn,.receipts-modal .btn,.receipts-print .btn{border:1px solid #dce2ea;background:white;border-radius:7px;padding:9px 13px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:600;font-size:12px;white-space:nowrap}
+.receipts-workspace .btn.primary,.receipts-modal .btn.primary,.receipts-print .btn.primary{background:var(--navy);color:#fff;border-color:var(--navy)}
+.receipts-workspace .btn.ghost,.receipts-modal .btn.ghost,.receipts-print .btn.ghost{border:0;background:transparent;color:var(--navy);padding:6px 0}
+.receipts-workspace .btn.small,.receipts-modal .btn.small,.receipts-print .btn.small{padding:6px 9px;font-size:11px}
+.receipts-workspace .iconbtn,.receipts-modal .iconbtn,.receipts-print .iconbtn{border:1px solid var(--line);background:#fff;border-radius:7px;width:33px;height:33px;display:grid;place-items:center}
+.receipts-workspace .seg,.receipts-modal .seg,.receipts-print .seg{display:flex;background:#e9edf3;border-radius:7px;padding:3px;gap:2px}
+.receipts-workspace .seg button,.receipts-modal .seg button,.receipts-print .seg button{border:0;background:transparent;border-radius:5px;padding:6px 13px;font-size:12px;color:#536075;font-weight:550}
+.receipts-workspace .seg button.active,.receipts-modal .seg button.active,.receipts-print .seg button.active{background:white;color:var(--navy);box-shadow:0 1px 3px #152a4812}
+.receipts-workspace .datefield,.receipts-modal .datefield,.receipts-print .datefield{border:1px solid #dce2ea;background:white;border-radius:7px;padding:7px 9px;color:var(--ink);font-size:12px;max-width:138px}
+.receipts-workspace .label,.receipts-modal .label,.receipts-print .label{font-size:11px;color:var(--muted)}
+.receipts-workspace .card,.receipts-modal .card,.receipts-print .card{background:#fff;border:1px solid var(--line);border-radius:10px;min-width:0}
+.receipts-workspace .kpi,.receipts-modal .kpi,.receipts-print .kpi{padding:15px 16px;position:relative;min-height:119px}
+.receipts-workspace .kpitop,.receipts-modal .kpitop,.receipts-print .kpitop{display:flex;align-items:center;justify-content:space-between;color:#455367;font-size:12px;font-weight:600;gap:5px}
+.receipts-workspace .tileicon,.receipts-modal .tileicon,.receipts-print .tileicon{height:31px;width:31px;border-radius:8px;display:grid;place-items:center;color:var(--navy);background:#eaf0f8}
+.receipts-workspace .tileicon.green,.receipts-modal .tileicon.green,.receipts-print .tileicon.green{background:#e5f3ec;color:#24775b}
+.receipts-workspace .tileicon.purple,.receipts-modal .tileicon.purple,.receipts-print .tileicon.purple{background:#f0ebf8;color:#765aa2}
+.receipts-workspace .tileicon.amber,.receipts-modal .tileicon.amber,.receipts-print .tileicon.amber{background:#fff2df;color:#a46a23}
+.receipts-workspace .value,.receipts-modal .value,.receipts-print .value{font-size:27px;line-height:1.15;font-weight:680;letter-spacing:-.9px;margin:8px 0 5px;font-variant-numeric:tabular-nums}
+.receipts-workspace .kpinote,.receipts-modal .kpinote,.receipts-print .kpinote{font-size:11px;color:var(--muted)}
+.receipts-workspace .panelhead h2,.receipts-modal .panelhead h2,.receipts-print .panelhead h2{font-size:15px;margin:0;font-weight:650;letter-spacing:-.2px}
+.receipts-workspace .panelhead,.receipts-modal .panelhead,.receipts-print .panelhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px}
+.receipts-workspace .panelhead .sub,.receipts-modal .panelhead .sub,.receipts-print .panelhead .sub{margin-top:3px}
+.receipts-workspace .badge,.receipts-modal .badge,.receipts-print .badge{display:inline-flex;align-items:center;border-radius:5px;padding:3px 7px;font-size:11px;font-weight:550;white-space:nowrap;background:#edf1f7;color:#4b607c}
+.receipts-workspace .badge.amber,.receipts-modal .badge.amber,.receipts-print .badge.amber{background:#fff1db;color:#98601a}
+.receipts-workspace .badge.green,.receipts-modal .badge.green,.receipts-print .badge.green{background:#e7f4ed;color:#237558}
+.receipts-workspace .badge.purple,.receipts-modal .badge.purple,.receipts-print .badge.purple{background:#f0ebf8;color:#76559e}
+.receipts-workspace .badge.blue,.receipts-modal .badge.blue,.receipts-print .badge.blue{background:#e9f0fa;color:#365c91}
+.receipts-workspace .badge.red,.receipts-modal .badge.red,.receipts-print .badge.red{background:#fbe9e8;color:#a84249}
+.receipts-workspace .tablewrap,.receipts-modal .tablewrap,.receipts-print .tablewrap{overflow:auto}
+.receipts-workspace table,.receipts-modal table,.receipts-print table{border-collapse:collapse;width:100%;font-size:12px;text-align:left;white-space:nowrap}
+.receipts-workspace th,.receipts-modal th,.receipts-print th{background:#f4f6f9;color:#667387;font-size:11px;font-weight:650;padding:10px 17px;border-block:1px solid var(--line)}
+.receipts-workspace td,.receipts-modal td,.receipts-print td{padding:11px 17px;border-bottom:1px solid #edf0f4}
+.receipts-workspace tbody tr:last-child td,.receipts-modal tbody tr:last-child td,.receipts-print tbody tr:last-child td{border-bottom:0}
+.receipts-workspace tbody tr:hover,.receipts-modal tbody tr:hover,.receipts-print tbody tr:hover{background:#fafbfd}
+.receipts-workspace td strong,.receipts-modal td strong,.receipts-print td strong{font-weight:650}
+.receipts-workspace td small,.receipts-modal td small,.receipts-print td small{display:block;color:var(--muted);font-size:10px}
+.receipts-workspace .right,.receipts-modal .right,.receipts-print .right{text-align:right}
+.receipts-workspace .tablefooter,.receipts-modal .tablefooter,.receipts-print .tablefooter{border-top:1px solid var(--line);padding:10px 17px;color:var(--muted);font-size:11px;display:flex;justify-content:space-between;align-items:center}
+.receipts-workspace .modalhead,.receipts-modal .modalhead,.receipts-print .modalhead{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;border-bottom:1px solid var(--line)}
+.receipts-workspace .modalhead h2,.receipts-modal .modalhead h2,.receipts-print .modalhead h2{font-size:18px;margin:0}
+.receipts-workspace .modalbody,.receipts-modal .modalbody,.receipts-print .modalbody{padding:19px 20px}
+.receipts-workspace .modalbody p,.receipts-modal .modalbody p,.receipts-print .modalbody p{margin:0 0 13px;color:var(--muted)}
+.receipts-workspace .modalrow,.receipts-modal .modalrow,.receipts-print .modalrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.receipts-workspace .modalrow:last-child,.receipts-modal .modalrow:last-child,.receipts-print .modalrow:last-child{border:0}
+.receipts-workspace .modalrow span,.receipts-modal .modalrow span,.receipts-print .modalrow span{color:var(--muted)}
+.receipts-workspace .formgrid,.receipts-modal .formgrid,.receipts-print .formgrid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.receipts-workspace .field,.receipts-modal .field,.receipts-print .field{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600}
+.receipts-workspace .field input,.receipts-modal .field input,.receipts-print .field input,.receipts-workspace .field select,.receipts-modal .field select,.receipts-print .field select{width:100%;border:1px solid #dce2ea;border-radius:6px;padding:9px;background:#fff}
+.receipts-workspace .modalactions,.receipts-modal .modalactions,.receipts-print .modalactions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.receipts-workspace .empty,.receipts-modal .empty,.receipts-print .empty{padding:25px;text-align:center;color:var(--muted)}
+@media(min-width:1500px){.receipts-workspace .kpi,.receipts-modal .kpi,.receipts-print .kpi{min-height:129px}
+}
+@media(max-width:1150px){.receipts-workspace .value,.receipts-modal .value,.receipts-print .value{font-size:23px}
+.receipts-workspace .kpi,.receipts-modal .kpi,.receipts-print .kpi{padding:12px}
+}
+@media(max-width:650px){.receipts-workspace .kpi,.receipts-modal .kpi,.receipts-print .kpi{min-height:111px}
+.receipts-workspace .kpitop,.receipts-modal .kpitop,.receipts-print .kpitop{font-size:11px}
+.receipts-workspace .value,.receipts-modal .value,.receipts-print .value{font-size:21px}
+.receipts-workspace .datefield,.receipts-modal .datefield,.receipts-print .datefield{max-width:126px}
+.receipts-workspace .panelhead,.receipts-modal .panelhead,.receipts-print .panelhead{flex-wrap:wrap}
+.receipts-workspace .formgrid,.receipts-modal .formgrid,.receipts-print .formgrid{grid-template-columns:1fr}
+}
+.receipts-workspace .card,.receipts-modal .card,.receipts-print .card{background:#fff;border:1px solid #ccd6e2;box-shadow:0 2px 5px rgba(24,54,95,.055),0 5px 14px rgba(24,54,95,.045)}
+.receipts-workspace .kpi,.receipts-modal .kpi,.receipts-print .kpi{border-color:#cbd6e2}
+.receipts-workspace .rhead,.receipts-modal .rhead,.receipts-print .rhead{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.receipts-workspace .rtitle,.receipts-modal .rtitle,.receipts-print .rtitle{display:flex;align-items:center;gap:10px}
+.receipts-workspace .rtitle h1,.receipts-modal .rtitle h1,.receipts-print .rtitle h1{font-size:26px;letter-spacing:-.7px;margin:0 0 3px;font-weight:700}
+.receipts-workspace .rtitle p,.receipts-modal .rtitle p,.receipts-print .rtitle p{margin:0;color:var(--muted);font-size:12px}
+.receipts-workspace .rstatus,.receipts-modal .rstatus,.receipts-print .rstatus{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;font-size:12px;color:var(--muted)}
+.receipts-workspace .regstatus,.receipts-modal .regstatus,.receipts-print .regstatus{white-space:nowrap;border:1px solid var(--line);border-radius:7px;padding:7px 10px;color:var(--navy)}
+.receipts-workspace .rangebar,.receipts-modal .rangebar,.receipts-print .rangebar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.receipts-workspace .rangebar .filters,.receipts-modal .rangebar .filters,.receipts-print .rangebar .filters{gap:7px}
+.receipts-workspace .rangebar .datefield,.receipts-modal .rangebar .datefield,.receipts-print .rangebar .datefield{max-width:145px}
+.receipts-workspace .rsummary,.receipts-modal .rsummary,.receipts-print .rsummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:19px}
+.receipts-workspace .rsummary .kpi,.receipts-modal .rsummary .kpi,.receipts-print .rsummary .kpi{min-height:105px;padding:12px 15px}
+.receipts-workspace .rsummary .value,.receipts-modal .rsummary .value,.receipts-print .rsummary .value{font-size:25px;margin:5px 0 2px}
+.receipts-workspace .rsummary .kpinote,.receipts-modal .rsummary .kpinote,.receipts-print .rsummary .kpinote{font-size:11px}
+.receipts-workspace .rsummary .tileicon,.receipts-modal .rsummary .tileicon,.receipts-print .rsummary .tileicon{width:30px;height:30px}
+.receipts-workspace .rtable,.receipts-modal .rtable,.receipts-print .rtable{overflow:hidden}
+.receipts-workspace .rtable .panelhead,.receipts-modal .rtable .panelhead,.receipts-print .rtable .panelhead{margin:0;padding:15px 16px 12px;align-items:center}
+.receipts-workspace .rtable h2,.receipts-modal .rtable h2,.receipts-print .rtable h2{font-size:15px}
+.receipts-workspace .rtable .sub,.receipts-modal .rtable .sub,.receipts-print .rtable .sub{margin-top:4px}
+.receipts-workspace .tabs,.receipts-modal .tabs,.receipts-print .tabs{display:flex;gap:20px;padding:0 16px;border-bottom:1px solid var(--line);overflow:auto}
+.receipts-workspace .tab,.receipts-modal .tab,.receipts-print .tab{padding:10px 0 11px;border:0;border-bottom:2px solid transparent;background:none;font-size:12px;font-weight:600;white-space:nowrap;color:var(--muted)}
+.receipts-workspace .tab.active,.receipts-modal .tab.active,.receipts-print .tab.active{border-bottom-color:var(--navy);color:var(--navy)}
+.receipts-workspace .tab span,.receipts-modal .tab span,.receipts-print .tab span{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:4px;background:#eef1f5;font-size:10px}
+.receipts-workspace .rtools,.receipts-modal .rtools,.receipts-print .rtools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+.receipts-workspace .rsearch,.receipts-modal .rsearch,.receipts-print .rsearch{position:relative;min-width:180px;flex:1;max-width:330px}
+.receipts-workspace .rsearch .ico,.receipts-modal .rsearch .ico,.receipts-print .rsearch .ico{position:absolute;left:10px;top:9px;color:var(--muted);width:16px;height:16px}
+.receipts-workspace .rsearch input,.receipts-modal .rsearch input,.receipts-print .rsearch input{width:100%;height:35px;padding-left:33px}
+.receipts-workspace .rtools select,.receipts-modal .rtools select,.receipts-print .rtools select{height:35px;max-width:145px}
+.receipts-workspace .rtools .reset,.receipts-modal .rtools .reset,.receipts-print .rtools .reset{margin-left:auto}
+.receipts-workspace .rtable th,.receipts-modal .rtable th,.receipts-print .rtable th,.receipts-workspace .rtable td,.receipts-modal .rtable td,.receipts-print .rtable td{padding:11px 13px}
+.receipts-workspace .rtable th,.receipts-modal .rtable th,.receipts-print .rtable th{font-size:11px;white-space:nowrap}
+.receipts-workspace .rtable td,.receipts-modal .rtable td,.receipts-print .rtable td{font-size:12px}
+.receipts-workspace .rtable td small,.receipts-modal .rtable td small,.receipts-print .rtable td small{margin-top:3px}
+.receipts-workspace .rtable .receiptid,.receipts-modal .rtable .receiptid,.receipts-print .rtable .receiptid{font-weight:700;color:var(--navy);border:0;background:none;padding:0}
+.receipts-workspace .rtable .receiptid:hover,.receipts-modal .rtable .receiptid:hover,.receipts-print .rtable .receiptid:hover{text-decoration:underline}
+.receipts-workspace .rtable .actiongroup,.receipts-modal .rtable .actiongroup,.receipts-print .rtable .actiongroup{display:flex;justify-content:flex-end;gap:6px}
+.receipts-workspace .rtable .actiongroup button,.receipts-modal .rtable .actiongroup button,.receipts-print .rtable .actiongroup button{width:30px;height:30px}
+.receipts-workspace .rtable .actiongroup .ico,.receipts-modal .rtable .actiongroup .ico,.receipts-print .rtable .actiongroup .ico{width:15px;height:15px}
+.receipts-workspace .sortbtn,.receipts-modal .sortbtn,.receipts-print .sortbtn{border:0;background:none;padding:0;color:inherit;font-weight:inherit}
+.receipts-workspace .sortbtn:hover,.receipts-modal .sortbtn:hover,.receipts-print .sortbtn:hover{color:var(--navy)}
+.receipts-workspace .tablefooter .datefield,.receipts-modal .tablefooter .datefield,.receipts-print .tablefooter .datefield{padding:4px 6px}
+.receipts-workspace .tablefooter button:disabled,.receipts-modal .tablefooter button:disabled,.receipts-print .tablefooter button:disabled{opacity:.45;cursor:default}
+.receipts-workspace .rfoot,.receipts-modal .rfoot,.receipts-print .rfoot{color:var(--muted);font-size:11px;margin-top:13px}
+.receipts-workspace .modalhead,.receipts-modal .modalhead,.receipts-print .modalhead{flex-shrink:0;padding:14px 18px}
+.receipts-workspace .modalhead .sub,.receipts-modal .modalhead .sub,.receipts-print .modalhead .sub{margin-top:3px}
+.receipts-workspace .modalbody,.receipts-modal .modalbody,.receipts-print .modalbody{overflow:auto;min-height:0;padding:17px 18px}
+.receipts-workspace .modalfoot,.receipts-modal .modalfoot,.receipts-print .modalfoot{padding:12px 18px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;flex-shrink:0;background:#fff}
+.receipts-workspace .modalfoot .footleft,.receipts-modal .modalfoot .footleft,.receipts-print .modalfoot .footleft{margin-right:auto;font-size:11px;color:var(--muted)}
+.receipts-workspace .detailgrid,.receipts-modal .detailgrid,.receipts-print .detailgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);gap:17px;align-items:start}
+.receipts-workspace .detailblock,.receipts-modal .detailblock,.receipts-print .detailblock{border:1px solid var(--line);border-radius:8px;padding:13px;margin-bottom:11px}
+.receipts-workspace .detailblock h3,.receipts-modal .detailblock h3,.receipts-print .detailblock h3{font-size:13px;margin:0 0 7px}
+.receipts-workspace .detailblock .modalrow,.receipts-modal .detailblock .modalrow,.receipts-print .detailblock .modalrow{font-size:12px;padding:8px 0}
+.receipts-workspace .detailblock .modalrow b,.receipts-modal .detailblock .modalrow b,.receipts-print .detailblock .modalrow b{text-align:right}
+.receipts-workspace .paperwrap,.receipts-modal .paperwrap,.receipts-print .paperwrap{background:#f4f6f9;border:1px solid #e4e8ee;border-radius:8px;padding:16px;display:flex;justify-content:center}
+.receipts-workspace .paper,.receipts-modal .paper,.receipts-print .paper{width:100%;max-width:330px;background:white;color:#171717;padding:17px 15px;box-shadow:0 2px 9px #172b4610;font-size:11px;line-height:1.45}
+.receipts-workspace .paper h2,.receipts-modal .paper h2,.receipts-print .paper h2{text-align:center;font-size:18px;margin:0 0 3px;letter-spacing:-.4px}
+.receipts-workspace .paper .papercenter,.receipts-modal .paper .papercenter,.receipts-print .paper .papercenter{text-align:center;font-size:10px}
+.receipts-workspace .paper .paperline,.receipts-modal .paper .paperline,.receipts-print .paper .paperline{display:flex;justify-content:space-between;gap:8px;margin:5px 0}
+.receipts-workspace .paper .paperrule,.receipts-modal .paper .paperrule,.receipts-print .paper .paperrule{border-top:1px solid #333;margin:10px 0}
+.receipts-workspace .paper .paperitems,.receipts-modal .paper .paperitems,.receipts-print .paper .paperitems{width:100%;font-size:11px;white-space:normal}
+.receipts-workspace .paper .paperitems th,.receipts-modal .paper .paperitems th,.receipts-print .paper .paperitems th,.receipts-workspace .paper .paperitems td,.receipts-modal .paper .paperitems td,.receipts-print .paper .paperitems td{font-size:11px;color:#171717;background:white;padding:7px 0;border-bottom:1px dashed #c6c6c6;border-top:0;vertical-align:top}
+.receipts-workspace .paper .paperitems td small,.receipts-modal .paper .paperitems td small,.receipts-print .paper .paperitems td small{font-size:10px;color:#444}
+.receipts-workspace .paper .papertotal,.receipts-modal .paper .papertotal,.receipts-print .paper .papertotal{font-weight:750;font-size:17px;border-block:1.5px solid #333;padding:8px 0;margin:8px 0}
+.receipts-workspace .paper .paperend,.receipts-modal .paper .paperend,.receipts-print .paper .paperend{text-align:center;border-top:1px dashed #aaa;padding-top:9px;margin-top:12px;font-size:10px}
+.receipts-workspace .returntable,.receipts-modal .returntable,.receipts-print .returntable{overflow:auto;border:1px solid var(--line);border-radius:8px;margin:12px 0}
+.receipts-workspace .returntable td,.receipts-modal .returntable td,.receipts-print .returntable td,.receipts-workspace .returntable th,.receipts-modal .returntable th,.receipts-print .returntable th{padding:10px 12px}
+.receipts-workspace .qtyinput,.receipts-modal .qtyinput,.receipts-print .qtyinput{width:66px;padding:6px;border:1px solid #ccd6e2;border-radius:6px}
+.receipts-workspace .returnbar,.receipts-modal .returnbar,.receipts-print .returnbar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;background:#f4f6f9;border-radius:7px;margin:13px 0}
+.receipts-workspace .returnbar b,.receipts-modal .returnbar b,.receipts-print .returnbar b{font-size:20px;color:var(--navy)}
+.receipts-workspace .returnnotice,.receipts-modal .returnnotice,.receipts-print .returnnotice{padding:10px 12px;border:1px solid #ead8ba;background:#fffaf1;border-radius:7px;font-size:12px;color:#73501b;margin:10px 0}
+.receipts-workspace .returnform label,.receipts-modal .returnform label,.receipts-print .returnform label{font-size:12px;font-weight:600;display:block}
+.receipts-workspace .returnform select,.receipts-modal .returnform select,.receipts-print .returnform select,.receipts-workspace .returnform textarea,.receipts-modal .returnform textarea,.receipts-print .returnform textarea{display:block;width:100%;font:inherit;padding:9px;border:1px solid #dce2ea;border-radius:6px;margin:5px 0 10px;background:#fff}
+.receipts-workspace .returnform textarea,.receipts-modal .returnform textarea,.receipts-print .returnform textarea{resize:vertical;min-height:62px}
+.receipts-workspace .danger,.receipts-modal .danger,.receipts-print .danger{color:#a84249;border-color:#e7c6c6}
+.receipts-workspace .returnevent,.receipts-modal .returnevent,.receipts-print .returnevent{font-size:12px;margin:10px 0;padding-top:9px;border-top:1px solid var(--line)}
+.receipts-workspace .returnevent small,.receipts-modal .returnevent small,.receipts-print .returnevent small{display:block;color:var(--muted);margin-top:3px}
+.receipts-workspace .returnevent .inline,.receipts-modal .returnevent .inline,.receipts-print .returnevent .inline{justify-content:space-between}
+.receipts-workspace .printopts,.receipts-modal .printopts,.receipts-print .printopts{display:flex;align-items:center;gap:6px}
+.receipts-workspace .printopts select,.receipts-modal .printopts select,.receipts-print .printopts select{padding:5px 6px}
+@media(max-width:1050px){.receipts-workspace .rsummary .value,.receipts-modal .rsummary .value,.receipts-print .rsummary .value{font-size:21px}
+.receipts-workspace .rtable td,.receipts-modal .rtable td,.receipts-print .rtable td,.receipts-workspace .rtable th,.receipts-modal .rtable th,.receipts-print .rtable th{padding:10px}
+.receipts-workspace .rtools .reset,.receipts-modal .rtools .reset,.receipts-print .rtools .reset{margin-left:0}
+}
+@media(max-width:650px){.receipts-workspace .rhead,.receipts-modal .rhead,.receipts-print .rhead{flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.receipts-workspace .rtitle h1,.receipts-modal .rtitle h1,.receipts-print .rtitle h1{font-size:23px}
+.receipts-workspace .rstatus,.receipts-modal .rstatus,.receipts-print .rstatus{margin-left:auto;font-size:11px}
+.receipts-workspace .rsummary,.receipts-modal .rsummary,.receipts-print .rsummary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.receipts-workspace .rsummary .kpi,.receipts-modal .rsummary .kpi,.receipts-print .rsummary .kpi{min-height:95px;padding:10px}
+.receipts-workspace .rsummary .value,.receipts-modal .rsummary .value,.receipts-print .rsummary .value{font-size:20px}
+.receipts-workspace .rsummary .kpinote,.receipts-modal .rsummary .kpinote,.receipts-print .rsummary .kpinote{font-size:10px}
+.receipts-workspace .rtools,.receipts-modal .rtools,.receipts-print .rtools{padding:10px 12px}
+.receipts-workspace .rsearch,.receipts-modal .rsearch,.receipts-print .rsearch{max-width:none;flex-basis:100%}
+.receipts-workspace .rtools select,.receipts-modal .rtools select,.receipts-print .rtools select{max-width:120px}
+.receipts-workspace .rtable .panelhead,.receipts-modal .rtable .panelhead,.receipts-print .rtable .panelhead{padding:12px}
+.receipts-workspace .tabs,.receipts-modal .tabs,.receipts-print .tabs{padding:0 12px;gap:14px}
+.receipts-workspace .tablefooter,.receipts-modal .tablefooter,.receipts-print .tablefooter{flex-wrap:wrap;gap:8px}
+.receipts-workspace .detailgrid,.receipts-modal .detailgrid,.receipts-print .detailgrid{grid-template-columns:1fr}
+.receipts-workspace .modalbody,.receipts-modal .modalbody,.receipts-print .modalbody{padding:12px}
+.receipts-workspace .modalhead,.receipts-modal .modalhead,.receipts-print .modalhead,.receipts-workspace .modalfoot,.receipts-modal .modalfoot,.receipts-print .modalfoot{padding:12px}
+.receipts-workspace .paperwrap,.receipts-modal .paperwrap,.receipts-print .paperwrap{padding:10px}
+.receipts-workspace .modalfoot .footleft,.receipts-modal .modalfoot .footleft,.receipts-print .modalfoot .footleft{width:100%}
+.receipts-workspace .rstatus .datecaption,.receipts-modal .rstatus .datecaption,.receipts-print .rstatus .datecaption{display:none}
+}
+.receipts-workspace .rhead,.receipts-modal .rhead,.receipts-print .rhead{gap:16px;align-items:center;padding-bottom:13px;margin-bottom:15px}
+.receipts-workspace .rtitle,.receipts-modal .rtitle,.receipts-print .rtitle{flex:0 0 auto}
+.receipts-workspace .rstatus,.receipts-modal .rstatus,.receipts-print .rstatus{flex:1;min-width:0;gap:10px;justify-content:flex-end;align-items:center}
+.receipts-workspace .rhead .rangebar,.receipts-modal .rhead .rangebar,.receipts-print .rhead .rangebar{margin:0;gap:0;justify-content:flex-end;flex:0 1 auto}
+.receipts-workspace .rhead .rangebar .filters,.receipts-modal .rhead .rangebar .filters,.receipts-print .rhead .rangebar .filters{justify-content:flex-end;gap:7px}
+.receipts-workspace .rhead .datecaption,.receipts-modal .rhead .datecaption,.receipts-print .rhead .datecaption{white-space:nowrap}
+.receipts-workspace .visually-hidden,.receipts-modal .visually-hidden,.receipts-print .visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:1250px){.receipts-workspace .rhead,.receipts-modal .rhead,.receipts-print .rhead{flex-wrap:wrap}
+.receipts-workspace .rstatus,.receipts-modal .rstatus,.receipts-print .rstatus{flex:1 1 auto}
+}
+@media(max-width:650px){.receipts-workspace .rhead,.receipts-modal .rhead,.receipts-print .rhead{gap:10px}
+.receipts-workspace .rstatus,.receipts-modal .rstatus,.receipts-print .rstatus{flex:1 1 100%;margin-left:0;justify-content:flex-start;gap:8px}
+.receipts-workspace .rhead .rangebar,.receipts-modal .rhead .rangebar,.receipts-print .rhead .rangebar,.receipts-workspace .rhead .rangebar .filters,.receipts-modal .rhead .rangebar .filters,.receipts-print .rhead .rangebar .filters{justify-content:flex-start}
+.receipts-workspace .rhead .rangebar,.receipts-modal .rhead .rangebar,.receipts-print .rhead .rangebar{max-width:100%}
+.receipts-workspace .rhead .rangebar .seg,.receipts-modal .rhead .rangebar .seg,.receipts-print .rhead .rangebar .seg{flex-wrap:wrap}
+.receipts-workspace .rhead .rangebar .datefield,.receipts-modal .rhead .rangebar .datefield,.receipts-print .rhead .rangebar .datefield{max-width:126px}
+.receipts-workspace .rhead .regstatus,.receipts-modal .rhead .regstatus,.receipts-print .rhead .regstatus{margin-left:auto}
+}
+
+.receipts-workspace .rtitle h1{line-height:1.45}
+.receipts-workspace .panelhead h2{font-size:15px;font-weight:650;letter-spacing:-.2px;margin:0}
+.receipts-workspace .rsearch input{width:100%;height:35px;padding-left:33px;min-width:0}
+.receipts-workspace .rsearch{min-width:0}
+.receipts-workspace .tablewrap{max-width:100%;overflow-x:auto}
+.receipts-workspace .rangeerror{padding:10px 16px;color:#a84249;font-size:12px}
+.receipts-workspace .rtitle,.receipts-workspace .rstatus,.receipts-workspace .rangebar,.receipts-workspace .filters{min-width:0;max-width:100%}
+.receipts-workspace .seg{flex-wrap:wrap;max-width:100%}
+.receipts-workspace .rtools .datefield{min-width:0}
+.receipts-workspace .receiptid,.receipts-workspace .sortbtn{min-height:0;line-height:1.45}
+.receipts-workspace .sortbtn:hover{background:none}
+.receipts-modal .modalbody p{margin:0 0 13px;color:var(--muted)}
+.receipts-modal .modalrow b{min-width:0;overflow-wrap:anywhere}
+.receipts-modal .modalrow span{flex-shrink:0}
+.receipts-modal .paper .paperline>*{min-width:0;overflow-wrap:anywhere}
+.receipts-modal .paper .paperline b{text-align:right}
+.receipts-modal .papercenter,.receipts-modal .paperend,.receipts-print .papercenter,.receipts-print .paperend{white-space:pre-line;overflow-wrap:anywhere}
+
+.receipts-modal .return-heading{justify-content:space-between}
+.receipts-modal .returnform small{display:block;font-weight:400;font-size:10px;color:var(--muted)}
+.receipts-modal .returnform input.qtyinput{font:inherit;min-height:0;max-width:none}
+.receipts-modal .refund-confirm{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:400;margin:10px 0}
+.receipts-modal .refund-confirm input{width:14px;height:14px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--navy)}
+.receipts-modal .formgrid{margin-bottom:13px}
+.receipts-modal .form-error{color:#a84249!important;font-size:12px}
+.receipts-modal .printopts .datefield{max-width:80px}
+
+@container(max-width:750px){.receipts-workspace .rsummary{grid-template-columns:repeat(2,minmax(0,1fr))}.receipts-workspace .rtools .reset{margin-left:0}.receipts-workspace .rsearch{flex:1 1 100%;max-width:none}}
+@container(max-width:500px){.receipts-workspace .tabs{flex-wrap:wrap;gap:0 14px}.receipts-workspace .rstatus{flex-basis:100%;justify-content:flex-start}.receipts-workspace .datecaption{display:none}.receipts-workspace .rtools select{flex:1 1 115px;max-width:none}.receipts-workspace .tablefooter{flex-wrap:wrap;gap:8px}.receipts-workspace .tablefooter .inline{flex-wrap:wrap}.receipts-workspace .rsummary .value{overflow-wrap:anywhere}}
+@container(max-width:300px){.receipts-workspace .rsummary{grid-template-columns:minmax(0,1fr)}.receipts-workspace .rangebar .datefield{width:100%;max-width:100%}.receipts-workspace .rtable .panelhead{flex-wrap:wrap;align-items:flex-start}.receipts-workspace .regstatus{margin-left:0}}
+@media(max-width:650px){main:has(.receipts-workspace){padding:14px 12px}.receipts-modal{max-height:94dvh}dialog:has(.receipts-modal){max-width:calc(100vw - 18px);max-height:94dvh}.receipts-modal .formgrid{grid-template-columns:minmax(0,1fr)}}
+@media print{
+  #printout .receipts-print{color:#000;background:white;font:14px/1.45 'Inter','Segoe UI',Arial,sans-serif}
+  #printout .receipts-print .paper{max-width:none;width:72mm;margin:0 auto;padding:0;box-shadow:none}
+  #printout .receipts-print[data-paper="58 mm"] .paper{width:50mm}
+  #printout .receipts-print[data-paper="A4"] .paper{width:180mm;padding:8mm}
+  #printout .receipts-print .paperitems th,#printout .receipts-print .paperitems td{padding:5px 0}
+  #printout .paperline,#printout .paperitems tr{break-inside:avoid}
+  #printout .paperitems thead{display:table-header-group}
+}
+
+/* Reset inherited register styles that differ from the receipts reference. */
+.receipts-workspace .seg button,.receipts-workspace .tab,.receipts-workspace .rsearch input,.receipts-workspace .receiptid,.receipts-workspace .badge,.receipts-workspace .sortbtn,.receipts-workspace .iconbtn,.receipts-modal .iconbtn{gap:normal}
+.receipts-workspace .rtable tbody tr,.receipts-modal .paper tbody tr,.receipts-print .paper tbody tr{background:#fff}
+.receipts-workspace .rtable tbody tr:hover{background:#fafbfd}
+.receipts-modal .modalhead h2,.receipts-modal .paper h2,.receipts-print .paper h2{font-weight:700}
+.receipts-modal .paperitems td,.receipts-print .paperitems td{overflow-wrap:anywhere}
+
+/* Receipt editing uses the existing modal fields, cards and button scale. */
+.receipts-modal .editform .detailblock{margin-bottom:12px}
+.receipts-modal .editform{display:block;min-width:0;max-width:100%}
+.receipts-modal .editform .detailblock,.receipts-modal .editform .field{min-width:0}
+.receipts-modal .editform .formgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.receipts-modal .editform .returntable{max-width:100%;min-width:0}
+.receipts-modal .editform .sub{margin:0 0 10px}
+.receipts-modal .editform .formgrid{margin-top:10px;margin-bottom:0}
+.receipts-modal .editform input[readonly]{background:#f4f6f9;color:var(--muted)}
+.receipts-modal .editform .returntable small{display:block;font-size:10px;color:var(--muted);font-weight:400}
+.receipts-modal .editform .returntable table{min-width:520px}
+.receipts-modal .editform .qtyinput{font:inherit;min-height:0;max-width:none}
+.receipts-modal .edit-section-heading{justify-content:space-between;gap:8px;margin-bottom:7px}
+.receipts-modal .edit-section-heading h3{margin-bottom:0}
+.receipts-modal .edit-add-row{display:grid;grid-template-columns:minmax(0,1fr) 66px 90px 33px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);min-width:0}
+.receipts-modal .edit-add-row .field{min-width:0}
+.receipts-modal .edit-add-row input,.receipts-modal .edit-add-row select{min-width:0;width:100%}
+.receipts-modal .edit-add-row>strong{text-align:right;font-size:12px;overflow-wrap:anywhere}
+.receipts-modal .edit-error{font-size:12px;color:#a84249;margin:10px 0}
+.receipts-modal .edit-links{gap:7px;margin-top:6px}
+.receipts-modal #rr-edit-totals .sub{margin:8px 0 10px}
+@media(max-width:650px){
+  .receipts-modal .editform .formgrid{grid-template-columns:minmax(0,1fr)}
+  .receipts-modal .edit-add-row{grid-template-columns:minmax(0,1fr) 80px 33px}
+  .receipts-modal .edit-add-row>label:first-child{grid-column:1/-1}
+  .receipts-modal .edit-add-row>label:nth-child(2){max-width:80px}
+  .receipts-modal .edit-section-heading{align-items:flex-start}
+  .receipts-modal .edit-section-heading>.inline{width:100%}
+}
+
+.receipts-workspace .rtable .actiongroup{align-items:center;flex-wrap:nowrap}
+.receipts-workspace .rtable .actiongroup .iconbtn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;min-height:32px;padding:0}
+.receipts-modal .editform .returntable td{vertical-align:middle}
+.receipts-modal .editform .returntable select{width:100%;min-width:150px;font-size:12px}
+.receipts-modal .editform .returntable .qtyinput{width:72px}
+.receipts-modal .editform .returntable .iconbtn{min-height:32px;width:32px;padding:0}
+.receipts-modal .editform .edit-balance{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#e8f0fa;border-radius:7px;padding:11px 12px;margin:8px 0;color:#18365f;font-weight:650}
+.receipts-modal .editform .edit-balance.refund{background:#fff1db;color:#86591e}
+.receipts-modal .editform #rr-edit-totals{margin-top:12px}
+
+/* Compact receipt editing only. */
+dialog:has(#rr-edit-form){width:min(680px,calc(100vw - 24px));max-width:680px}
+.receipts-modal .editform .edit-items{margin-bottom:16px}
+.receipts-modal .editform .edit-section-heading{margin-bottom:10px}
+.receipts-modal .editform .returntable table{min-width:0;white-space:normal}
+.receipts-modal .editform .returntable th,.receipts-modal .editform .returntable td{padding:9px 10px}
+.receipts-modal .editform .returntable td:first-child{width:100%;min-width:110px}
+.receipts-modal .editform .returntable .qtyinput{width:39px;text-align:center;padding:5px 2px;appearance:textfield;min-height:30px}
+.receipts-modal .editform .qtyinput::-webkit-inner-spin-button,.receipts-modal .editform .qtyinput::-webkit-outer-spin-button{appearance:none;margin:0}
+.receipts-modal .editform .edit-qty{display:flex;align-items:center;gap:3px}
+.receipts-modal .editform .qty-step{border:1px solid var(--line);background:white;width:27px;height:30px;min-height:30px;padding:0;font-size:16px}
+.receipts-modal .editform .returntable select{min-width:0;width:100%}
+.receipts-modal .editform .edit-hint{display:block;margin-top:7px;font-size:11px;color:var(--muted)}
+.receipts-modal .editform .edit-settlement{border-top:1px solid var(--line);padding-top:12px}
+.receipts-modal .editform .edit-settlement .formgrid{margin-top:0}
+.receipts-modal .editform .edit-total-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0 10px;color:var(--muted);font-size:12px}
+.receipts-modal .editform .edit-total-row b{display:block;color:var(--ink);font-size:18px;margin-top:2px}
+.receipts-modal .editform .edit-total-row span:last-child{text-align:right}
+.receipts-modal .editform .edit-net,.receipts-modal .editform .settle-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-radius:6px;font-size:13px}
+.receipts-modal .editform .edit-net{background:#edf2f8;color:#18365f;font-weight:600;margin-bottom:6px}
+.receipts-modal .editform .settle-line b,.receipts-modal .editform .edit-net b{font-size:16px}
+.receipts-modal .editform .settle-line.collect{color:#237558;background:#e9f5ee;margin:4px 0}
+.receipts-modal .editform .settle-line.refund{color:#9a4248;background:#fbecee;margin:4px 0}
+.receipts-modal .editform .edit-nochange{font-size:12px;text-align:center;margin:8px 0;color:var(--muted)}
+.receipts-modal .editform .edit-confirm{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:500;margin-top:10px}
+.receipts-modal .editform .edit-confirm input{width:16px;height:16px;min-height:0;flex:none}
+.receipts-modal .editform .edit-more{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.receipts-modal .editform .edit-more summary{cursor:pointer;color:var(--muted);font-size:12px;font-weight:600}
+@media(max-width:480px){.receipts-modal .editform .returntable th,.receipts-modal .editform .returntable td{padding:7px 5px}.receipts-modal .editform .edit-qty{gap:2px}.receipts-modal .editform .qty-step{width:23px}.receipts-modal .editform .returntable .qtyinput{width:28px}.receipts-modal .editform .returntable .iconbtn{width:25px;height:28px;min-height:28px}.receipts-modal .editform .returntable td:first-child{min-width:90px}}
+
+.receipts-workspace [hidden],.receipts-modal [hidden]{display:none!important}

@@ -1,4 +1,4 @@
-import { receiptTenders, advanceTicket } from './pos.mjs';
+import { receiptTenders, receiptPaymentChanges, advanceTicket } from './pos.mjs';
 import { mainKitchen, stockPosition, findStock, requestStockCount, recordExpense } from './kitchen.mjs';
 
 const settleAccount=method=>method==='Cash'?'Cash':method==='Credit'?'Customer receivables':method==='Advance'?'Customer advances':'Payment clearing';
@@ -15,6 +15,8 @@ export function accountingJournal(state) {
     entries.push({id,date,kitchen:kitchen ?? mainKitchen,summary,lines:posted});
   }
   const sales=new Map(state.receipts.map(sale=>[sale.id,sale]));
+  for(const correction of receiptPaymentChanges(state)) post(correction.id,correction.createdAt,correction.location,'Payment correction '+correction.receiptId,
+    correction.tenders.map(row=>row.amount>0?debit(settleAccount(row.method),row.amount):credit(settleAccount(row.method),-row.amount)));
   for (const sale of state.receipts) post(sale.id,sale.createdAt,sale.location,'Sale',[
     ...receiptTenders(sale).map(row=>debit(settleAccount(row.method),row.amount)),
     credit('Sales',sale.total-sale.tax),credit('Sales tax payable',sale.tax)

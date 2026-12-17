@@ -7,6 +7,9 @@ import { razorpayGateway } from './razorpay.mjs';
 import {createCommerce} from './commerce.mjs';
 
 const types = {
+  '/receipts-view.mjs': 'text/javascript; charset=utf-8',
+  '/receipts-model.mjs': 'text/javascript; charset=utf-8',
+  '/receipts.css': 'text/css; charset=utf-8',
   '/products-view.mjs': 'text/javascript; charset=utf-8',
   '/products-model.mjs': 'text/javascript; charset=utf-8',
   '/products.css': 'text/css; charset=utf-8',

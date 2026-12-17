@@ -1,4 +1,4 @@
-import { receiptTenders, creditDue, drawerTotal, updateShift } from "./pos.mjs";
+import { receiptTenders, receiptPaymentChanges, creditDue, drawerTotal, updateShift } from "./pos.mjs";
 import { gstReport } from "./gst.mjs";
 import { staffSales } from "./staff.mjs";
 
@@ -248,6 +248,8 @@ export function buildSalesReport(state, options) {
       "",
       cakeOrders.get(row.orderId)?.number ?? row.id,
     );
+  for(const row of valid?receiptPaymentChanges(state).filter(row=>inRange(row,options)&&matchesType(row,options.type)):[])
+    for(const tender of receiptTenders(row)) movement(row,tender.method,tender.amount,"Payment correction",row.receiptId);
   movements.sort(
     (a, b) =>
       Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
@@ -383,6 +385,7 @@ export function reportDrawer(state) {
       sales: 0,
       collections: 0,
       advances: 0,
+      corrections: 0,
       refunds: 0,
       cashIn: 0,
       cashOut: 0,
@@ -403,6 +406,7 @@ export function reportDrawer(state) {
     sales: cash(state.receipts),
     collections: cash(state.collections ?? []),
     advances: cash(state.advances ?? []),
+    corrections: cash(receiptPaymentChanges(state)),
     refunds: cash(state.refunds ?? []),
     cashIn: sum(
       shift.movements.filter((row) => row.amount > 0),
@@ -529,6 +533,7 @@ export function reportExportRows(state, options, tab, controls = {}) {
     ["Cash sales", currency(drawer.sales)],
     ["Credit collections", currency(drawer.collections)],
     ["Cake advances / refunds", currency(drawer.advances)],
+    ...(drawer.corrections?[["Payment corrections", currency(drawer.corrections)]]:[]),
     ["Cash refunds", currency(drawer.refunds)],
     ["Expected cash", currency(drawer.expected)],
     ["Status", !shift ? "No shift" : shift.closedAt ? "Closed" : "Open"],

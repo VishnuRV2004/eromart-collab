@@ -1,5 +1,5 @@
 import { initialState, openOrder, modes, tenders, collectionMethods, amount, addLine, makeTicket, settle,
-  adjustStock, checkOrderStock, isTracked, isLowStock, receiptTenders, drawerTotal, updateShift, refundBill,
+  adjustStock, checkOrderStock, isTracked, isLowStock, receiptTenders, receiptPaymentChanges, drawerTotal, updateShift, refundBill,
   returnableLines, quoteReturn, saveSupplier, savePurchase, changePurchase, receivePurchase, cancelSentItem,
   ingredientUnits, saveIngredient, saveRecipe, availableUnits, saveCustomer, creditDue, customerDue, collectCredit,
   confirmPreparation, advanceTicket, setTicketItemDone, cancelKitchenTicket, recallKitchenTicket, assignCustomer, changeTable } from './pos.mjs';
@@ -23,6 +23,7 @@ import {mountCustomers} from './customers-view.mjs';
 import {mountStock} from './stock-view.mjs';
 import {mountSalesReports} from './reports-view.mjs';
 import {mountProducts} from './products-view.mjs';
+import {createReceiptWorkspace} from './receipts-view.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
 
@@ -134,7 +135,7 @@ const localDay = (date = new Date()) => [date.getFullYear(), date.getMonth()+1, 
 const dayAgo = days => { const date = new Date(); date.setDate(date.getDate() - days); return date; };
 const time = iso => new Date(iso).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'});
 const sum = (rows, field = 'total') => rows.reduce((acc, row) => acc + row[field], 0);
-let page = ['#products','#items','#menu'].includes(location.hash)?'Menu':location.hash==='#reports'?'Reports':location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '', receiptSearch = '';
+let page = ['#products','#items','#menu'].includes(location.hash)?'Menu':location.hash==='#receipts'?'Receipts':location.hash==='#reports'?'Reports':location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '';
 let stockSearch = '';
 let stockView = 'overview';
 let stockLocation = mainKitchen;
@@ -477,7 +478,7 @@ function overview() {
   const collections=state.collections.filter(belongsToRange);
   const advances=state.advances.filter(row=>row.kind!=='Kept'&&belongsToRange(row));
   const gross=sum(receipts), returned=sum(refunds), net=gross-returned;
-  const tenderRows=receipts.flatMap(receiptTenders);
+  const tenderRows=[...receipts,...receiptPaymentChanges(state).filter(belongsToRange)].flatMap(receiptTenders);
   const refundTenders=refunds.flatMap(receiptTenders);
   const methods=[...tenders,'Online',...(state.collections.some(row=>row.method==='Bank transfer')?['Bank transfer']:[])];
   const payments=methods.map(method=>({method,total:sum(tenderRows.filter(row=>row.method===method),'amount')+
@@ -584,9 +585,9 @@ function register() {
       (order?.external?'':counter.comboCards())+'<div class="product-grid'+(usePhotoGrid()?' has-photos':'')+'" id="products">'+products()+'</div>'+
       (usePhotoGrid()?'<p class="menu-photo-credits"><a href="/images/credits.md" target="_blank" rel="noopener">'+t('Photo credits')+'</a></p>':'')+'</section>'+
     '<section class="panel cart"><div class="panel-head"><div><h2>'+t('Current order')+'</h2><p>'+ (order ? modeLabel(order) : t(mode)) +'</p></div>'+(order?.external?'<span class="badge">'+escape(order.external.reference)+'</span>':order?.table ? '<span class="badge">Table '+order.table+'</span>' : '')+'</div>'+
-    '<div class="bill-customer"><div><b>'+escape(customer?.name ?? t('Walk-in customer'))+'</b>'+
-    (customer?.phone?'<small>'+escape(customer.phone)+'</small>':'')+'</div><div class="controls">'+
-    (order?.gateway?'':btn(customer?'Change customer':'Add customer','bill-customer')+
+    '<div class="bill-customer"><div><b>'+escape(order?.customerName ?? customer?.name ?? t('Walk-in customer'))+'</b>'+
+    ((order?.customerPhone ?? customer?.phone)?'<small>'+escape(order?.customerPhone ?? customer.phone)+'</small>':'')+'</div><div class="controls">'+
+    (order?.gateway?'':btn(customer||order?.customerName?'Change customer':'Add customer','bill-customer')+
       (order?.table?btn('Change table','change-table'):''))+'</div></div>'+
     (order?.lines.length ? '<ul class="cart-lines">'+order.lines.map(line=>'<li><div><b>'+escape(itemName(line))+'</b>'+(line.comboName?'<small>'+escape(line.comboName)+'</small>':'')+'<small>'+ (line.sent ? line.sent + ' sent to kitchen' : money(line.price)+' each') +'</small>'+
       (line.sent&&!order.external?btn('Cancel sent item','cancel-ticket:'+line.id):line.comboGroup&&order.lines.find(row=>row.comboGroup===line.comboGroup)===line?btn('Remove meal','combo-remove:'+line.comboGroup):'')+'</div>'+
@@ -825,12 +826,7 @@ function receiptTable(rows) {
     rows.map(r=>'<tr><td><b>'+r.id+'</b>'+(r.customerName?'<small class="item-code">'+escape(r.customerName)+'</small>':'')+'</td><td>'+modeLabel(r)+
       '</td><td>'+time(r.createdAt)+'</td><td>'+r.method+'</td><td class="numeric"><b>'+money(r.total)+'</b></td><td>'+btn('View','receipt:'+r.id)+'</td></tr>').join('')+'</tbody></table></div>';
 }
-function receipts() {
-  return header('Receipts','Find and reprint completed orders.')+'<div class="filterbar">'+dates()+'</div><section class="panel"><div class="panel-head"><label class="search">'+icon(10)+'<input id="receipt-search" type="search" aria-label="Search receipts" placeholder="Receipt number, customer or payment" value="'+escape(receiptSearch)+'"></label></div><div id="receipt-list">'+receiptResults()+'</div></section>';
-}
-function receiptResults() {
-  return receiptTable(filterReceipts().filter(r=>[r.id,r.method,r.mode,r.table,r.customerName,r.customerPhone].some(v=>String(v||'').toLowerCase().includes(receiptSearch.trim().toLowerCase()))));
-}
+function receipts() {return receiptWorkspace.render();}
 
 const cakePhoto=order=>'cake:'+order.id;
 const pickupTime=order=>time(order.pickupAt);
@@ -1495,17 +1491,8 @@ function print(content) {
   printout.innerHTML=content;
   window.print();
 }
-function viewReceipt(receipt, isCopy = true) {
-  const refunds = state.refunds.filter(record=>record.receiptId===receipt.id);
-  const collections=state.collections.filter(record=>record.receiptId===receipt.id);
-  openModal('Receipt '+receipt.id,'<div class="receipt-preview" data-paper="'+escape(state.receiptSettings?.paper ?? '80 mm')+'">'+formatReceipt(receipt,isCopy)+'</div>'+refunds.map(refund=>
-    '<p><b>'+refund.id+'</b> · '+money(refund.total)+' · '+escape(refund.reason)+'</p>').join('')+
-    collections.map(entry=>'<div class="controls"><span>'+entry.id+' · '+entry.method+' '+money(entry.total)+'</span>'+
-      btn('Print collection','collection-print:'+entry.id)+'</div>').join('')+
-    '<div class="dialog-actions">'+(isCopy&&returnableLines(state,receipt).some(line=>line.remaining>0)?btn('Return items','refund:'+receipt.id):'')+
-    (creditDue(state,receipt)>0?btn('Collect payment','collect:'+receipt.id):'')+
-    btn(isCopy?'Print copy':'Print receipt',(isCopy?'reprint:':'print:')+receipt.id,true)+'</div>');
-}
+function viewReceipt(receipt,isCopy=true) {receiptWorkspace.showReceipt(receipt,isCopy);}
+
 function quantitiesFrom(data) {
   return new Map([...data.entries()].filter(([name]) => name.startsWith('qty:')).map(([name,value]) => [name.slice(4),Number(value)]));
 }
@@ -1780,7 +1767,7 @@ async function handleAction(action) {
     case 'dashboard-next': dashboardPage++; refreshDashboardTransactions(); break;
     case 'dashboard-export': dashboardCsv(); break;
     case 'dashboard-payments': {
-      const rows=filterReceipts().flatMap(receiptTenders);
+      const rows=[...filterReceipts(),...receiptPaymentChanges(state).filter(belongsToRange)].flatMap(receiptTenders);
       const refunds=filterRefunds().flatMap(receiptTenders);
       const collections=[...state.collections,...state.advances].filter(belongsToRange);
       const methods=[...tenders,'Online',...(state.collections.some(row=>row.method==='Bank transfer')?['Bank transfer']:[])];
@@ -2094,7 +2081,6 @@ document.addEventListener('input', event=>{
     grid.innerHTML=products();
     loadVisiblePhotos(grid);
   }
-  if (target.id==='receipt-search') {receiptSearch=target.value; document.querySelector('#receipt-list').innerHTML=receiptResults();}
   if (target.id==='dashboard-search') { dashboardSearch=target.value; dashboardPage=1; refreshDashboardTransactions(); }
   if (target.id==='stock-search') {
     stockSearch=target.value;
@@ -2458,6 +2444,9 @@ document.addEventListener('keydown',event=>{
     if(button) ktAction('full',null,button);
   }
 });
+const receiptWorkspace=createReceiptWorkspace({getState:()=>state,save,status,openBill:id=>{
+  const order=state.orders.find(row=>row.id===id);if(!order)return;selectedId=id;mode=order.mode;navigate('Register');
+}});
 render();
 if (isLocked()) showLock();
 document.addEventListener('input',event=>counter.input(event.target));

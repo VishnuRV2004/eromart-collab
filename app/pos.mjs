@@ -183,6 +183,8 @@ export function assignCustomer(state, order, customerId) {
   }
   if (customerId) order.customerId=customerId;
   else delete order.customerId;
+  delete order.customerName;
+  delete order.customerPhone;
 }
 
 export function changeTable(state, order, table) {
@@ -248,7 +250,8 @@ export function makeTicket(state, order) {
   }));
   if (!lines.length) throw new Error('Add an item before sending another kitchen ticket.');
   const ticket = { id: 'K' + String(state.nextTicket++).padStart(4, '0'), orderId: order.id,
-    mode: order.mode, table: order.table, location:order.location ?? mainKitchen, lines, note: order.note, status: 'New', createdAt: new Date().toISOString() };
+    mode: order.mode, table: order.table, location:order.location ?? mainKitchen, lines, note: order.note, status: 'New', createdAt: new Date().toISOString(),
+    ...(order.sourceReceiptId?{sourceReceiptId:order.sourceReceiptId}:{}) };
   order.lines.forEach(line => { if(!line.noKitchen)line.sent = line.qty; });
   state.tickets.unshift(ticket);
   return ticket;
@@ -361,6 +364,40 @@ export function cancelSentItem(state, order, productId, qty, reason) {
 
 export const receiptTenders = receipt => receipt.tenders ?? [{ method:receipt.method, amount:receipt.total }];
 
+// Signed payment movements keep the original sale and tax snapshot unchanged.
+export function receiptPaymentChanges(state) {
+  return state.receipts.flatMap(receipt=>(receipt.edits ?? []).filter(edit=>edit.paymentChange).map(edit=>({
+    id:edit.id+':payment',receiptId:receipt.id,createdAt:edit.createdAt,location:receipt.location,
+    mode:edit.after?.mode ?? receipt.mode,shiftId:edit.paymentChange.shiftId,total:0,
+    tenders:[...edit.paymentChange.returned.map(row=>({...row,amount:-row.amount})),
+      {method:edit.paymentChange.method,amount:edit.paymentChange.collected}]
+  })));
+}
+
+export function paymentBalances(state,receipt) {
+  const balances=new Map(),add=(method,value)=>balances.set(method,(balances.get(method) ?? 0)+value);
+  if(receipt.method==='Credit') {
+    add('Credit',receipt.total);
+    for(const row of state.collections ?? []) if(row.receiptId===receipt.id) {add('Credit',-row.total);add(row.method,row.total);}
+  } else for(const row of receiptTenders(receipt)) {
+    if(row.method==='Advance'&&receipt.advances) receipt.advances.forEach(part=>add(part.method,part.amount));
+    else add(row.method,row.amount);
+  }
+  for(const row of state.refunds ?? []) if(row.receiptId===receipt.id) receiptTenders(row).forEach(part=>add(part.method,-part.amount));
+  for(const edit of receipt.edits ?? []) if(edit.paymentChange) {
+    edit.paymentChange.returned.forEach(row=>add(row.method,-row.amount));
+    add(edit.paymentChange.method,edit.paymentChange.collected);
+  }
+  return [...balances].filter(([,value])=>value>0).map(([method,amount])=>({method,amount}));
+}
+
+export function currentPayment(state,receipt) {
+  if(receipt.method==='Credit') return 'Credit';
+  const methods=paymentBalances(state,receipt).map(row=>row.method);
+  if(receipt.advances&&!receipt.edits?.some(row=>row.paymentChange)) return receipt.method;
+  return methods.length>1?'Split':methods[0] ?? receipt.edits?.find(row=>row.paymentChange)?.paymentChange.method ?? receipt.method;
+}
+
 export function saveCustomer(state, fields, id) {
   const name=fields.name.trim();
   const phone=fields.phone.trim();
@@ -456,7 +493,8 @@ export function settle(state, order, method, received, split = [], customerId, g
     mode: order.mode, table: order.table, lines, method, tenders:[...structuredClone(payments),...(advance?[{method:'Advance',amount:advance}]:[])],
     ...(advance?{advances:structuredClone(order.advances)}:{}),...(order.external?{external:structuredClone(order.external)}:{}),
     taxes:taxGroups(order,state.taxBasisPoints), ...(order.gst&&state.gst?.gstin?{gstin:state.gst.gstin,...(customer?.gstin?{customerGstin:customer.gstin}:{})}:{}),
-    customerId:customer?.id, customerName:customer?.name, customerPhone:customer?.phone, ...(gateway?{gateway:{id:gateway.id,paymentId:gateway.paymentId}}:{}),
+    customerId:customer?.id, customerName:order.customerName ?? customer?.name, customerPhone:order.customerPhone ?? customer?.phone,
+    ...(order.sourceReceiptId?{sourceReceiptId:order.sourceReceiptId,note:order.note}:{}), ...(gateway?{gateway:{id:gateway.id,paymentId:gateway.paymentId}}:{}),
     shiftId:state.shifts?.find(shift => !shift.closedAt)?.id, change: cash ? received - cash.amount : 0,
     createdAt: new Date().toISOString(), status: method==='Credit'?'Credit':'Paid' };
   state.nextNumber++;
@@ -505,7 +543,6 @@ export function portionInventory(line,start,count) {
 }
 
 export function quoteReturn(state, receipt, quantities) {
-  const previous = state.refunds.filter(refund => refund.receiptId === receipt.id);
   let position = 0;
   const lines = [];
   const groups = new Map((receipt.taxes ?? []).map(group=>[group.rate,{...group,position:0}]));
@@ -537,19 +574,8 @@ export function quoteReturn(state, receipt, quantities) {
   const total = subtotal-discount+tax;
   let unallocated = total;
   const payments = [];
-  let refundable = receiptTenders(receipt);
-  if (receipt.method==='Credit') {
-    const collected = (state.collections ?? []).filter(item=>item.receiptId===receipt.id);
-    refundable = [{method:'Credit',amount:receipt.total-collected.reduce((value,item)=>value+item.total,0)},
-      ...collectionMethods.map(method=>({method,amount:collected.filter(item=>item.method===method).reduce((value,item)=>value+item.total,0)}))];
-  }
-  // An advance is returned by the method the customer paid it with.
-  if (receipt.advances) refundable = tenders.map(method=>({method,amount:[...refundable,...receipt.advances]
-    .filter(item=>item.method===method).reduce((value,item)=>value+item.amount,0)}));
-  for (const tender of refundable) {
-    const already = previous.flatMap(receiptTenders).filter(p => p.method === tender.method)
-      .reduce((sum,p) => sum+p.amount,0);
-    const amount = Math.min(unallocated,tender.amount-already);
+  for (const tender of paymentBalances(state,receipt)) {
+    const amount = Math.min(unallocated,tender.amount);
     if (amount > 0) payments.push({ method:tender.method, amount });
     unallocated -= amount;
   }
@@ -675,7 +701,7 @@ export function drawerTotal(state, shift) {
   const cash = records => records.filter(record=>record.shiftId===shift.id).flatMap(receiptTenders)
     .filter(tender=>tender.method==='Cash').reduce((total, tender)=>total+tender.amount,0);
   return shift.opening + shift.movements.reduce((total, movement)=>total+movement.amount,0) +
-    cash(state.receipts) + cash(state.collections ?? []) + cash(state.advances ?? []) - cash(state.refunds ?? []);
+    cash(state.receipts) + cash(state.collections ?? []) + cash(state.advances ?? []) - cash(state.refunds ?? []) + cash(receiptPaymentChanges(state));
 }
 
 export function updateShift(state, action, amount, reason = '') {
