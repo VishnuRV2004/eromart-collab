@@ -51,6 +51,8 @@ export function addCombo(state,order,id,choices) {
   const lines=selected.map((product,index)=>{
     const start=position;position+=Math.max(product.price,1);
     return {id:'CB-'+groupId+'-'+index,productId:product.id,name:product.name,names:product.names,category:product.category,hsn:product.hsn,
+      ...(product.printName?{printName:product.printName}:{}),...(product.stockPerSale?{stockPerSale:product.stockPerSale}:{}),
+      ...(product.station?{station:product.station}:{}),...(product.station==='No kitchen ticket'?{noKitchen:true}:{}),
       price:share(position)-share(start),qty:1,sent:0,comboGroup:groupId,comboId:combo.id,comboName:combo.name,modifier:'Combo: '+combo.name,
       ...(product.taxBasisPoints===undefined?{}:{taxBasisPoints:product.taxBasisPoints})};
   });

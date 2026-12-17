@@ -146,7 +146,7 @@ export function mountTables(
                     name: line.name,
                     qty: line.sent,
                     price: line.price / 100,
-                    sent: true,
+                    sent: true,noKitchen:Boolean(line.noKitchen),
                   },
                 ]
               : []),
@@ -156,7 +156,7 @@ export function mountTables(
                     name: line.name,
                     qty: line.qty - line.sent,
                     price: line.price / 100,
-                    sent: false,
+                    sent: false,noKitchen:Boolean(line.noKitchen),
                   },
                 ]
               : []),
@@ -576,7 +576,7 @@ export function mountTables(
 
   function tile(t) {
     let o = t.order;
-    return `<article class="tile ${t.status}" tabindex="0" role="button" aria-label="Table ${esc(t.name)}, ${statuses[t.status]}" data-click="openTable('${t.id}')" ><div class="tiletop"><div class="tableicon">${ic("table")}</div>${tag(t)}</div><div class="tiletitle"><strong>Table ${esc(t.name)}</strong><span class="seats">${ic("users")}${o ? o.guests + "/" : ""}${t.seats}</span></div>${o ? `<div class="tilemeta">${esc(o.server)} · ${minutes(t)} min</div>` : t.reservation ? `<div class="tilemeta">${esc(t.reservation.name)} · ${esc(t.reservation.time.replace("T", " "))}</div>` : ""}<div class="tilebottom">${o ? `<span>${qty(t)} items${o.items.some((i) => !i.sent) ? " · KOT pending" : ""}</span><strong>${money(amount(t))}</strong>` : t.status === "available" ? "<span>Ready to seat</span><span>›</span>" : `<span>${t.status === "reserved" ? "Reserved for " + t.reservation?.guests + " guests" : t.status === "cleaning" ? "Awaiting reset" : "Out of service"}</span>`}</div></article>`;
+    return `<article class="tile ${t.status}" tabindex="0" role="button" aria-label="Table ${esc(t.name)}, ${statuses[t.status]}" data-click="openTable('${t.id}')" ><div class="tiletop"><div class="tableicon">${ic("table")}</div>${tag(t)}</div><div class="tiletitle"><strong>Table ${esc(t.name)}</strong><span class="seats">${ic("users")}${o ? o.guests + "/" : ""}${t.seats}</span></div>${o ? `<div class="tilemeta">${esc(o.server)} · ${minutes(t)} min</div>` : t.reservation ? `<div class="tilemeta">${esc(t.reservation.name)} · ${esc(t.reservation.time.replace("T", " "))}</div>` : ""}<div class="tilebottom">${o ? `<span>${qty(t)} items${o.items.some((i) => !i.sent&&!i.noKitchen) ? " · KOT pending" : ""}</span><strong>${money(amount(t))}</strong>` : t.status === "available" ? "<span>Ready to seat</span><span>›</span>" : `<span>${t.status === "reserved" ? "Reserved for " + t.reservation?.guests + " guests" : t.status === "cleaning" ? "Awaiting reset" : "Out of service"}</span>`}</div></article>`;
   }
 
   function openTable(id) {
@@ -590,7 +590,7 @@ export function mountTables(
     let b = `<div class="detailtop">${tag(t)}<button data-click="tableForm('${id}')">${ic("edit")}Edit table</button></div><div class="facts"><div><span>Seating capacity</span><strong>${t.seats} seats</strong></div><div><span>Table shape</span><strong>${t.shape === "round" ? "Round" : "Rectangular"}</strong></div>${o ? `<div><span>Guests</span><strong>${o.guests}</strong></div><div><span>Server</span><strong>${esc(o.server)}</strong></div><div><span>Order</span><strong>${esc(o.id)}</strong></div><div><span>Time occupied</span><strong>${minutes(t)} min</strong></div>` : ""}</div>`;
     let f = "";
     if (o) {
-      b += `<h3>Current order <span class="muted" style="font-weight:400;font-size:12px">· ${qty(t)} items</span></h3>${o.items.length ? o.items.map((i) => `<div class="orderline"><div>${esc(i.name)}<small>${i.qty} × ${money(i.price)} · ${i.sent ? "KOT sent" : "Not sent"}</small></div><strong>${money(i.qty * i.price)}</strong></div>`).join("") : '<p class="notice">No items added yet.</p>'}<div class="total"><span>Order total</span><span>${money(amount(t))}</span></div><div class="actions">${action("Open in billing", `openBilling('${id}')`, "billing")}${action("Add items", `addItems('${id}')`, "plus")}${action("Send KOT", `sendKot('${id}')`, "kitchen")}${action("Transfer order", `transferForm('${id}',false)`, "arrow")}${action("Merge orders", `transferForm('${id}',true)`, "merge")}${action("Split bill", `splitForm('${id}')`, "receipt")}${action("Edit guests / server", `seatForm('${id}',true)`, "users")}${action(t.status === "bill" ? "Resume service" : "Request bill", `requestBill('${id}')`, "receipt")}${!o.items.length ? action("Cancel empty order", `cancelOrder('${id}')`, "x", "danger") : ""}</div><div class="notice">Orders, kitchen tickets and payments use this register. Sent items are retained when orders are transferred or merged.</div>`;
+      b += `<h3>Current order <span class="muted" style="font-weight:400;font-size:12px">· ${qty(t)} items</span></h3>${o.items.length ? o.items.map((i) => `<div class="orderline"><div>${esc(i.name)}<small>${i.qty} × ${money(i.price)} · ${i.noKitchen ? "Kitchen not required" : i.sent ? "KOT sent" : "Not sent"}</small></div><strong>${money(i.qty * i.price)}</strong></div>`).join("") : '<p class="notice">No items added yet.</p>'}<div class="total"><span>Order total</span><span>${money(amount(t))}</span></div><div class="actions">${action("Open in billing", `openBilling('${id}')`, "billing")}${action("Add items", `addItems('${id}')`, "plus")}${action("Send KOT", `sendKot('${id}')`, "kitchen")}${action("Transfer order", `transferForm('${id}',false)`, "arrow")}${action("Merge orders", `transferForm('${id}',true)`, "merge")}${action("Split bill", `splitForm('${id}')`, "receipt")}${action("Edit guests / server", `seatForm('${id}',true)`, "users")}${action(t.status === "bill" ? "Resume service" : "Request bill", `requestBill('${id}')`, "receipt")}${!o.items.length ? action("Cancel empty order", `cancelOrder('${id}')`, "x", "danger") : ""}</div><div class="notice">Orders, kitchen tickets and payments use this register. Sent items are retained when orders are transferred or merged.</div>`;
       f =
         action("Close", "closeDrawer()", "x") +
         `<button class="primary" data-click="payment('${id}')">${ic("billing")} Settle bill</button>`;
@@ -755,7 +755,7 @@ export function mountTables(
   function payment(id) {
     let t = table(id);
     if (!t.order.items.length) return toast("Cannot settle an empty order.");
-    if (t.order.items.some((i) => !i.sent))
+    if (t.order.items.some((i) => !i.sent&&!i.noKitchen))
       return toast("Send pending KOT items before settlement.");
     modal(
       "Settle bill",

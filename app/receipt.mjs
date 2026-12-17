@@ -48,7 +48,7 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
     (receipt.cakeOrderNumber?'<div><dt>Cake order</dt><dd>'+text(receipt.cakeOrderNumber)+'</dd></div>':'')+
     (receipt.staff?'<div><dt>Cashier</dt><dd>'+text(receipt.staff)+'</dd></div>':'')+customer(receipt)+'</dl>'+
     '<table class="receipt-items"><thead><tr><th scope="col">Item / qty × rate</th><th scope="col">Amount (₹)</th></tr></thead><tbody>'+
-    receipt.lines.map(line=>'<tr><td><b class="receipt-item-name">'+text(line.name)+'</b><span class="receipt-item-detail">'+
+    receipt.lines.map(line=>'<tr><td><b class="receipt-item-name">'+text(line.printName||line.name)+'</b><span class="receipt-item-detail">'+
       line.qty+' × '+money(line.price)+(config.hsn?'<span class="receipt-hsn">HSN '+escape(line.hsn || '—')+'</span>':'')+
       '</span>'+(line.comboName?'<span class="receipt-item-detail">'+text('Meal: '+line.comboName)+'</span>':'')+(receipt.cakeDetails?'<span class="receipt-item-detail">'+text([receipt.cakeDetails.flavour,receipt.cakeDetails.eggless?'Eggless':'With egg',
         receipt.cakeDetails.message&&'Message: '+receipt.cakeDetails.message].filter(Boolean).join(' · '))+'</span>':'')+
@@ -90,7 +90,7 @@ export function kitchenReceipt(ticket, config={}) {
     '<div><dt>Order type</dt><dd>'+text(ticket.mode)+'</dd></div>'+
     (ticket.table?'<div><dt>Table</dt><dd>'+text(ticket.table)+'</dd></div>':'')+'</dl>'+
     '<table class="receipt-items receipt-kitchen"><thead><tr><th scope="col">Item</th><th scope="col">Qty</th></tr></thead><tbody>'+
-    ticket.lines.map(line=>'<tr><td><b class="receipt-item-name">'+text(line.name)+'</b>'+
+    ticket.lines.map(line=>'<tr><td><b class="receipt-item-name">'+text(line.printName||line.name)+'</b>'+
       (line.modifier?'<span class="receipt-item-detail">'+text(line.modifier)+'</span>':'')+
       (line.cancelled?'<span class="receipt-item-detail">'+line.cancelled+' cancelled</span>':'')+'</td><td>'+line.qty+'</td></tr>').join('')+
     '</tbody></table>'+(ticket.note?'<section class="receipt-note"><h3>Kitchen note</h3><p>'+text(ticket.note)+'</p></section>':'')+'</article>';

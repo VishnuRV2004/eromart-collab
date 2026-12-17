@@ -27,7 +27,7 @@ const starterPhotos=new Map([
   ["vanilla scoop","/images/vanilla-scoop.jpg"],
   ["ghee pongal","/images/ghee-pongal.jpg"]
 ]);
-export const starterPhoto=item=>starterPhotos.get(item.name?.trim().toLowerCase());
+export const starterPhoto=item=>item.hideStarterPhoto?undefined:starterPhotos.get(item.name?.trim().toLowerCase());
 const urls=new Map();
 let database;
 
@@ -84,6 +84,20 @@ function releasePhoto(id) {
 export async function deleteProductPhoto(id) {
   await photoStore('readwrite',store=>store.delete(id));
   releasePhoto(id);
+}
+
+// Restore the previous photo if the register cannot commit its matching metadata.
+export async function withProductPhoto(id,file,remove,action) {
+  if(!file&&!remove)return action();
+  const previous=await photoStore('readonly',store=>store.get(id));
+  try {
+    if(file)await storeProductPhoto(id,file);else await deleteProductPhoto(id);
+    return await action();
+  }catch(error){
+    await photoStore('readwrite',store=>previous?store.put(previous,id):store.delete(id));
+    releasePhoto(id);
+    throw error;
+  }
 }
 
 async function loadImage(image) {

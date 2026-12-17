@@ -223,7 +223,7 @@ export function requestDiningBill(state, id) {
   }
   if (!order.lines.length)
     throw new Error("Add items before requesting a bill.");
-  if (order.lines.some((line) => line.qty > line.sent))
+  if (order.lines.some((line) => !line.noKitchen && line.qty > line.sent))
     throw new Error("Send pending KOT items first.");
   order.billRequested = true;
 }
@@ -312,7 +312,7 @@ export function transferDiningOrder(state, id, targetId, merge = false) {
 }
 export function settleDiningBill(state, id, method) {
   const order = editableOrder(state, id);
-  if (order.lines.some((line) => line.qty > line.sent))
+  if (order.lines.some((line) => !line.noKitchen && line.qty > line.sent))
     throw new Error("Send pending KOT items before settlement.");
   return settle(
     state,
