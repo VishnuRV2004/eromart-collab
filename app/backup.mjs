@@ -80,6 +80,8 @@ export function restoredState(current,saved) {
 }
 
 // Remembers the chosen backup folder. Browsers only keep folder handles in IndexedDB.
+// The Android app (see android/) remembers its own folder instead.
+const android=globalThis.eromartAndroid;
 function folderStore(mode,action) {
   return new Promise((resolve,reject)=>{
     const open=indexedDB.open('eromart-backup',1);
@@ -93,9 +95,9 @@ function folderStore(mode,action) {
     };
   });
 }
-export const backupFolder=()=>folderStore('readonly',store=>store.get('folder'));
-export const rememberFolder=folder=>folderStore('readwrite',store=>store.put(folder,'folder'));
-export const forgetFolder=()=>folderStore('readwrite',store=>store.delete('folder'));
+export const backupFolder=()=>android?android.backupFolder():folderStore('readonly',store=>store.get('folder'));
+export const rememberFolder=async folder=>android?undefined:folderStore('readwrite',store=>store.put(folder,'folder'));
+export const forgetFolder=()=>android?android.forgetBackupFolder():folderStore('readwrite',store=>store.delete('folder'));
 
 // One file per day. Old files stay until the owner deletes them.
 export async function writeBackup(folder,name,text) {

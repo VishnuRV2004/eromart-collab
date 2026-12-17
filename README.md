@@ -28,6 +28,12 @@ A prepared cancellation or cooked return contributes to waste. It leaves raw sto
 
 In **Stock → Suppliers**, add your supplier, then create and approve an order under **Purchase orders**. Post each delivery with its supplier reference and the quantities received. An approved order starts affecting stock with its first delivery. Optional batch and expiry details stay with that delivery. Cancelling the remaining order quantity preserves units already received.
 
+## Run on Android
+
+The `android/` folder builds Eromart POS for phones and tablets with Android 8 or newer. The app contains the register, so it opens and bills without a network or the Node server. Printing uses Android's print dialog, exports and backups go to **Downloads/Eromart**, and **Settings → Backup and restore** can write a daily backup to a folder you choose.
+
+Bills stay in the app on that device. Uninstalling the app or clearing its storage deletes them, so turn on automatic backup. See [Android build and release](docs/android.md).
+
 ## Restaurant, bakery and customer ordering
 
 Eromart now connects the existing offline restaurant register to **Bakery planning**, **Customer orders**, the branded **/shop** customer site and **/online-admin** branch controls. Weekly batch plans preserve recipe versions and cost estimates; completion consumes ingredients by earliest usable expiry and produces finished stock. Make sheets and food labels print from the register. Customer orders, table requests, delivery zones, coupons and verified reviews use a server queue, then accepted orders follow normal POS/KOT/settlement and return handling.

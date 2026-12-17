@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eromart POS</string>
+    <string name="saved_to_downloads">Saved to Downloads/Eromart</string>
+    <string name="file_saved">File saved</string>
+    <string name="share">Share</string>
+    <string name="save_failed">The file could not be saved. Check the free space on this device.</string>
+    <string name="no_app">No app on this device can open this link.</string>
+    <string name="no_printing">Printing is not available on this device.</string>
+    <string name="needs_server">Connect your Eromart server in Settings › Owner sync to open this page.</string>
+    <string name="photo_credits">Photo credits</string>
+    <string name="ok">OK</string>
+    <string name="exit_hint">Press back again to leave Eromart</string>
+    <string name="webview_old_title">Update Android System WebView</string>
+    <string name="webview_old">Eromart needs a newer version of Android System WebView to work correctly. Update it in the Play Store, then reopen the app.</string>
+    <string name="webview_update">Open Play Store</string>
+    <string name="webview_missing">Android System WebView is missing or turned off. Turn it on in the device settings, then reopen Eromart.</string>
+</resources>

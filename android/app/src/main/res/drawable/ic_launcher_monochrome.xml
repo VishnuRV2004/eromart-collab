@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Traced from app/icons/eromart-mark.svg and centred in the adaptive icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.2"
+        android:scaleY="1.2"
+        android:translateX="-139.3"
+        android:translateY="-56.3">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M161,83.5C149,77 139.8,83.1 138.4,93c-1.2,8.5 4,15.8 14.6,18.9c-8.5,-5 -8,-13.7 -4.1,-19.9c2.5,-4.4 6.8,-7.9 12.1,-8.5Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M146,80c4,-6 12,-9 20,-8c11,0 18.8,9 17.8,20c-0.1,11 -9.2,20 -20.3,20c-7.5,0 -13.5,-4 -14.5,-12c2.5,2.4 6,3.4 10.1,2.7C167,101.3 172,94.2 170,86.9c-2,-8.6 -13.6,-11.2 -24,-6.9Z" />
+    </group>
+</vector>
