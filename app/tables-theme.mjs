@@ -31,4 +31,27 @@ export default `
 @container(max-width:420px){.topbar,.tools{width:100%}.topbar .tools{display:grid;grid-template-columns:minmax(0,1fr) auto}.search{grid-column:1/-1}.search input{width:100%}.tools select{width:100%}.tabs button{padding:8px}.header-actions{gap:6px}.header-actions button{padding:9px 10px}.header-right .legend{gap:6px 10px}.legend .count{padding-left:0!important;border:0!important}.metric{padding:11px}.metric .label{align-items:flex-start}.metric .label .dot{margin-top:5px}}
 @container(max-width:360px){.tiles{grid-template-columns:minmax(0,1fr)}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric:nth-child(3){border-right:1px solid var(--line)}.metric:nth-child(even){border-right:0}}
 @media(max-width:420px){.formgrid,.actions{grid-template-columns:minmax(0,1fr)}.full{grid-column:auto}.dialoghead,.dialogbody{padding:16px}.dialogfoot{padding:12px 16px}.overlay.center{padding:10px}}
+
+/* Take-order dialog follows the supplied quantity-stepper reference. */
+.modal.take-order{width:min(640px,100%);max-height:92dvh;overflow:hidden}
+.take-order .dialoghead{padding:18px 20px 14px;border:0;align-items:center;flex:none}
+.take-order .dialoghead h2{font-size:18px;letter-spacing:0}
+.take-order .dialoghead .sub{font-size:12px;margin-top:4px}
+.take-order .dialoghead .close{border:1px solid var(--line);border-radius:8px;min-width:42px;min-height:42px;justify-content:center;padding:8px}
+.take-order .dialoghead .close svg{width:16px;height:16px}
+.take-order .dialogbody{padding:0 20px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.take-search{display:grid;gap:8px;flex-shrink:0}.take-search input{width:100%;min-height:44px}
+.take-col{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;font-weight:600;padding:0 6px 6px;border-bottom:1px solid var(--line)}
+.take-list{overflow:auto;min-height:80px;flex:1;max-height:50vh;overscroll-behavior:contain;scrollbar-gutter:stable}
+.take-row{gap:10px;padding:10px 4px}.take-item{min-width:0;flex:1}.take-item strong{font-size:14px;overflow-wrap:anywhere}.take-item small{font-size:12px;margin-top:3px}
+.take-qty{display:flex;align-items:center;gap:4px;flex-shrink:0}.take-qty button{width:32px;height:36px;min-height:36px;padding:0;justify-content:center;font-size:18px;flex-shrink:0}
+.take-qty input{width:62px;min-width:0;text-align:center;padding:5px;min-height:36px;font-size:14px;appearance:textfield;-moz-appearance:textfield}.take-qty input::-webkit-inner-spin-button{appearance:none;-webkit-appearance:none;margin:0}
+.take-order .dialogfoot{padding:10px 20px 14px;border:0;display:block;flex:none}.take-footer{display:grid;gap:8px;min-width:0}.take-footer label{font-size:12px}.take-footer input{width:100%;min-height:36px}.take-footer .error:empty{display:none}
+.take-summary{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}.take-summary small{font-size:12px;color:var(--muted)}.take-summary strong{font-size:14px;overflow-wrap:anywhere;min-width:0}
+.take-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.take-actions button{white-space:normal;padding:7px 5px;font-size:12px;min-height:40px;justify-content:center;min-width:0;line-height:1.35}.take-actions svg{width:16px;height:16px}
+.take-list .empty{padding:20px 6px}
+@media(max-width:600px){.take-order .dialoghead{padding:14px 12px 12px}.take-order .dialogbody{padding:0 12px}.take-order .dialogfoot{padding:10px 12px 14px}.take-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.take-list{max-height:44vh}.take-qty input{width:48px}.take-item strong{font-size:13px}.take-qty button{width:30px}.take-summary strong{font-size:13px}}
+@media(max-height:520px){.take-order .dialoghead{padding-block:8px}.take-order .dialogbody{min-height:50px}.take-order .dialogfoot{padding-block:6px}.take-footer{gap:4px}.take-search{gap:4px}.take-summary small{font-size:11px}.take-actions button{min-height:34px}}
+
+@media(max-height:520px){.modal.take-order{display:block;overflow-y:auto;max-height:94dvh}.take-order .dialogbody{display:block;overflow:visible;min-height:0}.take-list{height:150px;min-height:100px;max-height:45dvh}}
 `;

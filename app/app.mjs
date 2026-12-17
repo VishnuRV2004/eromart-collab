@@ -1427,7 +1427,9 @@ function render() {
   if (page==='Floor') disposeTables=mountTables(document.querySelector('#tables-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:tablePreferences,
     onBilling:orderId=>{selectedId=orderId;mode='Dine-in';navigate('Register');},
-    onReceipt:receipt=>status('Payment recorded for '+receipt.id)
+    onReceipt:receipt=>status('Payment recorded for '+receipt.id),
+    onPrintEstimate:printDiningEstimate,
+    onPrintKot:ticket=>print(kitchenReceipt(ticket,{...state.receiptSettings,...state.gst}))
   });
   if(page==='Customers')disposeCustomers=mountCustomers(document.querySelector('#customers-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:customerPreferences,
@@ -1513,17 +1515,23 @@ function print(content) {
   printout.innerHTML=content;
   window.print();
 }
-function printUnpaidBilling(content) {
+function printDiningEstimate(order) {
+  const totals=amount(order,state.taxBasisPoints);
+  const content='<div class="row"><h2>'+escape(state.receiptSettings?.name??'EROMART')+'</h2><strong>ESTIMATE</strong></div><p>Dine-in · Table '+escape(state.dining?.tables.find(row=>row.id===order.table)?.name??order.table)+' · '+(order.guests??1)+' guests · '+escape(order.server??'Counter staff')+'</p><table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>'+order.lines.map(line=>'<tr><td>'+escape(line.printName||line.name)+'</td><td>'+line.qty+'</td><td>'+money(line.price)+'</td><td>'+money(line.price*line.qty)+'</td></tr>').join('')+'</tbody></table><div class="stack"><div class="row"><span>Subtotal</span><strong>'+money(totals.subtotal)+'</strong></div><div class="row"><span>Discount</span><strong>'+money(totals.discount??0)+'</strong></div><div class="row"><span>Tax</span><strong>'+money(totals.tax)+'</strong></div><div class="row total"><span>Estimated total</span><strong>'+money(totals.total)+'</strong></div></div><p>'+escape(order.note)+'</p><p>Estimate only · Not a paid receipt</p>';
+  printUnpaidBilling(content,true);
+}
+function printUnpaidBilling(content, estimate=false) {
   document.querySelector('iframe[data-billing-print]')?.remove();
   const frame=document.createElement('iframe');
-  frame.dataset.billingPrint='true';frame.title='Unpaid customer bill';
+  frame.dataset.billingPrint='true';frame.title=estimate?'Order estimate':'Unpaid customer bill';
   frame.style.cssText='position:fixed;left:-100000px;top:0;width:800px;height:900px;border:0';
   document.body.append(frame);
   const doc=frame.contentDocument;
   const configured=state.receiptSettings?.paper??'80 mm',paper=configured.includes('58')?'58mm':configured==='A4'?'A4':'80mm';
   doc.open();doc.write('<!doctype html><html><head><meta charset="utf-8"><title>Unpaid bill</title><style>@page{size:'+(paper==='A4'?'A4':'auto')+';margin:4mm}body{max-width:'+(paper==='A4'?'none':paper==='58mm'?'50mm':'72mm')+';margin:0;font:12px/1.45 Segoe UI,Arial,sans-serif;color:#18263b}h2{font-size:18px;margin:0}.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.stack{display:grid;gap:7px}.divider{border-top:1px solid #e2e6ed;margin:12px 0}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:7px 2px;text-align:left;border-bottom:1px solid #e2e6ed}td:last-child,th:last-child{text-align:right}.total{font-size:15px;font-weight:bold}.paystatus{font-weight:bold}small{font-size:11px}*{overflow-wrap:anywhere}button{display:none}</style></head><body>'+content+'</body></html>');doc.close();
+  doc.title=estimate?'Order estimate':'Unpaid bill';
   const billingRoot=document.querySelector('#billing-workspace')?.shadowRoot;
-  const restore=billingRoot?.activeElement??billingRoot?.querySelector('[data-billing="payment"]')??document.activeElement;
+  const restore=document.activeElement?.shadowRoot?.activeElement??billingRoot?.querySelector('[data-billing="payment"]')??document.activeElement;
   frame.contentWindow.addEventListener('afterprint',()=>{frame.remove();restore?.isConnected&&restore.focus({preventScroll:true});},{once:true});
   frame.contentWindow.focus();frame.contentWindow.print();
 }

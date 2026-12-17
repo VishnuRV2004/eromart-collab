@@ -11,20 +11,30 @@ import {
   reserveDiningTable,
   cancelDiningReservation,
   seatDiningTable,
-  addDiningItems,
+  previewDiningTake,
+  saveDiningTake,
+  setDiningBillingEntry,
   sendDiningKot,
   requestDiningBill,
   cancelEmptyDiningOrder,
   transferDiningOrder,
-  settleDiningBill,
   moveDiningTable,
 } from "./tables-model.mjs";
 import { amount as orderAmount } from "./pos.mjs";
+import { billingAvailability } from "./billing-model.mjs";
 
 // Shadow styles preserve the supplied Tables theme without affecting the existing navigation.
 export function mountTables(
   host,
-  { getState, commit, onBilling, onReceipt, preferences = {} },
+  {
+    getState,
+    commit,
+    onBilling,
+    onReceipt,
+    onPrintEstimate,
+    onPrintKot,
+    preferences = {},
+  },
 ) {
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML =
@@ -43,6 +53,8 @@ export function mountTables(
       '<path d="M6 15a5 5 0 1 1 2-9 5 5 0 0 1 8 0 5 5 0 1 1 2 9v5H6zM6 17h12"/>',
     receipt:
       '<path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM8 9h8m-8 4h8"/>',
+    print:
+      '<rect x="6" y="3" width="12" height="5"/><rect x="4" y="8" width="16" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
     chart: '<path d="M4 20v-7m5 7V9m5 11V4m5 16V7"/>',
     user: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
     users:
@@ -119,9 +131,9 @@ export function mountTables(
   const tag = (table) =>
     `<span class="tag ${table.status}"><span class="dot"></span>${statuses[table.status]}</span>`;
   const cancel = '<button data-click="closeModal()">Cancel</button>';
-  const action = (name, command, i = "arrow", cls = "") =>
-    `<button class="${cls}" data-click="${command}">${ic(i)}${name}</button>`;
-  let drawerFocus, modalFocus;
+  const action = (name, command, i = "arrow", cls = "", attributes = "") =>
+    `<button class="${cls}" data-click="${command}" ${attributes}>${ic(i)}${name}</button>`;
+  let drawerFocus, modalFocus, takeDraft;
   function project() {
     const state = getState();
     db = structuredClone(diningRoom(state));
@@ -135,6 +147,7 @@ export function mountTables(
         table.order = {
           id: "BILL-" + order.number,
           realId: order.id,
+          billingEntry: order.billingEntry,
           guests: order.guests ?? 1,
           server: order.server ?? "Counter staff",
           start: Date.parse(order.createdAt),
@@ -146,7 +159,8 @@ export function mountTables(
                     name: line.name,
                     qty: line.sent,
                     price: line.price / 100,
-                    sent: true,noKitchen:Boolean(line.noKitchen),
+                    sent: true,
+                    noKitchen: Boolean(line.noKitchen),
                   },
                 ]
               : []),
@@ -156,7 +170,8 @@ export function mountTables(
                     name: line.name,
                     qty: line.qty - line.sent,
                     price: line.price / 100,
-                    sent: false,noKitchen:Boolean(line.noKitchen),
+                    sent: false,
+                    noKitchen: Boolean(line.noKitchen),
                   },
                 ]
               : []),
@@ -183,7 +198,7 @@ export function mountTables(
   }
   function err(message) {
     const error = $("error");
-    if (error) {
+    if (error && !$("modalOverlay").hidden) {
       error.setAttribute("role", "alert");
       error.textContent = message;
     } else toast(message);
@@ -203,6 +218,8 @@ export function mountTables(
   }
   function closeModal() {
     $("modalOverlay").hidden = true;
+    root.querySelector(".modal").classList.remove("take-order");
+    takeDraft = undefined;
     updateInert();
     if (modalFocus?.isConnected) modalFocus.focus();
     else if (!$("drawerOverlay").hidden)
@@ -210,6 +227,7 @@ export function mountTables(
     else root.querySelector(".header-actions button")?.focus();
   }
   function modal(title, sub, body, foot) {
+    root.querySelector(".modal").classList.remove("take-order");
     modalFocus = root.activeElement;
     $("modalTitle").textContent = title;
     $("modalSub").textContent = sub || "";
@@ -233,6 +251,15 @@ export function mountTables(
     if (!editPlan) openTable(id);
   }
   function openBilling(id) {
+    const order = tableOrder(getState(), id);
+    if (order && !order.billingEntry && !order.billRequested)
+      commit((state) =>
+        setDiningBillingEntry(
+          state,
+          id,
+          order.lines.length ? "order" : "direct",
+        ),
+      );
     closeModal();
     closeDrawer();
     onBilling(tableOrder(getState(), id)?.id);
@@ -282,20 +309,25 @@ export function mountTables(
     closeModal();
     closeDrawer();
   }
-  function startOrder(id, edit) {
+  function startOrder(id, edit, entry = "order") {
     saveChange(
-      (state) =>
-        seatDiningTable(
+      (state) => {
+        const order = seatDiningTable(
           state,
           id,
           Number($("guests").value),
           $("server").value,
           edit,
-        ),
+        );
+        if (!edit) order.billingEntry = entry;
+      },
       edit ? "Service details updated" : "Dine-in order opened",
     );
     closeModal();
-    if (!edit) addItems(id);
+    if (!edit) {
+      if (entry === "direct") openBilling(id);
+      else addItems(id);
+    }
   }
   function saveReserve(id) {
     saveChange(
@@ -317,27 +349,115 @@ export function mountTables(
     );
     closeModal();
   }
-  function saveItems(id) {
-    const items = menu.map((row, i) => ({
-      id: row[2],
-      qty: Number($("m" + i).value),
-    }));
-    if (
-      items.some(
-        (row) => !Number.isInteger(row.qty) || row.qty < 0 || row.qty > 99,
-      )
-    )
-      throw new Error("Enter valid quantities (0–99).");
-    saveChange(
-      (state) =>
-        addDiningItems(
-          state,
-          id,
-          items.filter((row) => row.qty > 0),
-        ),
-      "Items added · KOT pending",
+  function takeItems() {
+    if (!takeDraft) throw new Error("Reopen Take order.");
+    return [...takeDraft.quantities].map(([id, qty]) => ({ id, qty }));
+  }
+  function takePreview() {
+    for (const [index, row] of menu.entries()) {
+      const input = $("m" + index),
+        qty = takeDraft.quantities.get(row[2]) ?? 0;
+      if (!Number.isInteger(qty) || qty < 0 || qty > Number(input.max))
+        throw new Error(
+          "Enter a whole quantity from 0 to " +
+            input.max +
+            " for " +
+            row[0] +
+            ".",
+        );
+    }
+    return previewDiningTake(
+      getState(),
+      takeDraft.table,
+      takeItems(),
+      $("takeNote").value,
+      takeDraft.orderId,
+    );
+  }
+  function updateTake() {
+    try {
+      const preview = takePreview();
+      $("takeCount").textContent =
+        preview.count +
+        (preview.count === 1 ? " item in order" : " items in order");
+      $("takeTotal").textContent =
+        "Estimated total " + money(preview.totals.total / 100);
+      $("takeEstimate").disabled = !preview.count;
+      $("takeSave").disabled = !preview.count;
+      $("takeSend").disabled = $("takePrint").disabled = !preview.pending;
+      $("error").textContent = "";
+    } catch (error) {
+      $("error").textContent = error.message;
+      for (const id of ["takeEstimate", "takeSave", "takeSend", "takePrint"])
+        $(id).disabled = true;
+      $("takeTotal").textContent = "Check quantities";
+    }
+    for (const [index, row] of menu.entries()) {
+      const input = $("m" + index);
+      if (!input) continue;
+      const qty = takeDraft.quantities.get(row[2]) ?? 0,
+        max = Number(input.max);
+      root.querySelector(`[data-take-minus="${index}"]`).disabled =
+        !Number.isInteger(qty) || qty <= 0;
+      root.querySelector(`[data-take-plus="${index}"]`).disabled =
+        Number.isInteger(qty) && qty >= max;
+    }
+  }
+  function takeQuantity(index, value) {
+    const product = menu[index];
+    if (!product || !takeDraft) return;
+    const text = String(value).trim(),
+      qty = /^\d+$/.test(text) ? Number(text) : NaN;
+    takeDraft.quantities.set(product[2], qty);
+    if (!Number.isInteger(qty) || qty < 0 || qty > Number($("m" + index).max)) {
+      $("error").textContent =
+        "Enter a whole quantity from 0 to " +
+        $("m" + index).max +
+        " for " +
+        product[0] +
+        ".";
+      for (const id of ["takeEstimate", "takeSave", "takeSend", "takePrint"])
+        $(id).disabled = true;
+      return;
+    }
+    updateTake();
+  }
+  function adjustTake(index, delta) {
+    const input = $("m" + index),
+      current = takeDraft?.quantities.get(menu[index]?.[2]);
+    if (!input) return;
+    input.value = String(
+      Math.min(
+        Number(input.max),
+        Math.max(0, (Number.isInteger(current) ? current : 0) + delta),
+      ),
+    );
+    takeQuantity(index, input.value);
+  }
+  function estimateTake() {
+    const preview = takePreview();
+    if (!preview.count) throw new Error("Add items first.");
+    onPrintEstimate?.(preview.order);
+  }
+  function commitTake(send = false, printTicket = false) {
+    takePreview();
+    const draft = takeDraft;
+    const result = commit((state) =>
+      saveDiningTake(
+        state,
+        draft.table,
+        takeItems(),
+        $("takeNote").value,
+        send,
+        draft.orderId,
+      ),
     );
     closeModal();
+    project();
+    render();
+    if (selected && !$("drawerOverlay").hidden) openTable(selected);
+    toast(send ? "KOT sent to kitchen" : "Order saved · KOT pending");
+    if (printTicket && result.ticket) onPrintKot?.(result.ticket);
   }
   function sendKot(id) {
     let ticket;
@@ -366,14 +486,6 @@ export function mountTables(
     );
     closeModal();
     openTable(destination);
-  }
-  function settle(id) {
-    let receipt;
-    saveChange((state) => {
-      receipt = settleDiningBill(state, id, $("paymethod").value);
-    }, "Payment recorded · table needs cleaning");
-    closeModal();
-    onReceipt?.(receipt);
   }
   function bindDrag() {
     root.querySelectorAll(".planitem").forEach((el) => {
@@ -576,7 +688,7 @@ export function mountTables(
 
   function tile(t) {
     let o = t.order;
-    return `<article class="tile ${t.status}" tabindex="0" role="button" aria-label="Table ${esc(t.name)}, ${statuses[t.status]}" data-click="openTable('${t.id}')" ><div class="tiletop"><div class="tableicon">${ic("table")}</div>${tag(t)}</div><div class="tiletitle"><strong>Table ${esc(t.name)}</strong><span class="seats">${ic("users")}${o ? o.guests + "/" : ""}${t.seats}</span></div>${o ? `<div class="tilemeta">${esc(o.server)} · ${minutes(t)} min</div>` : t.reservation ? `<div class="tilemeta">${esc(t.reservation.name)} · ${esc(t.reservation.time.replace("T", " "))}</div>` : ""}<div class="tilebottom">${o ? `<span>${qty(t)} items${o.items.some((i) => !i.sent&&!i.noKitchen) ? " · KOT pending" : ""}</span><strong>${money(amount(t))}</strong>` : t.status === "available" ? "<span>Ready to seat</span><span>›</span>" : `<span>${t.status === "reserved" ? "Reserved for " + t.reservation?.guests + " guests" : t.status === "cleaning" ? "Awaiting reset" : "Out of service"}</span>`}</div></article>`;
+    return `<article class="tile ${t.status}" tabindex="0" role="button" aria-label="Table ${esc(t.name)}, ${statuses[t.status]}" data-click="openTable('${t.id}')" ><div class="tiletop"><div class="tableicon">${ic("table")}</div>${tag(t)}</div><div class="tiletitle"><strong>Table ${esc(t.name)}</strong><span class="seats">${ic("users")}${o ? o.guests + "/" : ""}${t.seats}</span></div>${o ? `<div class="tilemeta">${esc(o.server)} · ${minutes(t)} min</div>` : t.reservation ? `<div class="tilemeta">${esc(t.reservation.name)} · ${esc(t.reservation.time.replace("T", " "))}</div>` : ""}<div class="tilebottom">${o ? `<span>${qty(t)} items${o.items.some((i) => !i.sent && !i.noKitchen) ? " · KOT pending" : ""}</span><strong>${money(amount(t))}</strong>` : t.status === "available" ? "<span>Ready to seat</span><span>›</span>" : `<span>${t.status === "reserved" ? "Reserved for " + t.reservation?.guests + " guests" : t.status === "cleaning" ? "Awaiting reset" : "Out of service"}</span>`}</div></article>`;
   }
 
   function openTable(id) {
@@ -585,12 +697,15 @@ export function mountTables(
     if ($("drawerOverlay").hidden) drawerFocus = root.activeElement;
     selected = id;
     let o = t.order;
+    const pendingKot = tableOrder(getState(), id)?.lines.some(
+      (line) => !line.service && !line.noKitchen && line.qty > line.sent,
+    );
     $("drawerHead").innerHTML =
       `<div><div class="crumb">${esc(sec(t.section))}</div><h2>Table ${esc(t.name)}</h2></div><button class="close" data-click="closeDrawer()" aria-label="Close">${ic("x")}</button>`;
     let b = `<div class="detailtop">${tag(t)}<button data-click="tableForm('${id}')">${ic("edit")}Edit table</button></div><div class="facts"><div><span>Seating capacity</span><strong>${t.seats} seats</strong></div><div><span>Table shape</span><strong>${t.shape === "round" ? "Round" : "Rectangular"}</strong></div>${o ? `<div><span>Guests</span><strong>${o.guests}</strong></div><div><span>Server</span><strong>${esc(o.server)}</strong></div><div><span>Order</span><strong>${esc(o.id)}</strong></div><div><span>Time occupied</span><strong>${minutes(t)} min</strong></div>` : ""}</div>`;
     let f = "";
     if (o) {
-      b += `<h3>Current order <span class="muted" style="font-weight:400;font-size:12px">· ${qty(t)} items</span></h3>${o.items.length ? o.items.map((i) => `<div class="orderline"><div>${esc(i.name)}<small>${i.qty} × ${money(i.price)} · ${i.noKitchen ? "Kitchen not required" : i.sent ? "KOT sent" : "Not sent"}</small></div><strong>${money(i.qty * i.price)}</strong></div>`).join("") : '<p class="notice">No items added yet.</p>'}<div class="total"><span>Order total</span><span>${money(amount(t))}</span></div><div class="actions">${action("Open in billing", `openBilling('${id}')`, "billing")}${action("Add items", `addItems('${id}')`, "plus")}${action("Send KOT", `sendKot('${id}')`, "kitchen")}${action("Transfer order", `transferForm('${id}',false)`, "arrow")}${action("Merge orders", `transferForm('${id}',true)`, "merge")}${action("Split bill", `splitForm('${id}')`, "receipt")}${action("Edit guests / server", `seatForm('${id}',true)`, "users")}${action(t.status === "bill" ? "Resume service" : "Request bill", `requestBill('${id}')`, "receipt")}${!o.items.length ? action("Cancel empty order", `cancelOrder('${id}')`, "x", "danger") : ""}</div><div class="notice">Orders, kitchen tickets and payments use this register. Sent items are retained when orders are transferred or merged.</div>`;
+      b += `<h3>Current order <span class="muted" style="font-weight:400;font-size:12px">· ${qty(t)} items</span></h3>${o.items.length ? o.items.map((i) => `<div class="orderline"><div>${esc(i.name)}<small>${i.qty} × ${money(i.price)} · ${i.noKitchen ? "Kitchen not required" : i.sent ? "KOT sent" : "Not sent"}</small></div><strong>${money(i.qty * i.price)}</strong></div>`).join("") : '<p class="notice">No items added yet.</p>'}<div class="total"><span>Order total</span><span>${money(amount(t))}</span></div><div class="actions">${action(o.billingEntry === "direct" ? "Direct bill" : "Open billing", `openBilling('${id}')`, "billing")}${t.status !== "bill" && (o.billingEntry !== "direct" || !o.items.length) ? action("Take order", `addItems('${id}')`, "plus") : ""}${action("Send KOT", `sendKot('${id}')`, "kitchen", "", pendingKot && t.status !== "bill" ? "" : "disabled")}${action("Transfer order", `transferForm('${id}',false)`, "arrow")}${action("Merge orders", `transferForm('${id}',true)`, "merge")}${action("Split bill", `splitForm('${id}')`, "receipt")}${action("Edit guests / server", `seatForm('${id}',true)`, "users")}${action(t.status === "bill" ? "Resume service" : "Request bill", `requestBill('${id}')`, "receipt")}${!o.items.length ? action("Cancel empty order", `cancelOrder('${id}')`, "x", "danger") : ""}</div><div class="notice">Orders, kitchen tickets and payments use this register. Sent items are retained when orders are transferred or merged.</div>`;
       f =
         action("Close", "closeDrawer()", "x") +
         `<button class="primary" data-click="payment('${id}')">${ic("billing")} Settle bill</button>`;
@@ -664,7 +779,9 @@ export function mountTables(
       `Table ${t.name} · ${t.seats} seats`,
       `<div class="formgrid"><div class="field"><label for="guests">Guests *</label><input type="number" id="guests" min="1" max="${t.seats}" value="${t.order?.guests || t.reservation?.guests || 1}"></div><div class="field"><label for="server">Assigned server</label><select id="server">${["Arun", "Meena", "Kavya", "Counter staff"].map((s) => `<option ${t.order?.server === s ? "selected" : ""}>${s}</option>`).join("")}</select></div></div><div class="error" id="error"></div>`,
       cancel +
-        `<button class="primary" data-click="startOrder('${id}',${edit})">${edit ? "Save changes" : "Open order"}</button>`,
+        (edit
+          ? `<button class="primary" data-click="startOrder('${id}',true)">Save changes</button>`
+          : `<button data-click="startOrder('${id}',false,'direct')">${ic("billing")}Direct bill</button><button class="primary" data-click="startOrder('${id}',false,'order')">Take order</button>`),
     );
   }
   function reserveForm(id) {
@@ -690,13 +807,37 @@ export function mountTables(
   }
 
   function addItems(id) {
+    const order = tableOrder(getState(), id);
+    if (!order) throw new Error("Start the table order first.");
+    if (order.billRequested || order.gateway)
+      throw new Error(
+        "Reopen the bill or resolve payment before taking more items.",
+      );
+    if (order.billingEntry === "direct" && order.lines.length)
+      throw new Error("Continue this direct-billing order in Billing.");
+    takeDraft = { table: id, orderId: order.id, quantities: new Map() };
     modal(
       "Add order items",
-      "Menu · Table " + table(id).name,
-      `<div class="field"><label for="menusearch">Search menu</label><input id="menusearch" placeholder="Search food and drinks" data-input="filterMenu(this.value)"></div><div id="menulist">${menu.map(([n, p], i) => `<div class="menuitem" data-name="${esc(n.toLowerCase())}"><div><strong>${esc(n)}</strong><small>${money(p)}</small></div><input aria-label="Quantity for ${esc(n)}" type="number" min="0" max="99" value="0" id="m${i}"></div>`).join("")}</div><div id="error" class="error"></div>`,
-      cancel +
-        `<button class="primary" data-click="saveItems('${id}')">Add to order</button>`,
+      `Table ${table(id).name} · ${order.guests ?? 1} guests · ${order.server || "Counter staff"}`,
+      `<div class="take-search"><input id="menusearch" aria-label="Search menu" placeholder="Search food and drinks" data-input="filterMenu(this.value)"><div class="take-col"><span>Item / Rate</span><span>Qty to add</span></div></div><div id="menulist" class="take-list">${
+        menu
+          .map(([name, price, productId], index) => {
+            const product = getState().menu.find((row) => row.id === productId),
+              maximum = Math.min(
+                99,
+                billingAvailability(getState(), product, order) ?? 99,
+              );
+            const ordered = order.lines
+              .filter((row) => (row.productId ?? row.id) === productId)
+              .reduce((sum, row) => sum + row.qty, 0);
+            return `<div class="menuitem take-row" data-name="${esc((name + " " + productId + " " + (product.barcode || "")).toLowerCase())}"><div class="take-item"><strong>${esc(name)}</strong><small>${money(price)}${ordered ? " · " + ordered + " ordered" : ""}</small></div><div class="take-qty"><button type="button" data-take-minus="${index}" data-click="adjustTake(${index},-1)" aria-label="Decrease ${esc(name)}" disabled>−</button><input aria-label="Quantity for ${esc(name)}" type="number" min="0" max="${maximum}" step="1" inputmode="numeric" value="0" id="m${index}" data-input="takeQuantity(${index},this.value)"><button type="button" data-take-plus="${index}" data-click="adjustTake(${index},1)" aria-label="Increase ${esc(name)}" ${maximum ? "" : "disabled"}>+</button></div></div>`;
+          })
+          .join("") || '<div class="empty">No matching items.</div>'
+      }<div id="takeEmpty" class="empty" hidden>No matching items.</div></div>`,
+      `<div class="take-footer"><label for="takeNote">Kitchen note</label><input id="takeNote" maxlength="180" placeholder="Optional" value="${esc(order.note)}" data-input="updateTake()"><div class="take-summary"><small id="takeCount" aria-live="polite"></small><strong id="takeTotal" aria-live="polite"></strong></div><div id="error" class="error" role="alert"></div><div class="take-actions"><button id="takeEstimate" data-click="estimateTake()">${ic("print")}Estimated bill</button><button id="takeSave" data-click="commitTake(false,false)">Save order</button><button id="takeSend" data-click="commitTake(true,false)">Send KOT</button><button id="takePrint" class="primary" data-click="commitTake(true,true)">${ic("print")}Send &amp; print KOT</button></div></div>`,
     );
+    root.querySelector(".modal").classList.add("take-order");
+    updateTake();
   }
   function filterMenu(q) {
     root
@@ -706,6 +847,10 @@ export function mountTables(
           (x.style.display = x.dataset.name.includes(q.toLowerCase())
             ? "flex"
             : "none"),
+      );
+    if ($("takeEmpty"))
+      $("takeEmpty").hidden = [...root.querySelectorAll(".menuitem")].some(
+        (row) => row.style.display !== "none",
       );
   }
   function transferForm(id, merge) {
@@ -753,17 +898,7 @@ export function mountTables(
       `<div class="total"><span>Total</span><span>${money(total / 100)}</span></div><div class="notice">${n - rem} share(s) × ${money(base / 100)}${rem ? "<br>" + rem + " share(s) × " + money((base + 1) / 100) : ""}</div>`;
   }
   function payment(id) {
-    let t = table(id);
-    if (!t.order.items.length) return toast("Cannot settle an empty order.");
-    if (t.order.items.some((i) => !i.sent&&!i.noKitchen))
-      return toast("Send pending KOT items before settlement.");
-    modal(
-      "Settle bill",
-      "Table " + t.name + " · " + t.order.id,
-      `<div class="total"><span>Amount payable</span><span>${money(amount(t))}</span></div><div class="field"><label for="paymethod">Payment method</label><select id="paymethod"><option>Cash</option><option>UPI</option><option>Card</option></select></div><div class="notice">Record an approved payment in this register. After settlement, the table will be marked for cleaning and the receipt will be available in Receipts.</div>`,
-      cancel +
-        `<button class="primary" data-click="settle('${id}')">Confirm payment</button>`,
-    );
+    openBilling(id);
   }
 
   const commands = {
@@ -800,12 +935,15 @@ export function mountTables(
     startOrder,
     saveReserve,
     confirmCancelReserve,
-    saveItems,
+    takeQuantity,
+    adjustTake,
+    updateTake,
+    estimateTake,
+    commitTake,
     sendKot,
     requestBill,
     cancelOrder,
     doTransfer,
-    settle,
   };
   function invoke(expression, event) {
     const match = /^(\w+)\((.*)\)$/.exec(expression);
@@ -848,10 +986,12 @@ export function mountTables(
               : !$("drawerOverlay").hidden
                 ? $("drawerOverlay")
                 : root;
-            const replacement = [...surface.querySelectorAll("[data-click]")]
-              .find((el) => el.getAttribute("data-click") === command);
-            (replacement || surface.querySelector(".close,button"))
-              ?.focus({ preventScroll: true });
+            const replacement = [
+              ...surface.querySelectorAll("[data-click]"),
+            ].find((el) => el.getAttribute("data-click") === command);
+            (replacement || surface.querySelector(".close,button"))?.focus({
+              preventScroll: true,
+            });
           }
         } catch (error) {
           err(error.message);
@@ -865,6 +1005,45 @@ export function mountTables(
       }
     });
   root.addEventListener("keydown", (event) => {
+    if (takeDraft && !$("modalOverlay").hidden) {
+      if (
+        event.key === "Escape" &&
+        event.target.id === "menusearch" &&
+        event.target.value
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.target.value = "";
+        filterMenu("");
+        return;
+      }
+      if (
+        (event.key === "Enter" || event.key === "ArrowDown") &&
+        event.target.id === "menusearch"
+      ) {
+        event.preventDefault();
+        const first = [...root.querySelectorAll(".take-row")].find(
+          (row) => row.style.display !== "none",
+        );
+        const input = first?.querySelector("input");
+        if (input) {
+          if (event.key === "Enter")
+            first.querySelector("[data-take-plus]")?.click();
+          input.focus();
+          input.select();
+        }
+        return;
+      }
+      if (event.key === "Enter" && event.target.matches("input")) {
+        event.preventDefault();
+        return;
+      }
+      if (event.key === "/" && !event.target.matches("input,textarea,select")) {
+        event.preventDefault();
+        $("menusearch").focus();
+        return;
+      }
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       if (!$("modalOverlay").hidden) closeModal();
@@ -949,7 +1128,11 @@ export function mountTables(
   render();
   const timer = setInterval(() => {
     if (!host.isConnected) return;
-    if (!root.activeElement?.matches("input,select,textarea") && !editPlan) {
+    if (
+      $("modalOverlay").hidden &&
+      !root.activeElement?.matches("input,select,textarea") &&
+      !editPlan
+    ) {
       project();
       renderContent();
     }

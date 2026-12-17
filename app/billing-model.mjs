@@ -72,6 +72,7 @@ export function addBillingItem(state, id, productId) {
   const order = billingOrder(state, id, true),
     product = state.menu.find((row) => row.id === productId);
   if (!product) throw new Error("This product is unavailable.");
+  if (order.mode === "Dine-in") order.billingEntry ??= "direct";
   addLine(order, product);
   if (order.billingTaxOverride !== undefined)
     order.lines.find((row) => row.id === product.id).taxBasisPoints =
@@ -156,6 +157,7 @@ export function sendBillingKot(state, id) {
     throw new Error(
       "Resolve payment or reopen this bill before sending items.",
     );
+  if (!order.external) checkOrderStock(state, order);
   return makeTicket(state, order);
 }
 export function cancelBillingSent(state, id, lineId, qty, reason) {
@@ -209,6 +211,13 @@ export function issueBillingBill(state, id) {
   if (!order.lines.length) throw new Error("Add items before billing.");
   if (order.mode !== "Dine-in")
     throw new Error("Take payment directly for this order type.");
+  if (
+    order.billingEntry === "order" &&
+    order.lines.some((line) => !line.noKitchen && line.qty > line.sent)
+  )
+    throw new Error(
+      "Send pending KOT items before printing this take-order bill.",
+    );
   checkOrderStock(state, order);
   if (!order.billRequested) {
     order.billRequested = true;
@@ -247,6 +256,14 @@ export function payBillingOrder(
     throw new Error("The bill total changed. Review the payment again.");
   if (order.mode === "Dine-in" && !order.billRequested)
     throw new Error("Print the unpaid bill before recording payment.");
+  if (
+    order.mode === "Dine-in" &&
+    order.billingEntry === "order" &&
+    order.lines.some((line) => !line.noKitchen && line.qty > line.sent)
+  )
+    throw new Error(
+      "Send pending KOT items before settling this take-order bill.",
+    );
   const customer = state.customers.find((row) => row.id === order.customerId);
   if (
     order.mode === "Delivery" &&
@@ -286,6 +303,8 @@ export function payBillingOrder(
   receipt.note = order.note;
   receipt.guests = order.guests;
   receipt.server = order.server;
+  if (order.mode === "Dine-in")
+    receipt.billingEntry = order.billingEntry ?? "direct";
   receipt.customerAddress = order.deliveryAddress || customer?.address || "";
   return receipt;
 }
