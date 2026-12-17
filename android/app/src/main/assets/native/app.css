@@ -1,0 +1,55 @@
+/* Styles only the Android app uses. bridge.js adds them after the register's own styles. */
+@media screen {
+  html { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  .sidebar, .page-heading, button { -webkit-user-select: none; user-select: none; }
+}
+
+/* display would otherwise win over the hidden attribute. */
+.android-bill-bar, .android-bill-bar[hidden] { display: none; }
+
+/* Below this width the register stacks the bill under the menu. */
+@media screen and (max-width: 850px) {
+  .android-bill-bar:not([hidden]) {
+    position: fixed; inset: auto 12px 12px 101px; z-index: 3; min-height: 52px; padding: 0 18px;
+    display: flex; align-items: center; justify-content: space-between;
+    border: 0; border-radius: 14px; background: var(--navy, #18365f); color: #fff;
+    font-size: 16px; font-weight: 600; box-shadow: 0 6px 20px #10285147;
+  }
+  .cart { scroll-margin-top: 10px; }
+}
+
+/* Phones: the side menu becomes a tab bar along the bottom that scrolls sideways. */
+@media screen and (max-width: 600px) {
+  #app, #app.sidebar-retracted { display: block; }
+  .workspace { padding-bottom: 68px; }
+  .sidebar, .sidebar-retracted .sidebar {
+    position: fixed; inset: auto 0 0; z-index: 4;
+    height: 64px; padding: 0; flex-direction: row; align-items: stretch;
+    background: #fff; border-top: 1px solid #dbe2ec; box-shadow: 0 -2px 10px #10285114;
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .sidebar .brand, .sidebar .terminal, .sidebar .nav-label { display: none; }
+  .sidebar nav#sidebar-modules { display: flex; flex: none; gap: 0; padding: 0; margin: 0; overflow: visible; }
+  .sidebar .sidebar-tools { display: flex; flex: none; margin: 0; padding: 0; }
+  .sidebar nav#sidebar-modules button, .sidebar .sidebar-customize {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    width: 76px; height: 100%; min-height: 0; margin: 0; padding: 5px 3px; border: 0; border-radius: 0;
+    background: none; color: #56637a; font-size: 11px; line-height: 1.15; text-align: center;
+  }
+  .sidebar nav#sidebar-modules button[aria-current=page] {
+    color: var(--navy); box-shadow: inset 0 3px 0 var(--navy); background: #f1f5fc;
+  }
+  .sidebar .nav-text, .sidebar-retracted .sidebar .nav-text {
+    display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  }
+  .sidebar .nav-icon { margin: 0; }
+  .android-bill-bar:not([hidden]) { left: 12px; bottom: 76px; }
+  .dashboardfilters .filters { display: grid; grid-template-columns: 1fr auto 1fr; width: 100%; }
+  .dashboardfilters .seg { grid-column: 1 / -1; display: flex; }
+  .dashboardfilters .seg button { flex: 1; }
+  .dashboardfilters .datefield { width: 100% !important; min-width: 0; max-width: none !important; }
+  .notice { bottom: 76px; }
+  /* Leave the room to the form while the keyboard is open. */
+  body:has(:is(input:not([type=checkbox], [type=radio], [type=file]), textarea):focus) :is(.sidebar, .android-bill-bar) { display: none; }
+}

@@ -1435,7 +1435,8 @@ function settings() {
     '<a href="'+escape((state.sync?.server ?? '')+'/back-office')+'" target="_blank" rel="noopener">Accounting and payroll</a>'+
     '<a href="'+escape((state.sync?.server ?? '')+'/staff')+'" target="_blank" rel="noopener">Staff sign-in</a>'+
     (state.sync?btn('Sync now','owner-sync'):'')+'</div></section>'+
-    '<section class="panel setting"><h2>Desktop app</h2><p>Install Eromart as an app using your browser’s install menu.</p>'+(installEvent?btn('Install Eromart','install',true):'')+'</section>';
+    (window.eromartAndroid?'<section class="panel setting"><h2>Android app</h2><p>Version '+escape(window.eromartAndroid.version)+'. Bills are stored in this app on this device. Uninstalling it or clearing its storage deletes them, so keep a backup elsewhere.</p></section>':
+      '<section class="panel setting"><h2>Desktop app</h2><p>Install Eromart as an app using your browser’s install menu.</p>'+(installEvent?btn('Install Eromart','install',true):'')+'</section>');
 }
 
 const views = [overview,register,floor,kitchen,cakes,receipts,reports,customers,stock,menu,settings,()=>counter.closingPage(),()=>bakery.page(),()=>online.page()];
@@ -2482,7 +2483,7 @@ document.addEventListener('submit', async event=>{
 });
 window.addEventListener('beforeinstallprompt', event=>{ event.preventDefault(); installEvent=event; if (page==='Settings') render(); });
 window.addEventListener('appinstalled', ()=>{ installEvent=null; if (page==='Settings') render(); });
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !window.eromartAndroid) {
   const previouslyControlled=Boolean(navigator.serviceWorker.controller);
   let refreshedForUpdate=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
