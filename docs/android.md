@@ -17,7 +17,56 @@ Do not change the origin in `WebAssets.kt` or the application ID `com.eromart.po
 
 ## Build
 
-### Download a test APK from GitHub
+### Install the permanently signed app
+
+Use the **Eromart POS signed Android** releases on the repository's
+[Releases page](https://github.com/VishnuRV2004/eromart-collab/releases).
+Download `Eromart-POS-Android.apk` onto an Android 8+ phone and open it.
+Android may ask you to allow installation from that browser or file manager.
+Core register tasks work offline; Payroll, owner sync, and customer ordering
+still require the configured server.
+
+The **Android APK** workflow tests every applicable push and pull request.
+After its checks pass, pushes to `main` and explicit **Run workflow** requests
+also build the permanent app, verify its signing certificate, and publish a
+signed release. Pull-request jobs never receive the signing key. Manual builds
+sign the explicitly selected revision; choose `main` for merged changes.
+
+The permanent app keeps application ID `com.eromart.pos`, the existing WebView
+origin, and the same signing certificate. Its version code is `100000` plus the
+Android workflow's run number, and its displayed version is `1.0.<run number>`.
+Keep the workflow and its run numbering intact. Every new run gets a higher
+version; retrying a run preserves the original published package.
+
+For later versions, download the new signed APK and approve **Update**. Android
+retains the app's storage; the application must also preserve compatible data
+migrations. This workflow does not add automatic downloads or background app
+installation. Keep regular register backups.
+
+#### First transition from the old previews
+
+The earlier previews use `com.eromart.pos.debug` and had temporary signing keys.
+The permanent app installs alongside them. Download a backup from the old app,
+restore it in the new app, and verify your records. The old preview can remain
+installed throughout this transfer. After that one-time transfer, use signed
+`Eromart-POS-Android.apk` releases for updates.
+
+#### Permanent key storage
+
+The key is generated once outside the repository. GitHub stores its PKCS12
+keystore as secret `ANDROID_UPDATE_KEYSTORE_BASE64` and its password as secret
+`ANDROID_UPDATE_KEYSTORE_PASSWORD`. Public repository variable
+`ANDROID_UPDATE_CERT_SHA256` pins the expected certificate fingerprint.
+The signing alias is `eromart-updates`.
+
+The workflow never generates a replacement key or falls back to a debug key.
+Missing credentials or a different signing certificate stop publication.
+The key is decoded only into a temporary signing directory, removed afterward,
+and never passed into Gradle, uploaded as an artifact, or committed. Keep the
+private keystore and password backup in a secure location outside GitHub so
+the same identity can be restored if repository secrets are lost.
+
+### Temporary CI previews
 
 The **Android APK** workflow builds the selected revision on GitHub, so Android
 Studio and the SDK are not needed on your own computer. It runs on register or
@@ -25,7 +74,7 @@ Android changes in pushes and pull requests. After the workflow reaches the
 default branch, **Actions → Android APK → Run workflow** also supports a manual
 build of a selected branch.
 
-Open a successful run and download **Eromart-Android-APK-<run number>** under
+Open a successful run and download **Eromart-Android-APK-<run number>-<attempt>** under
 **Artifacts** while signed in to GitHub. Extract the ZIP and open
 `Eromart-POS-Android-debug.apk` on an Android 8+ phone to install it. Android may
 ask you to allow installation from the browser or file manager used to open it.
@@ -42,7 +91,7 @@ from the release register. Its data starts separately from the computer's
 browser data. Use **Settings → Backup and restore** to transfer a register.
 GitHub runners generate a debug signing key for each fresh build environment;
 future test APKs may require reinstalling, so keep a backup before updating.
-Production updates require the persistent release signing key described below.
+Use the permanently signed app above for updates that retain the same identity.
 
 ### Build on your computer
 
@@ -66,7 +115,11 @@ keyAlias=eromart
 keyPassword=...
 ```
 
-Raise `versionCode` and `versionName` in `android/app/build.gradle.kts`, then run `gradlew assembleRelease` for an APK or `gradlew bundleRelease` for Google Play.
+For local signed builds, use the existing permanent key and pass increasing
+`-PeromartVersionCode=...` and `-PeromartVersionName=...` properties when running
+`gradlew assembleRelease` or `gradlew bundleRelease`. These properties override
+the development defaults. Do not use a version code lower than an installed
+signed release.
 
 Keep the keystore and its password in a safe place. Android only installs an update signed with the same key. Without it, users must uninstall the app, which deletes their bills.
 
