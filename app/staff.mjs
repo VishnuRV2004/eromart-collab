@@ -68,6 +68,9 @@ export function sensitiveChanges(before,after) {
     note('Discount',order.table ?? 'Bill '+order.number,discount);
   }
   for (const refund of added(before.refunds,after.refunds)) note('Refund',refund.receiptId,refund.total);
+  for(const receipt of after.receipts) for(const edit of added(before.receipts.find(row=>row.id===receipt.id)?.edits ?? [],receipt.edits ?? [])) {
+    note('Receipt edited',receipt.id+' · '+edit.reason,edit.additionalTotal+edit.refundTotal+(edit.paymentChange?.collected ?? 0));
+  }
   const tickets=new Map(before.tickets.map(ticket=>[ticket.id,ticket]));
   for (const ticket of after.tickets) {
     const old=tickets.get(ticket.id);
@@ -108,6 +111,7 @@ export function sensitiveChanges(before,after) {
 export function recordStaff(before,after,member,approver,changes,now=new Date()) {
   if (!member) return;
   for (const key of ['receipts','refunds','advances','collections','closings']) for (const row of added(before[key] ?? [],after[key] ?? [])) row.staff=member.name;
+  for(const receipt of after.receipts) for(const edit of added(before.receipts.find(row=>row.id===receipt.id)?.edits ?? [],receipt.edits ?? [])) edit.staff=member.name;
   const shifts=new Map(before.shifts.map(shift=>[shift.id,shift]));
   for (const shift of after.shifts) {
     const old=shifts.get(shift.id);
