@@ -19,7 +19,7 @@ New DOM IDs and delegated actions use `ss-` / `data-ss-act` to avoid collisions 
 
 ## Verification
 
-- Automated settings coverage: atomic validation, tax/payment history protection, category overrides, escaped paper-size previews, language/expiry backup round trips, preserved local credentials, manager approval classification and owner-origin validation.
+- Automated settings coverage: atomic validation, tax/payment history protection, category overrides, escaped paper-size previews, language/expiry backup round trips, preserved local credentials, reconnect requirements after an unpaired restore, manager approval classification and owner-origin validation.
 - Full register regression suite: `npm test`.
 - Browser comparison against the supplied HTML: font family/size/weight, line height, letter spacing, text/background colors, borders, radii, padding, margins, display and gaps matched for the shared widgets in all seven sections. Production help text describes the real workflows rather than the prototype stubs.
 - Browser layout checks: all seven sections at 320, 390, 768, 1024, 1440 and 1920 pixels; no document or field/button horizontal overflow. Manager and inventory dialogs also checked at 320 × 640.

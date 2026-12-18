@@ -56,7 +56,11 @@ export function registerServerOrigin(value,origin) {
 export function portalAddress(server,kind) {
   const paths={owner:'/owner',accounting:'/back-office',staff:'/staff'};
   if(!Object.hasOwn(paths,kind))throw Error('Choose an available workspace.');
-  return (server||'')+paths[kind];
+  return registerServerOrigin(server)+paths[kind];
+}
+export function registerAccessKey(value) {
+  if(typeof value!=='string'||!value.trim())throw Error('Enter the register access key in Settings → Owner sync.');
+  return value.trim();
 }
 export function settingsReceiptPreview({business,address,footer,paper,showHsn}) {
   const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

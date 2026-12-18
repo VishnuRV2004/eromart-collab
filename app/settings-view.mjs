@@ -54,7 +54,7 @@ async function act(action,id){
    case 'staff-edit':await onLegacyAction('staff-edit:'+id);break;
    case 'staff-new':await onLegacyAction('staff-new');break;
    case 'staff-code':await onLegacyAction('staff-code');break;
-   case 'saveLogin':if($('login').checked&&!getState().staff.length)throw Error('Set up a manager first.');if(!$('login').checked&&getState().staff.length)await onLegacyAction('staff-off');else toast('Access settings are already saved.');break;
+   case 'saveLogin':if($('login').checked&&!getState().staff.length)throw Error('Set up a manager first.');if(!$('login').checked&&getState().staff.length){$('login').checked=true;await onLegacyAction('staff-off');}else toast('Access settings are already saved.');break;
    case 'download':await onBackupAction('backup-download');render();break;
    case 'folder':if(!window.showDirectoryPicker&&!getInstallInfo().android){modal('Automatic backup folder','<p class="sub">This browser does not support choosing a writable backup folder. Use Download backup instead.</p>');break;}await onBackupAction('backup-folder');render();break;
    case 'resumeFolder':await onBackupAction('backup-resume');render();break;

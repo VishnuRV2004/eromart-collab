@@ -4,7 +4,7 @@ const files = ["/","/style.css","/app.mjs","/stock-view.mjs","/stock-theme.mjs",
 files.push('/receipts-view.mjs','/receipts-model.mjs','/receipts.css');
 files.push('/closing.mjs','/sharing.mjs','/combos.mjs','/counter-ui.mjs');
 files.push('/bakery.mjs','/bakery-ui.mjs','/online.mjs','/online-ui.mjs');
-const payrollCacheVersion=cacheName+'-payroll-v3-settings-v3';
+const payrollCacheVersion=cacheName+'-payroll-v3-settings-v4';
 files.push('/settings-view.mjs','/settings-model.mjs','/settings.css');
 files.push('/payroll-view.mjs','/payroll-model.mjs','/payroll-ledger.mjs','/payroll.css');
 self.addEventListener('install', event => {

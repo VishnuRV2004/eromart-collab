@@ -11,7 +11,7 @@ import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos,
 import { locales, registerLanguage, translate } from './locale.mjs';
 import {createPayrollWorkspace} from './payroll-view.mjs';
 import {createSettingsWorkspace} from './settings-view.mjs';
-import {registerServerOrigin} from './settings-model.mjs';
+import {registerServerOrigin,registerAccessKey} from './settings-model.mjs';
 import { saleReceipt, collectionReceipt, kitchenReceipt, cakeReceipt } from './receipt.mjs';
 import {checkGstin,checkRate,setTaxOn,saveGst,saveCategoryTax,gstReport} from './gst.mjs';
 import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvance,sendCake,collectCake,cancelCake} from './cakes.mjs';
@@ -59,7 +59,6 @@ let state;
 try {
   state = JSON.parse(localStorage.getItem(storageKey)) || initialState(defaultMenu);
   normalizeState(state);
-  if(locales.has(state.registerPreferences?.language)) {language=state.registerPreferences.language;localStorage.setItem('eromart.register.language',language);}
   if (state.sync && state.sync.officeSchema!==1) {
     state.sync.officeSchema=1;
     state.sync.revision++;
@@ -68,6 +67,10 @@ try {
 } catch {
   app.innerHTML = '<main><h1>Eromart could not open the local register</h1><p>Existing browser data has been preserved. Open the app in a separate browser profile to start a new demo.</p></main>';
   throw new Error('Invalid register data');
+}
+if(locales.has(state.registerPreferences?.language)) {
+  language=state.registerPreferences.language;
+  try {localStorage.setItem('eromart.register.language',language);} catch {/* The preference is already saved in the register. */}
 }
 
 const pages = ['Overview', 'Register', 'Floor', 'Kitchen', 'Cakes', 'Receipts', 'Reports', 'Customers', 'Stock', 'Menu', 'Settings', 'Closing','Bakery','Online'];
@@ -331,8 +334,9 @@ function staffReport(rows,refunds) {
 }
 
 async function api(path, data, config=state.sync) {
-  const response=await fetch((config.server ?? '')+path,{
-    method:data===undefined?'GET':'POST',headers:{Authorization:'Bearer '+config.key,...(data===undefined?{}:{'Content-Type':'application/json'})},
+  const key=registerAccessKey(config?.key),server=registerServerOrigin(config?.server,location.origin);
+  const response=await fetch(server+path,{
+    method:data===undefined?'GET':'POST',headers:{Authorization:'Bearer '+key,...(data===undefined?{}:{'Content-Type':'application/json'})},
     body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',signal:AbortSignal.timeout(20000)
   });
   const result=await response.json();
@@ -356,6 +360,7 @@ function snapshot() {
 }
 function syncLabel() {
   if (!state.sync) return 'Local register';
+  if (!state.sync.key) return 'Reconnect this register in Owner sync';
   if (syncError) return syncError;
   if (!navigator.onLine || state.sync.revision>state.sync.acked) return 'Changes waiting to sync';
   return 'Synced '+time(state.sync.syncedAt);
@@ -369,7 +374,7 @@ function scheduleSync() {
   syncTimer=setTimeout(syncOwner,500);
 }
 async function syncOwner() {
-  if (!state.sync || !navigator.onLine || syncing || state.sync.revision<=state.sync.acked) { updateSyncLabel(); return; }
+  if (!state.sync?.key || !navigator.onLine || syncing || state.sync.revision<=state.sync.acked) { updateSyncLabel(); return; }
   syncing=true;
   const config=state.sync;
   try {
@@ -388,7 +393,7 @@ async function syncOwner() {
   } finally { syncing=false; updateSyncLabel(); }
 }
 async function syncStaffWork() {
-  if (!state.sync||!navigator.onLine||workBusy) return;
+  if (!state.sync?.key||!navigator.onLine||workBusy) return;
   workBusy=true;
   try {
     const results=Object.values(state.workResults).filter(row=>!row.acknowledged).slice(0,100);
@@ -1559,7 +1564,7 @@ function payment() {
     (state.sync?.paymentMode&&total>=100?btn('Online payment link','payment-start'):'')+'<button type="submit">'+t('Record payment')+'</button><button class="primary" type="submit" data-print-bill="true">'+t('Save & print bill')+'</button></div></form>');
 }
 async function connectRegister(form, data) {
-  const key=data.get('key').trim();
+  const key=registerAccessKey(data.get('key'));
   const server=registerServerOrigin(data.get('server'),location.origin);
   if (state.sync && state.sync.server!==server && (state.sync.acked || state.orders.some(order=>order.gateway) ||
     state.receipts.some(receipt=>receipt.gateway))) throw new Error('This register already has history on its paired server.');
@@ -2424,10 +2429,10 @@ document.addEventListener('submit', async event=>{
   }
 });
 const settingsWorkspace=createSettingsWorkspace({getState:()=>state,commit:save,status,getLanguage:()=>language,
-  setLanguage:code=>{localStorage.setItem('eromart.register.language',code);language=code;render();},
+  setLanguage:code=>{try{localStorage.setItem('eromart.register.language',code);}catch{}language=code;render();},
   getBackupInfo:()=>({folder:backupDirectory,problem:backupProblem,last:localStorage.getItem(lastBackupKey)}),
   onBackupAction:backupAction,onCheckBackup:checkRestore,onAfterSave:()=>autoBackup(),
-  getSyncInfo:()=>({connected:Boolean(state.sync),label:syncLabel(),busy:syncing,error:syncError}),
+  getSyncInfo:()=>({connected:Boolean(state.sync?.key),label:syncLabel(),busy:syncing,error:syncError}),
   onConnect:fields=>{const data=new FormData();data.set('server',fields.server);data.set('key',fields.key);return connectRegister(document.querySelector('.settings-workspace'),data);},
   onSync:syncOwner,onLegacyAction:handleAction,
   getInstallInfo:()=>({available:Boolean(installEvent),installed:matchMedia('(display-mode: standalone)').matches,android:window.eromartAndroid}),

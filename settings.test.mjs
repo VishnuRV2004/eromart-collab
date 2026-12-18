@@ -4,7 +4,7 @@ import {initialState,openOrder,addLine,settle} from './app/pos.mjs';
 import {normalizeState,createBackup,readBackup,restoredState} from './app/backup.mjs';
 import {sensitiveChanges} from './app/staff.mjs';
 import {translate} from './app/locale.mjs';
-import {settingsSnapshot,settingsLanguages,saveRegisterLanguage,saveTaxSettings,saveSettingsCategory,saveReceiptSettings,saveExpirySettings,registerServerOrigin,portalAddress,settingsReceiptPreview} from './app/settings-model.mjs';
+import {settingsSnapshot,settingsLanguages,saveRegisterLanguage,saveTaxSettings,saveSettingsCategory,saveReceiptSettings,saveExpirySettings,registerServerOrigin,registerAccessKey,portalAddress,settingsReceiptPreview} from './app/settings-model.mjs';
 
 const shop=()=>normalizeState(initialState([
   {id:'bread',name:'Bread',category:'Breads',active:true,price:5000},
@@ -88,4 +88,14 @@ test('owner connection validates origins and portal controls use fixed workspace
   assert.equal(portalAddress('https://example.com','owner'),'https://example.com/owner');
   assert.equal(portalAddress('','accounting'),'/back-office');assert.equal(portalAddress('','staff'),'/staff');
   assert.throws(()=>portalAddress('','__proto__'));
+  for(const server of ['javascript:alert(1)','data:text/html,bad','https://user:password@example.com','http://example.com'])assert.throws(()=>portalAddress(server,'owner'));
+});
+
+test('restored registers require a fresh access key before authenticated requests',()=>{
+  const source=shop();source.sync={server:'https://example.com',key:'private-key',revision:3};
+  const restored=restoredState(shop(),readBackup(createBackup(source)).state);
+  assert.equal(restored.sync.key,undefined);
+  assert.throws(()=>registerAccessKey(restored.sync.key),/access key/);
+  for(const key of ['', '   ', null, 123])assert.throws(()=>registerAccessKey(key));
+  assert.equal(registerAccessKey('  settings-test-key  '),'settings-test-key');
 });
