@@ -1,0 +1,184 @@
+/* Only the Settings workspace and its dialogs inherit the reference theme. */
+:is(.settings-workspace,.settings-modal){font:14px/1.45 'Inter','Segoe UI',Arial,sans-serif;color:#172234;min-width:0}
+:is(.settings-workspace,.settings-modal) :is(button,input,select,textarea){min-height:0;margin:0;box-shadow:none;letter-spacing:normal;line-height:inherit}
+:is(.settings-workspace,.settings-modal) button{display:inline-block;gap:normal}
+:is(.settings-workspace,.settings-modal) :is(h2,h3,p){letter-spacing:normal}
+:is(.settings-workspace,.settings-modal) label{margin:0}
+:is(.settings-workspace,.settings-modal){--navy:#18365f;--ink:#172234;--muted:#627085;--line:#d5dee9;--green:#24765c;--amber:#99631e;--red:#aa424a;--blue:#456f9e}
+:is(.settings-workspace,.settings-modal,.settings-print) *{box-sizing:border-box}
+:is(.settings-workspace,.settings-modal){color:var(--ink);font:14px/1.45 'Inter','Segoe UI',Arial,sans-serif}
+:is(.settings-workspace,.settings-modal,.settings-print) button,:is(.settings-workspace,.settings-modal,.settings-print) input,:is(.settings-workspace,.settings-modal,.settings-print) select,:is(.settings-workspace,.settings-modal,.settings-print) textarea{font:inherit;color:inherit}
+:is(.settings-workspace,.settings-modal,.settings-print) button{cursor:pointer}
+:is(.settings-workspace,.settings-modal,.settings-print) button:disabled{opacity:.45;cursor:not-allowed}
+:is(.settings-workspace,.settings-modal,.settings-print) button:hover:not(:disabled){filter:brightness(.96)}
+:is(.settings-workspace,.settings-modal,.settings-print) :focus-visible{outline:2px solid #648bc5;outline-offset:2px}
+:is(.settings-workspace,.settings-modal,.settings-print) button,:is(.settings-workspace,.settings-modal,.settings-print) input,:is(.settings-workspace,.settings-modal,.settings-print) select,:is(.settings-workspace,.settings-modal,.settings-print) textarea{border-radius:7px}
+:is(.settings-workspace,.settings-modal,.settings-print) button{border:1px solid var(--line);background:#fff;padding:8px 12px;font-weight:600;font-size:12px}
+:is(.settings-workspace,.settings-modal,.settings-print) .primary{background:var(--navy);border-color:var(--navy);color:white}
+:is(.settings-workspace,.settings-modal,.settings-print) .ghost{border:0;color:var(--navy);background:transparent;padding:5px 0}
+:is(.settings-workspace,.settings-modal,.settings-print) .danger{color:var(--red)}
+:is(.settings-workspace,.settings-modal,.settings-print) .ico{width:18px;height:18px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#45957b;margin-right:6px}
+main#main:has(.settings-workspace){min-width:0;padding:23px 28px 30px;max-width:1800px;width:100%;margin:0 auto;align-self:start}
+:is(.settings-workspace,.settings-modal,.settings-print) .header{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding-bottom:15px;margin-bottom:13px}
+:is(.settings-workspace,.settings-modal,.settings-print) .header h1{margin:0;font-size:26px;letter-spacing:-.75px;line-height:1.2;font-weight:700}
+:is(.settings-workspace,.settings-modal,.settings-print) .sub{margin:4px 0 0;font-size:12px;color:var(--muted)}
+:is(.settings-workspace,.settings-modal,.settings-print) .row,:is(.settings-workspace,.settings-modal,.settings-print) .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+:is(.settings-workspace,.settings-modal,.settings-print) .status{display:inline-flex;align-items:center;gap:3px;font-size:12px;border:1px solid var(--line);border-radius:7px;padding:8px 10px;white-space:nowrap;color:var(--navy)}
+:is(.settings-workspace,.settings-modal,.settings-print) .panelhead h2{margin:0;font-size:15px;font-weight:650;letter-spacing:-.15px}
+:is(.settings-workspace,.settings-modal,.settings-print) .card,:is(.settings-workspace,.settings-modal,.settings-print) .panel{border:1px solid #ccd6e2;box-shadow:0 2px 5px #18365f09,0 5px 14px #18365f08;border-radius:10px;background:#fff;min-width:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .tile{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;background:#e9eff8;color:var(--navy)}
+:is(.settings-workspace,.settings-modal,.settings-print) .note{color:var(--muted);font-size:11px;font-weight:400}
+:is(.settings-workspace,.settings-modal,.settings-print) .tag{display:inline-flex;align-items:center;white-space:nowrap;border-radius:5px;padding:3px 7px;font-size:11px;font-weight:600;background:#eaf0f7;color:#42618a}
+:is(.settings-workspace,.settings-modal,.settings-print) .panel{overflow:hidden;margin-bottom:15px}
+:is(.settings-workspace,.settings-modal,.settings-print) .panelhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:15px 16px}
+:is(.settings-workspace,.settings-modal,.settings-print) .panelbody{padding:0 16px 15px}
+:is(.settings-workspace,.settings-modal,.settings-print) .tablewrap{overflow:auto;max-width:100%}
+:is(.settings-workspace,.settings-modal,.settings-print) table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap;font-size:12px}
+:is(.settings-workspace,.settings-modal,.settings-print) th{background:#f3f6fa;padding:11px 15px;color:#53647b;font-size:11px;font-weight:650;border-block:1px solid var(--line)}
+:is(.settings-workspace,.settings-modal,.settings-print) td{padding:12px 15px;border-bottom:1px solid #e9edf2}
+:is(.settings-workspace,.settings-modal,.settings-print) tr:last-child td{border-bottom:0}
+:is(.settings-workspace,.settings-modal,.settings-print) tbody tr:hover{background:#fafbfd}
+:is(.settings-workspace,.settings-modal,.settings-print) td b{font-weight:650}
+:is(.settings-workspace,.settings-modal,.settings-print) td small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+:is(.settings-workspace,.settings-modal,.settings-print) .num{text-align:right;font-variant-numeric:tabular-nums}
+:is(.settings-workspace,.settings-modal,.settings-print) .iconbtn{display:inline-grid;place-items:center;padding:0;width:32px;height:32px}
+:is(.settings-workspace,.settings-modal,.settings-print) .iconbtn .ico{width:16px;height:16px}
+.settings-modal{width:720px;max-width:100%;max-height:90vh;display:flex;flex-direction:column;border-radius:12px;background:#fff;box-shadow:0 20px 70px #142b4633;overflow:hidden}
+:is(.settings-workspace,.settings-modal,.settings-print) .modalhead,:is(.settings-workspace,.settings-modal,.settings-print) .modalfoot{padding:15px 19px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line)}
+:is(.settings-workspace,.settings-modal,.settings-print) .modalhead h2{margin:0;font-size:18px}
+:is(.settings-workspace,.settings-modal,.settings-print) .modalbody{padding:19px;overflow:auto;min-height:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .modalfoot{border-top:1px solid var(--line);border-bottom:0;justify-content:flex-end;flex-wrap:wrap}
+:is(.settings-workspace,.settings-modal,.settings-print) .formgrid{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-bottom:14px}
+:is(.settings-workspace,.settings-modal,.settings-print) .formfield{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600}
+:is(.settings-workspace,.settings-modal,.settings-print) .formfield input,:is(.settings-workspace,.settings-modal,.settings-print) .formfield select,:is(.settings-workspace,.settings-modal,.settings-print) .formfield textarea{border:1px solid var(--line);background:#fff;padding:9px;min-width:0;width:100%;font-weight:400}
+:is(.settings-workspace,.settings-modal,.settings-print) .callout{background:#f5f7fa;border:1px solid var(--line);border-radius:7px;padding:10px 12px;font-size:12px;color:#526177;margin:12px 0}
+:is(.settings-workspace,.settings-modal,.settings-print) .footnote{font-size:11px;color:#8290a0;margin-top:17px}
+:is(.settings-workspace,.settings-modal,.settings-print) .summaryrow{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #e8edf2;gap:10px}
+:is(.settings-workspace,.settings-modal,.settings-print) .summaryrow:last-child{border:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .summaryrow strong{font-variant-numeric:tabular-nums}
+:is(.settings-workspace,.settings-modal,.settings-print) .muted{color:var(--muted)}
+@media(min-width:1500px){main#main:has(.settings-workspace){padding:27px 34px}}
+@media(max-width:1100px){main#main:has(.settings-workspace){padding:20px}}
+@media(max-width:600px){main#main:has(.settings-workspace){padding:15px 12px}
+:is(.settings-workspace,.settings-modal,.settings-print) .header{align-items:flex-start;flex-wrap:wrap}
+:is(.settings-workspace,.settings-modal,.settings-print) .header h1{font-size:23px}
+:is(.settings-workspace,.settings-modal,.settings-print) .formgrid{grid-template-columns:1fr}
+:is(.settings-workspace,.settings-modal,.settings-print) .panelhead{padding:12px}
+:is(.settings-workspace,.settings-modal,.settings-print) .modalbody{padding:14px}
+:is(.settings-workspace,.settings-modal,.settings-print) .status{font-size:11px}}
+:is(.settings-workspace,.settings-modal,.settings-print) input[name=receiveLocation]{background:#f2f5f9;color:#18365f;font-weight:650;border-color:#d5dee9}
+:is(.settings-workspace,.settings-modal,.settings-print) .tablewrap td{padding-block:10px}
+:is(.settings-workspace,.settings-modal,.settings-print) .header{margin-bottom:14px}
+main#main:has(.settings-workspace){margin:0 auto;align-self:start}
+:is(.settings-workspace,.settings-modal,.settings-print) .tablewrap table{min-width:760px}
+:is(.settings-workspace,.settings-modal,.settings-print) .tablewrap td{vertical-align:middle}
+:is(.settings-workspace,.settings-modal,.settings-print) .tablewrap td:last-child{white-space:nowrap}
+:is(.settings-workspace,.settings-modal,.settings-print) .num{text-align:right;font-variant-numeric:tabular-nums}
+.settings-modal{width:780px}
+:is(.settings-workspace,.settings-modal,.settings-print) .modalbody{padding:19px 22px}
+:is(.settings-workspace,.settings-modal,.settings-print) .modalhead,:is(.settings-workspace,.settings-modal,.settings-print) .modalfoot{padding:15px 22px}
+:is(.settings-workspace,.settings-modal,.settings-print) .formgrid{gap:13px 16px}
+:is(.settings-workspace,.settings-modal,.settings-print) .formfield label{font-weight:600}
+:is(.settings-workspace,.settings-modal,.settings-print) .formfield input,:is(.settings-workspace,.settings-modal,.settings-print) .formfield select{min-height:38px}
+:is(.settings-workspace,.settings-modal,.settings-print) .formfield small{font-size:11px;font-weight:400;color:var(--muted)}
+:is(.settings-workspace,.settings-modal,.settings-print) .checkline{display:flex;align-items:center;gap:8px;font-size:12px}
+:is(.settings-workspace,.settings-modal,.settings-print) .checkline input{width:16px;height:16px;accent-color:var(--navy)}
+@media(max-width:850px){:is(.settings-workspace,.settings-modal,.settings-print) .modalbody{padding:14px}
+:is(.settings-workspace,.settings-modal,.settings-print) .modalhead,:is(.settings-workspace,.settings-modal,.settings-print) .modalfoot{padding:12px}
+:is(.settings-workspace,.settings-modal,.settings-print) .header{align-items:flex-start;flex-wrap:wrap}}
+@media(max-width:600px){:is(.settings-workspace,.settings-modal,.settings-print) .formgrid{grid-template-columns:1fr 1fr}}
+@media(max-width:380px){:is(.settings-workspace,.settings-modal,.settings-print) .formgrid{grid-template-columns:1fr}}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-grid{display:grid;grid-template-columns:224px minmax(0,1fr);gap:20px;align-items:start}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav{position:sticky;top:18px;padding:8px}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;border:0;padding:12px 10px;font-size:13px;font-weight:550;color:#48566a;margin:2px 0}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav button .ico{width:17px;height:17px}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav button .chev{margin-left:auto;color:#8290a0}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section{padding:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelhead{padding:19px 22px;border-bottom:1px solid #e9edf2}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelhead h2{font-size:17px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelbody{padding:21px 22px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelfoot{border-top:1px solid #e9edf2;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .formgrid{gap:17px;max-width:820px;margin-bottom:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .formfield{font-size:13px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section input,:is(.settings-workspace,.settings-modal,.settings-print) .setting-section select,:is(.settings-workspace,.settings-modal,.settings-print) .setting-section textarea{min-height:40px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section textarea{resize:vertical;min-height:76px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section button{min-height:36px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .sub{font-size:12px}
+:is(.settings-workspace,.settings-modal,.settings-print) .switchrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 0 16px;margin-bottom:18px;border-bottom:1px solid #e9edf2}
+:is(.settings-workspace,.settings-modal,.settings-print) .switchrow b{display:block;font-size:14px}
+:is(.settings-workspace,.settings-modal,.settings-print) .switchrow small{display:block;color:var(--muted);margin-top:4px}
+:is(.settings-workspace,.settings-modal,.settings-print) .switch{position:relative;width:43px;height:24px;flex:none;cursor:pointer}
+:is(.settings-workspace,.settings-modal,.settings-print) .switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;min-height:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .switch i{display:block;background:#bdc8d5;width:43px;height:24px;border-radius:20px;pointer-events:none}
+:is(.settings-workspace,.settings-modal,.settings-print) .switch i:after{content:'';display:block;position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0002;transition:transform .15s}
+:is(.settings-workspace,.settings-modal,.settings-print) .switch input:checked+i{background:#287b60}
+:is(.settings-workspace,.settings-modal,.settings-print) .switch input:checked+i:after{transform:translateX(19px)}
+:is(.settings-workspace,.settings-modal,.settings-print) .switch input:focus-visible+i{outline:2px solid #648bc5;outline-offset:3px}
+:is(.settings-workspace,.settings-modal,.settings-print) .checkline{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+:is(.settings-workspace,.settings-modal,.settings-print) .checkline input{width:16px;height:16px;min-height:0;accent-color:var(--navy)}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-title{display:flex;gap:11px;align-items:center}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-title .tile{width:36px;height:36px}
+:is(.settings-workspace,.settings-modal,.settings-print) .receipt-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:24px;align-items:start}
+:is(.settings-workspace,.settings-modal,.settings-print) .paper-preview{background:#f3f5f8;border:1px solid #e4e9ef;padding:16px;border-radius:8px}
+:is(.settings-workspace,.settings-modal,.settings-print) .paper{background:#fff;padding:16px 12px;box-shadow:0 2px 9px #0001;color:#18202b;font:12px/1.6 'Segoe UI',sans-serif;overflow-wrap:anywhere}
+:is(.settings-workspace,.settings-modal,.settings-print) .paper h3{margin:0;text-align:center;font-size:16px}
+:is(.settings-workspace,.settings-modal,.settings-print) .paper p{margin:3px 0;text-align:center;white-space:pre-wrap}
+:is(.settings-workspace,.settings-modal,.settings-print) .paper hr{border:0;border-top:1px dashed #a3a7ac;margin:10px 0}
+:is(.settings-workspace,.settings-modal,.settings-print) .paper .summaryrow{padding:4px 0;border:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .linkrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+:is(.settings-workspace,.settings-modal,.settings-print) .linkrow button{display:flex;align-items:center;gap:6px}
+:is(.settings-workspace,.settings-modal,.settings-print) .backup-row{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:15px 0;border-bottom:1px solid #e9edf2}
+:is(.settings-workspace,.settings-modal,.settings-print) .backup-row:first-child{padding-top:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .backup-row:last-child{border:0;padding-bottom:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .backup-row b{display:block}
+:is(.settings-workspace,.settings-modal,.settings-print) .backup-row p{margin:4px 0 0;font-size:12px;color:var(--muted)}
+:is(.settings-workspace,.settings-modal,.settings-print) .input-file{max-width:100%;width:100%;border:1px solid var(--line);padding:7px}
+:is(.settings-workspace,.settings-modal,.settings-print) .statusline{font-size:12px;color:var(--muted)}
+:is(.settings-workspace,.settings-modal,.settings-print) .inline-error{color:var(--red);font-size:12px;margin-top:8px}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav .nav-heading{font-size:10px;font-weight:700;letter-spacing:.8px;color:#8190a3;padding:9px 10px 4px;text-transform:uppercase}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .callout{margin:14px 0 0}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .callout strong{color:var(--ink)}
+:is(.settings-workspace,.settings-modal,.settings-print) .formfield .note{font-weight:400}
+:is(.settings-workspace,.settings-modal,.settings-print) .footnote{margin-top:5px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelbody>form{margin:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .smallstatus{display:inline-flex;gap:6px;align-items:center}
+:is(.settings-workspace,.settings-modal,.settings-print) .section-detail{min-width:0}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav .nav-heading:not(:first-child){margin-top:9px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelbody h3{font-size:14px;margin:0 0 7px}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav button:focus-visible{outline-offset:-2px}
+@media(max-width:1050px){:is(.settings-workspace,.settings-modal,.settings-print) .settings-grid{grid-template-columns:190px minmax(0,1fr);gap:13px}
+:is(.settings-workspace,.settings-modal,.settings-print) .receipt-layout{grid-template-columns:1fr}
+:is(.settings-workspace,.settings-modal,.settings-print) .paper-preview{max-width:320px}}
+@media(max-width:700px){:is(.settings-workspace,.settings-modal,.settings-print) .settings-grid{grid-template-columns:1fr;gap:12px}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav{position:static;display:flex;overflow:auto;gap:3px;padding:5px}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav .nav-heading,:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav .chev{display:none}
+:is(.settings-workspace,.settings-modal,.settings-print) .settings-nav button{width:auto;white-space:nowrap;flex:none;padding:9px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelhead,:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelbody,:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelfoot{padding:14px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .formgrid{gap:12px}}
+@media(max-width:440px){:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .formgrid{grid-template-columns:1fr}
+:is(.settings-workspace,.settings-modal,.settings-print) .header .actions{justify-content:flex-start}
+:is(.settings-workspace,.settings-modal,.settings-print) .header .status{font-size:11px}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelfoot{justify-content:flex-end}
+:is(.settings-workspace,.settings-modal,.settings-print) .setting-section .panelfoot .statusline{width:100%}}
+.settings-workspace{container-type:inline-size}.settings-workspace .formgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-workspace .formfield{min-width:0}.settings-workspace .header h1{color:var(--ink)}
+.settings-workspace .setting-section :is(input,select,textarea){font-size:13px}.settings-workspace .setting-section .switch input{min-height:0}.settings-workspace .formfield .checkline{font-weight:600}.settings-workspace .callout,.settings-workspace .backup-row p{overflow-wrap:anywhere}.settings-workspace .staff-table table{min-width:0}.settings-workspace .staff-table{margin-top:18px}.settings-workspace .setting-title .tile{flex:none}
+.settings-workspace .paper-preview{min-width:0;max-width:100%}.settings-workspace .paper-preview .row{justify-content:space-between}.settings-workspace .paper h3{overflow-wrap:anywhere}.settings-workspace .input-file{font-size:12px}
+dialog:has(.settings-modal){width:520px;max-width:calc(100vw - 30px);max-height:90dvh;margin:auto;padding:0;border:0;border-radius:12px;overflow:hidden;color:#172234}dialog:has(.settings-modal)::backdrop{background:#13213866}.settings-modal.modal{width:520px;max-width:100%;max-height:90dvh}.settings-modal .modalhead{flex-shrink:0}.settings-modal .modalhead h2{font-weight:700;line-height:1.45}.settings-modal .modalhead button{font-size:12px;min-height:32px}.settings-modal .modalbody{flex:1;overflow:auto}.settings-modal .modalfoot{flex-shrink:0;margin:0}.settings-modal .settings-legacy-body{padding:0;overflow:hidden;display:flex;flex-direction:column}.settings-modal .settings-legacy-form{display:flex;flex-direction:column;gap:0;min-height:0;max-height:calc(90dvh - 65px)}.settings-modal .settings-legacy-fields{padding:19px 22px;overflow:auto;min-height:0;display:grid;gap:13px}.settings-modal .settings-legacy-fields>label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}.settings-modal .settings-legacy-fields :is(input,select,textarea){border:1px solid var(--line);background:#fff;padding:9px;min-width:0;width:100%;font-weight:400;min-height:40px}.settings-modal .settings-legacy-fields .check{flex-direction:row}.settings-modal .settings-legacy-fields .check input{width:16px;height:16px;min-height:0}.settings-modal .settings-legacy-fields p{font-size:12px;margin:0;color:var(--muted)}.settings-modal .settings-legacy-fields .form-error{color:var(--red)}.settings-modal .settings-legacy-fields .row{display:flex}.settings-modal .settings-legacy-fields .row label{min-width:0}.settings-modal .settings-legacy-fields table{white-space:normal}
+body:has(.settings-workspace) #notice{background:#18365f;color:#fff;font:14px/1.45 'Inter','Segoe UI',Arial,sans-serif;border-radius:8px}
+@container(max-width:600px){.settings-workspace .settings-grid{grid-template-columns:1fr;gap:12px}.settings-workspace .settings-nav{position:static;display:flex;overflow:auto;gap:3px;padding:5px}.settings-workspace .settings-nav :is(.nav-heading,.chev){display:none}.settings-workspace .settings-nav button{width:auto;white-space:nowrap;flex:none;padding:9px}.settings-workspace .receipt-layout{grid-template-columns:1fr}.settings-workspace .paper-preview{max-width:320px}}
+@container(max-width:360px){.settings-workspace .formgrid{grid-template-columns:1fr}.settings-workspace .formfield.full{grid-column:auto}.settings-workspace .setting-section :is(.panelhead,.panelbody,.panelfoot){padding:14px}.settings-workspace .header{flex-wrap:wrap}.settings-workspace .header .actions{justify-content:flex-start}}
+@media(max-width:850px){.settings-modal .settings-legacy-fields{padding:14px}}
+#printout .settings-print{font:12px/1.6 'Segoe UI',sans-serif;color:#18202b;margin:0 auto;overflow-wrap:anywhere}#printout .settings-print h3{margin:0;text-align:center;font-size:16px}#printout .settings-print p{margin:3px 0;text-align:center;white-space:pre-wrap}#printout .settings-print hr{border:0;border-top:1px dashed #a3a7ac;margin:10px 0}#printout .settings-print .summaryrow{display:flex;justify-content:space-between;gap:10px;padding:4px 0}
+@page settings-sample{margin:6mm}@media print{#printout:has(.settings-print){page:settings-sample}}
+
+.settings-workspace .settings-nav button.active{background:#e8eef8;color:var(--navy);font-weight:650}
+:is(.settings-workspace,.settings-modal) .formfield.full{grid-column:1/-1}
+:is(.settings-workspace,.settings-modal) .switch{display:block;gap:normal;font-weight:400}
+:is(.settings-workspace,.settings-modal) small{font-size:smaller;line-height:inherit}
+:is(.settings-workspace,.settings-modal) .checkline input{margin:3px 3px 3px 4px}
+.settings-workspace .paper p{font-size:inherit;line-height:inherit;color:inherit}
+:is(.settings-workspace,.settings-modal) .tag.green{background:#e6f3eb;color:#237558}
+:is(.settings-workspace,.settings-modal) .tag.gray{background:#eff2f5;color:#5c6979}
+@media(max-width:440px){.settings-workspace .formfield.full{grid-column:auto}}
+@container(max-width:360px){.settings-workspace .formfield.full{grid-column:auto}}
