@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.workflow }}-${{ github.ref }}
+  group: android-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -87,7 +87,7 @@ jobs:
         id: download
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: Eromart-Android-APK-${{ github.run_number }}
+          name: Eromart-Android-APK-${{ github.run_number }}-${{ github.run_attempt }}
           path: dist/android/
           if-no-files-found: error
           retention-days: 30
@@ -97,7 +97,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: Android-lint-${{ github.run_number }}
+          name: Android-lint-${{ github.run_number }}-${{ github.run_attempt }}
           path: android/app/build/reports/lint-results-debug.*
           if-no-files-found: ignore
           retention-days: 30
@@ -120,3 +120,81 @@ jobs:
           with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as file:
               file.write(summary)
           PY
+
+  signed:
+    name: Permanently signed Android app
+    needs: apk
+    if: github.repository == 'VishnuRV2004/eromart-collab' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-provider: basic
+
+      - name: Install Android SDK packages
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Assign an increasing application version
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          number = int(os.environ['GITHUB_RUN_NUMBER'])
+          with Path(os.environ['GITHUB_ENV']).open('a') as output:
+              output.write(f'EROMART_VERSION_CODE={100000 + number}\nEROMART_VERSION_NAME=1.0.{number}\n')
+          PY
+
+      - name: Build and lint the release app
+        working-directory: android
+        run: bash gradlew --no-daemon :app:assembleRelease :app:lintRelease -PeromartVersionCode="$EROMART_VERSION_CODE" -PeromartVersionName="$EROMART_VERSION_NAME"
+
+      - name: Sign with the permanent key and verify app identity
+        env:
+          ANDROID_UPDATE_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPDATE_KEYSTORE_BASE64 }}
+          ANDROID_UPDATE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPDATE_KEYSTORE_PASSWORD }}
+          ANDROID_UPDATE_CERT_SHA256: ${{ vars.ANDROID_UPDATE_CERT_SHA256 }}
+        run: python3 android/sign-release.py android/app/build/outputs/apk/release/app-release-unsigned.apk dist/signed
+
+      - name: Verify the bundled register files
+        run: python3 android/verify-apk.py dist/signed/Eromart-POS-Android.apk
+
+      - name: Upload the signed installation package
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Eromart-Signed-APK-${{ github.run_number }}-${{ github.run_attempt }}
+          path: dist/signed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+      - name: Upload release lint reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Android-release-lint-${{ github.run_number }}-${{ github.run_attempt }}
+          path: android/app/build/reports/lint-results-release.*
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Publish the verified signed APK
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 android/publish-release.py dist/signed

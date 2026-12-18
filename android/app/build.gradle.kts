@@ -9,6 +9,12 @@ val signing = Properties().apply {
     if (file.exists()) file.inputStream().use(::load)
 }
 
+val requestedVersionCode = providers.gradleProperty("eromartVersionCode").orElse("1").get()
+val apkVersionCode = requestedVersionCode.toIntOrNull()
+    ?: error("eromartVersionCode must be an integer.")
+require(apkVersionCode in 1..2_100_000_000) { "eromartVersionCode is outside Android's supported range." }
+val apkVersionName = providers.gradleProperty("eromartVersionName").orElse("1.0.0").get()
+
 // The register's web files live in /app at the repo root and are copied in at build time,
 // so the desktop and Android versions always ship the same code.
 abstract class BundleWebApp : DefaultTask() {
@@ -43,8 +49,8 @@ android {
         applicationId = "com.eromart.pos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = apkVersionCode
+        versionName = apkVersionName
     }
 
     signingConfigs {
