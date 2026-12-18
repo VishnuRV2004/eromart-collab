@@ -102,7 +102,7 @@ export function sensitiveChanges(before,after) {
   }
   const layout=data=>({sections:data.dining?.sections,tables:data.dining?.tables.map(({id,name,seats,section,x,y,shape})=>({id,name,seats,section,x,y,shape}))});
   if(JSON.stringify(layout(before))!==JSON.stringify(layout(after)))note('Settings changed','Table layout');
-  for (const [key,label] of [['combos','Meal combos'],['categories','Menu categories'],['taxOff','Tax switch'],['taxBasisPoints','Tax rate'],['gst','GST details'],['receiptSettings','Receipt settings'],['staff','Staff list'],['recovery','Recovery code']]) {
+  for (const [key,label] of [['combos','Meal combos'],['categories','Menu categories'],['taxOff','Tax switch'],['taxBasisPoints','Tax rate'],['gst','GST details'],['receiptSettings','Receipt settings'],['registerPreferences','Register preferences'],['staff','Staff list'],['recovery','Recovery code']]) {
     if (JSON.stringify(before[key])!==JSON.stringify(after[key])) note('Settings changed',label);
   }
   return changes;

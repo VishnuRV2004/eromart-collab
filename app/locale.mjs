@@ -1,4 +1,4 @@
-export const locales=new Map([['en','English'],['ta','தமிழ்'],['te','తెలుగు'],['ml','മലയാളം'],['hi','हिन्दी']]);
+export const locales=new Map([['en','English'],['ta','தமிழ்'],['te','తెలుగు'],['ml','മലയാളം'],['hi','हिन्दी'],['kn','ಕನ್ನಡ'],['bn','বাংলা'],['gu','ગુજરાતી']]);
 
 const labels=[
   ['Home','முகப்பு','హోమ్','ഹോം','होम'],

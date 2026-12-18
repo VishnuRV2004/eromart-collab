@@ -10,6 +10,8 @@ import { accountingJournal, kitchenWorkspaces, applyRegisterWork } from './accou
 import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto, exportPhotos, decodePhotos, replacePhotos } from './photos.mjs';
 import { locales, registerLanguage, translate } from './locale.mjs';
 import {createPayrollWorkspace} from './payroll-view.mjs';
+import {createSettingsWorkspace} from './settings-view.mjs';
+import {registerServerOrigin} from './settings-model.mjs';
 import { saleReceipt, collectionReceipt, kitchenReceipt, cakeReceipt } from './receipt.mjs';
 import {checkGstin,checkRate,setTaxOn,saveGst,saveCategoryTax,gstReport} from './gst.mjs';
 import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvance,sendCake,collectCake,cancelCake} from './cakes.mjs';
@@ -57,6 +59,7 @@ let state;
 try {
   state = JSON.parse(localStorage.getItem(storageKey)) || initialState(defaultMenu);
   normalizeState(state);
+  if(locales.has(state.registerPreferences?.language)) {language=state.registerPreferences.language;localStorage.setItem('eromart.register.language',language);}
   if (state.sync && state.sync.officeSchema!==1) {
     state.sync.officeSchema=1;
     state.sync.revision++;
@@ -275,7 +278,7 @@ async function checkStaffPin(form,data) {
 let lastStaffId=staffId;
 function staffEditor(id) {
   const member=state.staff.find(row=>row.id===id), first=!state.staff.length;
-  openModal(member?'Edit staff member':first?'Add the first manager':'Add staff member','<form id="staff-form" data-id="'+escape(id ?? '')+'">'+
+  openModal(member?'Edit staff member':first?'Set up manager':'Add staff member','<form id="staff-form" data-id="'+escape(id ?? '')+'">'+
     (first?'<p>After this, the register asks for a PIN. Discounts, refunds and cancellations need a manager.</p>':'')+
     '<label>Name<input name="name" maxlength="40" required value="'+escape(member?.name)+'"></label>'+
     (first?'<input type="hidden" name="role" value="Manager">':'<label>Role<select name="role">'+staffRoles.map(role=>'<option'+(role===member?.role?' selected':'')+'>'+role+'</option>').join('')+'</select></label>')+
@@ -1337,41 +1340,7 @@ async function restoreBackup(form) {
     setTimeout(()=>location.reload(),1500);
   } finally { submit.disabled=false; }
 }
-function settings() {
-  const receipt = state.receiptSettings ?? {};
-  return header('Register settings','Configure the demo register on this device.',btn('Kitchen Inventory','kitchen-settings'))+
-    '<section class="panel setting"><h2>'+t('Register language')+'</h2><form id="language-form"><label>'+t('Register language')+
-    '<select name="language">'+[...locales].map(([code,label])=>'<option value="'+code+'"'+(code===language?' selected':'')+'>'+label+'</option>').join('')+
-    '</select></label><button class="primary">'+t('Save language')+'</button></form></section>'+
-    '<section class="panel setting"><h2>GST and tax</h2><label class="check"><input name="tax-on" type="checkbox" role="switch"'+(state.taxOff?'':' checked')+'> Charge tax on bills</label>'+
-    '<p>'+(state.taxOff?'Tax is off. New and open bills have no tax, and the saved rates are kept.':'Tax is on. Switching it off removes tax from new and open bills.')+' Finished bills and booked cakes do not change.</p>'+
-    '<form id="tax-form"><label>Shop tax rate (%)<input name="tax" type="number" min="0" max="100" step=".01" required value="'+state.taxBasisPoints/100+'"></label>'+
-    '<label>GSTIN<input name="gstin" maxlength="20" autocapitalize="characters" value="'+escape(state.gst?.gstin)+'"></label>'+
-    '<label>FSSAI number<input name="fssai" inputmode="numeric" maxlength="20" value="'+escape(state.gst?.fssai)+'"></label>'+
-    '<button class="primary">Save GST details</button>'+formError+'</form><p>With a GSTIN, bills print as tax invoices with CGST and SGST. This suits regular GST registration, not the composition scheme.</p>'+
-    '<form id="category-tax-form"><label>Menu category<select name="category">'+categoryNames(state).filter(name=>state.menu.some(item=>categoryMatches(item.category,name))).map(name=>'<option value="'+escape(name)+'">'+escape(name)+'</option>').join('')+'</select></label>'+
-    '<label>Tax rate (%)<input name="rate" type="number" min="0" max="100" step=".01" placeholder="Shop rate"></label><label>HSN (optional)<input name="hsn" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8"></label>'+
-    '<button>Apply to category</button>'+formError+'</form></section>'+
-    `<section class="panel setting"><h2>Receipt printing</h2><form id="receipt-settings">
-      <label>Business name<input name="name" maxlength="80" value="${escape(receipt.name ?? 'Eromart POS')}" required></label>
-      <label>Address or contact<textarea name="address" maxlength="140" rows="2">${escape(receipt.address)}</textarea></label>
-      <label>Footer message<textarea name="footer" maxlength="120" rows="2">${escape(receipt.footer)}</textarea></label>
-      <label>Paper size<select name="paper">${['58 mm','80 mm','A4'].map(size=>`<option${size===(receipt.paper ?? '80 mm')?' selected':''}>${size}</option>`).join('')}</select></label>
-      <label class="check"><input name="hsn" type="checkbox" ${receipt.hsn?'checked':''}> Show HSN</label>
-      <button class="primary">Save print settings</button></form></section>`+
-    staffSettings()+backupSettings()+
-    '<section class="panel setting"><h2>Owner sync</h2><p data-sync-status>'+escape(syncLabel())+'</p>'+
-    (state.sync?.paymentMode?'<p>Razorpay '+escape(state.sync.paymentMode)+' mode available.</p>':'')+
-    '<form id="sync-form"><label>Server address (optional)<input name="server" type="url" placeholder="Use this server" value="'+escape(state.sync?.server)+'"></label>'+
-    '<label>Register access key<input name="key" type="password" required autocomplete="off"></label>'+
-    '<button class="primary">Connect register</button><p class="form-error" role="alert" hidden></p></form>'+
-    '<div class="controls"><a href="'+escape((state.sync?.server ?? '')+'/owner')+'" target="_blank" rel="noopener">Open owner dashboard</a>'+
-    '<a href="'+escape((state.sync?.server ?? '')+'/back-office')+'" target="_blank" rel="noopener">Accounting and payroll</a>'+
-    '<a href="'+escape((state.sync?.server ?? '')+'/staff')+'" target="_blank" rel="noopener">Staff sign-in</a>'+
-    (state.sync?btn('Sync now','owner-sync'):'')+'</div></section>'+
-    (window.eromartAndroid?'<section class="panel setting"><h2>Android app</h2><p>Version '+escape(window.eromartAndroid.version)+'. Bills are stored in this app on this device. Uninstalling it or clearing its storage deletes them, so keep a backup elsewhere.</p></section>':
-      '<section class="panel setting"><h2>Desktop app</h2><p>Install Eromart as an app using your browser’s install menu.</p>'+(installEvent?btn('Install Eromart','install',true):'')+'</section>');
-}
+function settings() {return settingsWorkspace.render();}
 
 const views = [overview,register,floor,kitchen,cakes,receipts,reports,customers,stock,menu,settings,()=>counter.closingPage(),()=>bakery.page(),()=>online.page()];
 function sidebar() {
@@ -1473,6 +1442,7 @@ function navigate(destination) {
 function openModal(title, body) {
   modal.innerHTML='<div class="dialog-head"><h2 id="dialog-title">'+t(title)+'</h2><button data-action="close" aria-label="'+t('Close dialog')+'">×</button></div>'+body;
   if (!modal.open) modal.showModal();
+  if(page==='Settings'&&!modal.querySelector('#sidebar-form'))settingsWorkspace.decorateDialog();
 }
 function editSidebar(order=sidebarPreferences.order, hidden=sidebarPreferences.hidden) {
   const groups=sidebarGroups.map((group,index)=>{
@@ -1590,14 +1560,7 @@ function payment() {
 }
 async function connectRegister(form, data) {
   const key=data.get('key').trim();
-  let server='';
-  if (data.get('server').trim()) {
-    const url=new URL(data.get('server').trim());
-    const local=['127.0.0.1','localhost','[::1]'].includes(url.hostname);
-    if (!(url.protocol==='https:' || (local&&url.protocol==='http:')) || url.username || url.password ||
-      url.pathname!=='/' || url.search || url.hash) throw new Error('Enter a server origin with HTTPS.');
-    if (url.origin!==location.origin) server=url.origin;
-  }
+  const server=registerServerOrigin(data.get('server'),location.origin);
   if (state.sync && state.sync.server!==server && (state.sync.acked || state.orders.some(order=>order.gateway) ||
     state.receipts.some(receipt=>receipt.gateway))) throw new Error('This register already has history on its paired server.');
   const submit=form.querySelector('button[type="submit"], button.primary');
@@ -2460,6 +2423,19 @@ document.addEventListener('submit', async event=>{
     if (message) {message.textContent=error.message; message.hidden=false;} else status(error.message);
   }
 });
+const settingsWorkspace=createSettingsWorkspace({getState:()=>state,commit:save,status,getLanguage:()=>language,
+  setLanguage:code=>{localStorage.setItem('eromart.register.language',code);language=code;render();},
+  getBackupInfo:()=>({folder:backupDirectory,problem:backupProblem,last:localStorage.getItem(lastBackupKey)}),
+  onBackupAction:backupAction,onCheckBackup:checkRestore,onAfterSave:()=>autoBackup(),
+  getSyncInfo:()=>({connected:Boolean(state.sync),label:syncLabel(),busy:syncing,error:syncError}),
+  onConnect:fields=>{const data=new FormData();data.set('server',fields.server);data.set('key',fields.key);return connectRegister(document.querySelector('.settings-workspace'),data);},
+  onSync:syncOwner,onLegacyAction:handleAction,
+  getInstallInfo:()=>({available:Boolean(installEvent),installed:matchMedia('(display-mode: standalone)').matches,android:window.eromartAndroid}),
+  onInstall:async()=>{if(!installEvent)return false;const prompt=installEvent;installEvent=null;await prompt.prompt();await prompt.userChoice;render();return true;},
+  onStock:()=>{stockView='overview';navigate('Stock');}
+});
+if(location.hash==='#settings')page='Settings';
+window.addEventListener('hashchange',()=>{if(location.hash==='#settings')navigate('Settings');});
 const payrollWorkspace=createPayrollWorkspace({status,getServer:()=>state.sync?.server,canAccess:()=>!state.staff.length||isManager(currentStaff())});
 if(location.hash==='#payroll')page='Payroll';
 window.addEventListener('hashchange',()=>{if(location.hash==='#payroll')navigate('Payroll');});
