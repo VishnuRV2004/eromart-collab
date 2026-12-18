@@ -8,6 +8,14 @@ import subprocess
 import sys
 
 
+def summarize(url):
+    print(url)
+    with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as summary:
+        summary.write(f'## Permanently signed Android app\n[Download and installation instructions]({url})\n\n'
+                      'Future signed builds retain the signing certificate and application ID. '
+                      'The first move from a debug preview uses a one-time backup and restore.\n')
+
+
 def publish(folder):
     folder = Path(folder)
     repository = os.environ['GITHUB_REPOSITORY']
@@ -29,6 +37,7 @@ def publish(folder):
             if assets['CERTIFICATE-SHA256.txt'].get('digest') != certificate_digest:
                 raise SystemExit('The existing version has a different signing certificate.')
             print('This version is already published; preserving its original APK.')
+            summarize(release['url'])
             return release['url']
     else:
         subprocess.run(['gh', 'release', 'create', tag, '--repo', repository, '--draft',
@@ -48,11 +57,7 @@ def publish(folder):
                     '--prerelease', '--latest=false'], check=True)
     url = subprocess.check_output(['gh', 'release', 'view', tag, '--repo', repository, '--json', 'url',
                                    '--jq', '.url'], text=True).strip()
-    print(url)
-    with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as summary:
-        summary.write(f'## Permanently signed Android app\n[Download and installation instructions]({url})\n\n'
-                      'Future signed builds retain the signing certificate and application ID. '
-                      'The first move from a debug preview uses a one-time backup and restore.\n')
+    summarize(url)
 
 
 if __name__ == '__main__':
