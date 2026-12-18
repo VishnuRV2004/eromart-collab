@@ -95,6 +95,7 @@ export function sensitiveChanges(before,after) {
   }
   for(const previous of before.orders){
     const next=after.orders.find(row=>row.id===previous.id);
+    if(next&&(next.taxBasisPoints!==previous.taxBasisPoints||next.untaxed!==previous.untaxed||next.billingTaxOverride!==previous.billingTaxOverride))note('Bill tax changed','Bill '+previous.number,next.taxBasisPoints??0);
     for(const line of previous.lines){const updated=next?.lines.find(row=>row.id===line.id);
       if(updated&&updated.price!==line.price)note('Bill price changed',line.name,updated.price);
     }

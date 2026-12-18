@@ -6,6 +6,7 @@ import {
   changeTable,
   amount,
   settle,
+  checkOrderStock,
 } from "./pos.mjs";
 
 export const tableStatuses = {
@@ -209,23 +210,111 @@ export function addDiningItems(state, id, items) {
     const product = state.menu.find((item) => item.id === row.id);
     if (!product) throw new Error("This menu item is no longer available.");
     for (let n = 0; n < row.qty; n++) addLine(order, product);
+    if (order.billingTaxOverride !== undefined)
+      order.lines.find((line) => line.id === product.id).taxBasisPoints =
+        order.billingTaxOverride;
   }
+  order.billingEntry ??= "order";
   delete order.billRequested;
 }
+export function setDiningBillingEntry(state, id, entry) {
+  const order = editableOrder(state, id);
+  if (!["direct", "order"].includes(entry))
+    throw new Error("Choose a dine-in billing mode.");
+  if (order.billRequested)
+    throw new Error("Reopen the issued bill before changing its mode.");
+  if (order.billingEntry && order.billingEntry !== entry && order.lines.length)
+    throw new Error(
+      "Continue the current billing mode, or clear the order before switching.",
+    );
+  order.billingEntry = entry;
+  return order;
+}
+function applyDiningTake(state, id, items, note, expectedOrderId) {
+  const order = editableOrder(state, id);
+  if (expectedOrderId && order.id !== expectedOrderId)
+    throw new Error("The table order changed. Close and reopen Take order.");
+  if (order.billRequested)
+    throw new Error("Reopen the issued bill before adding items.");
+  if (order.external)
+    throw new Error("Amend customer orders in Customer orders.");
+  if (order.billingEntry === "direct" && order.lines.length)
+    throw new Error("This is a direct-billing order. Continue in Billing.");
+  if (
+    !Array.isArray(items) ||
+    new Set(items.map((row) => row.id)).size !== items.length ||
+    items.some(
+      (row) => !Number.isInteger(row.qty) || row.qty < 0 || row.qty > 99,
+    )
+  )
+    throw new Error("Enter whole quantities from 0 to 99.");
+  note = String(note ?? "").trim();
+  if (note.length > 180)
+    throw new Error("Keep the kitchen note within 180 characters.");
+  const additions = items.filter((row) => row.qty > 0);
+  if (additions.length) addDiningItems(state, id, additions);
+  order.billingEntry = "order";
+  order.note = note;
+  checkOrderStock(state, order);
+  return order;
+}
+export function previewDiningTake(
+  state,
+  id,
+  items,
+  note = "",
+  expectedOrderId,
+) {
+  const copy = structuredClone(state);
+  const order = applyDiningTake(copy, id, items, note, expectedOrderId);
+  return {
+    order,
+    totals: amount(order, copy.taxBasisPoints),
+    count: order.lines.reduce((total, line) => total + line.qty, 0),
+    pending: order.lines.some(
+      (line) => !line.service && !line.noKitchen && line.qty > line.sent,
+    ),
+  };
+}
+export function saveDiningTake(
+  state,
+  id,
+  items,
+  note = "",
+  send = false,
+  expectedOrderId,
+) {
+  // Validate the complete draft before touching the live order or creating a KOT.
+  const preview = previewDiningTake(state, id, items, note, expectedOrderId);
+  if (!preview.count) throw new Error("Add items first.");
+  if (send && !preview.pending)
+    throw new Error("No new items to send to the kitchen.");
+  const order = applyDiningTake(state, id, items, note, expectedOrderId);
+  return { order, ticket: send ? makeTicket(state, order) : undefined };
+}
 export function sendDiningKot(state, id) {
-  return makeTicket(state, editableOrder(state, id));
+  const order = editableOrder(state, id);
+  if (order.billRequested)
+    throw new Error("Reopen the issued bill before sending items.");
+  if (!order.external) checkOrderStock(state, order);
+  return makeTicket(state, order);
 }
 export function requestDiningBill(state, id) {
   const order = editableOrder(state, id);
   if (order.billRequested) {
     delete order.billRequested;
+    delete order.billIssuedAt;
     return;
   }
   if (!order.lines.length)
     throw new Error("Add items before requesting a bill.");
-  if (order.lines.some((line) => !line.noKitchen && line.qty > line.sent))
+  if (
+    order.billingEntry !== "direct" &&
+    order.lines.some((line) => !line.noKitchen && line.qty > line.sent)
+  )
     throw new Error("Send pending KOT items first.");
   order.billRequested = true;
+  order.billIssuedAt = new Date().toISOString();
 }
 export function cancelEmptyDiningOrder(state, id) {
   const order = editableOrder(state, id);
@@ -288,6 +377,8 @@ export function transferDiningOrder(state, id, targetId, merge = false) {
     destination.note = [destination.note, order.note]
       .filter(Boolean)
       .join(" · ");
+    if (order.billingEntry === "order" || destination.billingEntry === "order")
+      destination.billingEntry = "order";
     destination.createdAt = new Date(
       Math.min(Date.parse(destination.createdAt), Date.parse(order.createdAt)),
     ).toISOString();
@@ -312,14 +403,19 @@ export function transferDiningOrder(state, id, targetId, merge = false) {
 }
 export function settleDiningBill(state, id, method) {
   const order = editableOrder(state, id);
-  if (order.lines.some((line) => !line.noKitchen && line.qty > line.sent))
+  if (
+    order.billingEntry !== "direct" &&
+    order.lines.some((line) => !line.noKitchen && line.qty > line.sent)
+  )
     throw new Error("Send pending KOT items before settlement.");
-  return settle(
+  const receipt = settle(
     state,
     order,
     method,
     amount(order, state.taxBasisPoints).total,
   );
+  receipt.billingEntry = order.billingEntry ?? "order";
+  return receipt;
 }
 export function moveDiningTable(state, id, x, y) {
   if (![x, y].every(Number.isFinite))
