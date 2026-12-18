@@ -28,9 +28,10 @@ still require the configured server.
 
 The **Android APK** workflow tests every applicable push and pull request.
 After its checks pass, pushes to `main` and explicit **Run workflow** requests
-also build the permanent app, verify its signing certificate, and publish a
-signed release. Pull-request jobs never receive the signing key. Manual builds
-sign the explicitly selected revision; choose `main` for merged changes.
+also build the permanent app and verify its signing certificate. Runs on `main`
+publish a signed release; manual builds on other branches provide signed
+artifacts for testing. Pull-request jobs never receive the signing key. Choose
+`main` for published builds containing merged changes.
 
 The permanent app keeps application ID `com.eromart.pos`, the existing WebView
 origin, and the same signing certificate. Its version code is `100000` plus the

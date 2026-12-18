@@ -17,6 +17,8 @@ def summarize(url):
 
 
 def publish(folder):
+    if os.environ.get('GITHUB_REF') != 'refs/heads/main':
+        raise SystemExit('Public signed releases can only be published from main.')
     folder = Path(folder)
     repository = os.environ['GITHUB_REPOSITORY']
     version = os.environ['EROMART_VERSION_NAME']
