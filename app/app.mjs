@@ -9,6 +9,7 @@ import { mainKitchen, kitchenSettings, kitchenName, stockedDish, stockPosition, 
 import { accountingJournal, kitchenWorkspaces, applyRegisterWork } from './accounts.mjs';
 import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto, exportPhotos, decodePhotos, replacePhotos } from './photos.mjs';
 import { locales, registerLanguage, translate } from './locale.mjs';
+import {createPayrollWorkspace} from './payroll-view.mjs';
 import { saleReceipt, collectionReceipt, kitchenReceipt, cakeReceipt } from './receipt.mjs';
 import {checkGstin,checkRate,setTaxOn,saveGst,saveCategoryTax,gstReport} from './gst.mjs';
 import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvance,sendCake,collectCake,cancelCake} from './cakes.mjs';
@@ -1419,7 +1420,7 @@ function render() {
   document.documentElement.lang=language+'-IN';
   app.classList.toggle('sidebar-retracted',sidebarPreferences.collapsed);
   app.innerHTML = sidebar()+
-    '<div class="workspace"><main id="main">'+views[pages.indexOf(page)]()+'</main></div>';
+    '<div class="workspace"><main id="main">'+(page==='Payroll'?payrollWorkspace.render:views[pages.indexOf(page)])()+'</main></div>';
   if (page==='Floor') disposeTables=mountTables(document.querySelector('#tables-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:tablePreferences,
     onBilling:orderId=>{selectedId=orderId;mode='Dine-in';navigate('Register');},
@@ -2459,6 +2460,9 @@ document.addEventListener('submit', async event=>{
     if (message) {message.textContent=error.message; message.hidden=false;} else status(error.message);
   }
 });
+const payrollWorkspace=createPayrollWorkspace({status,getServer:()=>state.sync?.server,canAccess:()=>!state.staff.length||isManager(currentStaff())});
+if(location.hash==='#payroll')page='Payroll';
+window.addEventListener('hashchange',()=>{if(location.hash==='#payroll')navigate('Payroll');});
 window.addEventListener('beforeinstallprompt', event=>{ event.preventDefault(); installEvent=event; if (page==='Settings') render(); });
 window.addEventListener('appinstalled', ()=>{ installEvent=null; if (page==='Settings') render(); });
 if ('serviceWorker' in navigator && !window.eromartAndroid) {

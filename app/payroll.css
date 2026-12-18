@@ -1,0 +1,226 @@
+/* Payroll workspace only: supplied colors, typography and spacing. Sidebar is unchanged. */
+.payroll-workspace,.payroll-modal,.payroll-print{font:14px/1.45 'Segoe UI',Arial,sans-serif;letter-spacing:normal;color:#18263b}
+.payroll-workspace button,.payroll-modal button{display:inline-block;min-height:0;line-height:normal;gap:normal;transition:none}
+.payroll-workspace input,.payroll-workspace select,.payroll-modal input,.payroll-modal select{min-height:0;letter-spacing:normal;line-height:normal}
+.payroll-workspace label,.payroll-modal label{display:inline;font:inherit;gap:normal}
+.payroll-workspace small,.payroll-modal small{font-size:smaller}
+.payroll-workspace table,.payroll-modal table{margin:0;max-width:none}
+.payroll-workspace .empty{display:table-cell;min-height:0;height:auto}
+.payroll-workspace h1,.payroll-workspace h2,.payroll-workspace h3,.payroll-modal h2,.payroll-modal h3{line-height:1.45;color:inherit}
+.payroll-workspace p,.payroll-modal p{line-height:1.45}
+.payroll-workspace,.payroll-modal,.payroll-print{--navy:#193a6a;--ink:#18263b;--muted:#657184;--line:#dfe5ed;--side:#f4f6f9;--blue:#e5ebf5;--green:#237650;--amber:#9a571f;--red:#aa4545}
+.payroll-workspace *,.payroll-modal *,.payroll-print *{box-sizing:border-box}
+.payroll-workspace,.payroll-modal,.payroll-print{margin:0;background:white;color:var(--ink);font:14px/1.45 'Segoe UI',Arial,sans-serif}
+.payroll-workspace button,.payroll-modal button,.payroll-print button,.payroll-workspace input,.payroll-modal input,.payroll-print input,.payroll-workspace select,.payroll-modal select,.payroll-print select{font:inherit}
+.payroll-workspace button,.payroll-modal button,.payroll-print button,.payroll-workspace a,.payroll-modal a,.payroll-print a,.payroll-workspace input,.payroll-modal input,.payroll-print input,.payroll-workspace select,.payroll-modal select,.payroll-print select{outline-offset:3px}
+.payroll-workspace button:focus-visible,.payroll-modal button:focus-visible,.payroll-print button:focus-visible,.payroll-workspace a:focus-visible,.payroll-modal a:focus-visible,.payroll-print a:focus-visible,.payroll-workspace input:focus-visible,.payroll-modal input:focus-visible,.payroll-print input:focus-visible,.payroll-workspace select:focus-visible,.payroll-modal select:focus-visible,.payroll-print select:focus-visible{outline:2px solid #638ac1}
+.payroll-workspace button,.payroll-modal button,.payroll-print button{cursor:pointer;background:white;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:9px 13px;font-weight:600;white-space:nowrap}
+.payroll-workspace button:hover:not(:disabled),.payroll-modal button:hover:not(:disabled),.payroll-print button:hover:not(:disabled){background:#f1f5fa}
+.payroll-workspace button:disabled,.payroll-modal button:disabled,.payroll-print button:disabled{opacity:.45;cursor:not-allowed}
+.payroll-workspace .primary,.payroll-modal .primary,.payroll-print .primary{background:var(--navy);border-color:var(--navy);color:white}
+.payroll-workspace .primary:hover:not(:disabled),.payroll-modal .primary:hover:not(:disabled),.payroll-print .primary:hover:not(:disabled){background:#142e55}
+.payroll-workspace .small,.payroll-modal .small,.payroll-print .small{font-size:12px;padding:6px 10px}
+.payroll-workspace .plain,.payroll-modal .plain,.payroll-print .plain{border:0;padding:5px;background:none;color:var(--navy)}
+.payroll-workspace .danger,.payroll-modal .danger,.payroll-print .danger{color:var(--red)}
+.payroll-workspace svg,.payroll-modal svg,.payroll-print svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex-shrink:0}
+main:has(.payroll-workspace){flex:1;min-width:0;padding:25px 28px 35px;max-width:1900px;margin:0 auto;align-self:flex-start}
+.payroll-workspace .head,.payroll-modal .head,.payroll-print .head,.payroll-workspace .row,.payroll-modal .row,.payroll-print .row,.payroll-workspace .actions,.payroll-modal .actions,.payroll-print .actions,.payroll-workspace .toolbar,.payroll-modal .toolbar,.payroll-print .toolbar,.payroll-workspace .panelhead,.payroll-modal .panelhead,.payroll-print .panelhead{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.payroll-workspace .head,.payroll-modal .head,.payroll-print .head,.payroll-workspace .toolbar,.payroll-modal .toolbar,.payroll-print .toolbar,.payroll-workspace .panelhead,.payroll-modal .panelhead,.payroll-print .panelhead{justify-content:space-between}
+.payroll-workspace .head,.payroll-modal .head,.payroll-print .head{margin-bottom:20px}
+.payroll-workspace .head h1,.payroll-modal .head h1,.payroll-print .head h1{font-size:28px;letter-spacing:-.7px;margin:0;line-height:1.2}
+.payroll-workspace .muted,.payroll-modal .muted,.payroll-print .muted,.payroll-workspace small,.payroll-modal small,.payroll-print small{color:var(--muted)}
+.payroll-workspace .head p,.payroll-modal .head p,.payroll-print .head p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.payroll-workspace .actions,.payroll-modal .actions,.payroll-print .actions{justify-content:flex-end}
+.payroll-workspace .tabs,.payroll-modal .tabs,.payroll-print .tabs{display:flex;gap:24px;border-bottom:1px solid var(--line);margin-bottom:18px;overflow-x:auto;scrollbar-width:thin}
+.payroll-workspace .tabs button,.payroll-modal .tabs button,.payroll-print .tabs button{border:0;background:none;border-radius:0;padding:11px 2px;color:var(--muted);font-weight:600;border-bottom:3px solid transparent}
+.payroll-workspace .tabs button.active,.payroll-modal .tabs button.active,.payroll-print .tabs button.active{color:var(--navy);border-bottom-color:var(--navy)}
+.payroll-workspace .tabs button:hover,.payroll-modal .tabs button:hover,.payroll-print .tabs button:hover{background:none;color:var(--navy)}
+.payroll-workspace .metrics,.payroll-modal .metrics,.payroll-print .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:18px}
+.payroll-workspace .metric,.payroll-modal .metric,.payroll-print .metric{padding:15px 17px;border-right:1px solid var(--line);min-width:0}
+.payroll-workspace .metric:last-child,.payroll-modal .metric:last-child,.payroll-print .metric:last-child{border:0}
+.payroll-workspace .metric:first-child,.payroll-modal .metric:first-child,.payroll-print .metric:first-child{background:#f5f7fb;box-shadow:inset 0 -3px var(--navy)}
+.payroll-workspace .metric label,.payroll-modal .metric label,.payroll-print .metric label{font-size:12px;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:5px}
+.payroll-workspace .metric label svg,.payroll-modal .metric label svg,.payroll-print .metric label svg{color:#56739b}
+.payroll-workspace .metric b,.payroll-modal .metric b,.payroll-print .metric b{display:block;font-size:26px;letter-spacing:-.6px;margin:5px 0 2px;font-variant-numeric:tabular-nums}
+.payroll-workspace .metric small,.payroll-modal .metric small,.payroll-print .metric small{font-size:11px}
+.payroll-workspace .panel,.payroll-modal .panel,.payroll-print .panel{border:1px solid var(--line);border-radius:10px;min-width:0;background:#fff;overflow:hidden}
+.payroll-workspace .panelhead,.payroll-modal .panelhead,.payroll-print .panelhead{padding:15px 17px;border-bottom:1px solid var(--line)}
+.payroll-workspace h2,.payroll-modal h2,.payroll-print h2{font-size:16px;margin:0;letter-spacing:-.15px}
+.payroll-workspace h3,.payroll-modal h3,.payroll-print h3{font-size:14px;margin:0}
+.payroll-workspace .panelhead small,.payroll-modal .panelhead small,.payroll-print .panelhead small{display:block;margin-top:3px}
+.payroll-workspace .cols,.payroll-modal .cols,.payroll-print .cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:15px;margin-bottom:15px}
+.payroll-workspace .pad,.payroll-modal .pad,.payroll-print .pad{padding:15px 17px}
+.payroll-workspace .badge,.payroll-modal .badge,.payroll-print .badge{display:inline-flex;align-items:center;gap:5px;background:#edf1f6;color:#50617a;border-radius:5px;padding:3px 8px;font-size:11px;font-weight:600;white-space:nowrap}
+.payroll-workspace .badge.green,.payroll-modal .badge.green,.payroll-print .badge.green{background:#e5f3eb;color:#237650}
+.payroll-workspace .badge.amber,.payroll-modal .badge.amber,.payroll-print .badge.amber{background:#fff0df;color:#95601e}
+.payroll-workspace .badge.blue,.payroll-modal .badge.blue,.payroll-print .badge.blue{background:#e5ebf5;color:#315e9a}
+.payroll-workspace .badge.red,.payroll-modal .badge.red,.payroll-print .badge.red{background:#fae9e9;color:#aa4545}
+.payroll-workspace .badge.purple,.payroll-modal .badge.purple,.payroll-print .badge.purple{background:#f0eaf6;color:#7751a3}
+.payroll-workspace .steps,.payroll-modal .steps,.payroll-print .steps{display:flex;justify-content:space-between;gap:7px;padding:17px 15px;flex-wrap:wrap}
+.payroll-workspace .step,.payroll-modal .step,.payroll-print .step{display:flex;gap:8px;align-items:center;flex:1;min-width:125px}
+.payroll-workspace .step i,.payroll-modal .step i,.payroll-print .step i{width:29px;height:29px;display:grid;place-items:center;border-radius:50%;background:#eef2f7;color:#60758f;font-style:normal;font-weight:700;flex-shrink:0}
+.payroll-workspace .step.done i,.payroll-modal .step.done i,.payroll-print .step.done i{background:#e5f3eb;color:#237650}
+.payroll-workspace .step.current i,.payroll-modal .step.current i,.payroll-print .step.current i{background:var(--navy);color:white}
+.payroll-workspace .step b,.payroll-modal .step b,.payroll-print .step b{display:block;font-size:12px}
+.payroll-workspace .step small,.payroll-modal .step small,.payroll-print .step small{font-size:11px;display:block}
+.payroll-workspace .callout,.payroll-modal .callout,.payroll-print .callout{background:#f5f7fb;border-top:1px solid var(--line);padding:13px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.payroll-workspace .summary,.payroll-modal .summary,.payroll-print .summary{display:grid;gap:12px}
+.payroll-workspace .summary>div,.payroll-modal .summary>div,.payroll-print .summary>div{display:flex;justify-content:space-between;gap:10px}
+.payroll-workspace .summary .total,.payroll-modal .summary .total,.payroll-print .summary .total{border-top:1px solid var(--line);padding-top:12px;font-size:17px;color:var(--navy);font-weight:700}
+.payroll-workspace .chart,.payroll-modal .chart,.payroll-print .chart{display:flex;gap:10px;height:190px;align-items:stretch;padding:7px 0 0}
+.payroll-workspace .axis,.payroll-modal .axis,.payroll-print .axis{display:flex;flex-direction:column;justify-content:space-between;color:var(--muted);font-size:10px;text-align:right;padding-bottom:32px;flex-shrink:0}
+.payroll-workspace .chartplot,.payroll-modal .chartplot,.payroll-print .chartplot{flex:1;min-width:0;display:flex;position:relative;gap:8px}
+.payroll-workspace .gridlines,.payroll-modal .gridlines,.payroll-print .gridlines{position:absolute;inset:0 0 32px;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+.payroll-workspace .gridlines i,.payroll-modal .gridlines i,.payroll-print .gridlines i{border-top:1px dashed #dfe5ed}
+.payroll-workspace .barcol,.payroll-modal .barcol,.payroll-print .barcol{flex:1;min-width:0;display:flex;flex-direction:column;z-index:1;align-items:center}
+.payroll-workspace .bararea,.payroll-modal .bararea,.payroll-print .bararea{flex:1;display:flex;align-items:flex-end;justify-content:center;width:100%;position:relative}
+.payroll-workspace .bar,.payroll-modal .bar,.payroll-print .bar{width:52%;max-width:62px;background:#8da9ca;border-radius:5px 5px 0 0;min-height:0;position:relative}
+.payroll-workspace .bar:hover,.payroll-modal .bar:hover,.payroll-print .bar:hover{filter:brightness(.9)}
+.payroll-workspace .barval,.payroll-modal .barval,.payroll-print .barval{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:10px;font-weight:600;white-space:nowrap}
+.payroll-workspace .barlabel,.payroll-modal .barlabel,.payroll-print .barlabel{height:32px;text-align:center;padding-top:5px;font-size:10px;color:var(--muted);line-height:1.25;overflow:hidden;overflow-wrap:anywhere}
+.payroll-workspace .tablewrap,.payroll-modal .tablewrap,.payroll-print .tablewrap{overflow:auto}
+.payroll-workspace table,.payroll-modal table,.payroll-print table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-size:13px}
+.payroll-workspace th,.payroll-modal th,.payroll-print th{background:#f4f6fa;font-size:11px;color:#53657b;font-weight:650;padding:11px 15px;border-bottom:1px solid var(--line)}
+.payroll-workspace td,.payroll-modal td,.payroll-print td{padding:12px 15px;border-bottom:1px solid #edf0f4}
+.payroll-workspace tr:last-child td,.payroll-modal tr:last-child td,.payroll-print tr:last-child td{border-bottom:0}
+.payroll-workspace tbody tr:hover,.payroll-modal tbody tr:hover,.payroll-print tbody tr:hover{background:#fafbfd}
+.payroll-workspace .right,.payroll-modal .right,.payroll-print .right{text-align:right}
+.payroll-workspace .person,.payroll-modal .person,.payroll-print .person{display:flex;align-items:center;gap:9px}
+.payroll-workspace .avatar,.payroll-modal .avatar,.payroll-print .avatar{display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:8px;background:#e8eef7;color:var(--navy);font-size:11px;font-weight:700}
+.payroll-workspace .person b,.payroll-modal .person b,.payroll-print .person b{display:block;font-size:13px}
+.payroll-workspace .person small,.payroll-modal .person small,.payroll-print .person small{font-size:11px}
+.payroll-workspace .toolbar,.payroll-modal .toolbar,.payroll-print .toolbar{margin-bottom:13px}
+.payroll-workspace input,.payroll-modal input,.payroll-print input,.payroll-workspace select,.payroll-modal select,.payroll-print select{background:#fff;border:1px solid #d7e0eb;border-radius:7px;padding:9px 10px;min-width:0;color:var(--ink)}
+.payroll-workspace input[type=month],.payroll-modal input[type=month],.payroll-print input[type=month]{max-width:170px}
+.payroll-workspace .search,.payroll-modal .search,.payroll-print .search{min-width:180px;width:235px}
+.payroll-workspace .empty,.payroll-modal .empty,.payroll-print .empty{text-align:center;padding:35px 15px;color:var(--muted)}
+.payroll-workspace .footer,.payroll-modal .footer,.payroll-print .footer{padding:11px 15px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.payroll-workspace .note,.payroll-modal .note,.payroll-print .note{font-size:12px;color:var(--muted);line-height:1.5;margin:10px 0}
+.payroll-workspace .categorygrid,.payroll-modal .categorygrid,.payroll-print .categorygrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.payroll-workspace .category,.payroll-modal .category,.payroll-print .category{padding:15px;display:flex;flex-direction:column;gap:10px}
+.payroll-workspace .cathead,.payroll-modal .cathead,.payroll-print .cathead{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.payroll-workspace .catname,.payroll-modal .catname,.payroll-print .catname{display:flex;align-items:center;gap:8px}
+.payroll-workspace .catname i,.payroll-modal .catname i,.payroll-print .catname i{width:32px;height:32px;background:#e5ebf5;color:var(--navy);display:grid;place-items:center;border-radius:7px;font-style:normal}
+.payroll-workspace .category small,.payroll-modal .category small,.payroll-print .category small{font-size:12px}
+.payroll-workspace .category .row,.payroll-modal .category .row,.payroll-print .category .row{justify-content:space-between;border-top:1px solid var(--line);padding-top:9px}
+.payroll-workspace .modal,.payroll-modal .modal,.payroll-print .modal{width:650px;max-width:100%;max-height:92dvh;display:flex;flex-direction:column;background:#fff;border-radius:12px;box-shadow:0 15px 65px #18263b30;overflow:hidden}
+.payroll-workspace .modalhead,.payroll-modal .modalhead,.payroll-print .modalhead{padding:16px 19px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.payroll-workspace .modalhead h2,.payroll-modal .modalhead h2,.payroll-print .modalhead h2{font-size:19px}
+.payroll-workspace .modalbody,.payroll-modal .modalbody,.payroll-print .modalbody{padding:17px 19px;overflow:auto;min-height:0}
+.payroll-workspace .formgrid,.payroll-modal .formgrid,.payroll-print .formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 15px}
+.payroll-workspace .field,.payroll-modal .field,.payroll-print .field{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;min-width:0}
+.payroll-workspace .field input,.payroll-modal .field input,.payroll-print .field input,.payroll-workspace .field select,.payroll-modal .field select,.payroll-print .field select{width:100%;font-weight:400}
+.payroll-workspace .wide,.payroll-modal .wide,.payroll-print .wide{grid-column:1/-1}
+.payroll-workspace .formsection,.payroll-modal .formsection,.payroll-print .formsection{grid-column:1/-1;border-bottom:1px solid var(--line);padding:10px 0 6px;font-weight:700;font-size:13px;margin-top:3px}
+.payroll-workspace .modalfoot,.payroll-modal .modalfoot,.payroll-print .modalfoot{padding:13px 19px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.payroll-workspace .error,.payroll-modal .error,.payroll-print .error{color:var(--red);font-size:12px;margin-top:8px}
+.payroll-workspace .preview,.payroll-modal .preview,.payroll-print .preview{background:#f4f7fb;border:1px solid var(--line);padding:12px;border-radius:7px;margin-top:13px}
+.payroll-workspace .preview .row,.payroll-modal .preview .row,.payroll-print .preview .row{justify-content:space-between}
+.payroll-workspace .toast,.payroll-modal .toast,.payroll-print .toast{position:fixed;bottom:18px;right:18px;background:var(--navy);color:#fff;padding:12px 16px;border-radius:8px;z-index:100;max-width:calc(100vw - 36px);display:none}
+.payroll-workspace .spacer,.payroll-modal .spacer,.payroll-print .spacer{flex:1}
+.payroll-workspace .number,.payroll-modal .number,.payroll-print .number{font-variant-numeric:tabular-nums}
+.payroll-workspace .mini,.payroll-modal .mini,.payroll-print .mini{font-size:11px}
+.payroll-workspace .stack,.payroll-modal .stack,.payroll-print .stack{display:grid;gap:12px}
+.payroll-workspace .paystatus,.payroll-modal .paystatus,.payroll-print .paystatus{display:flex;gap:6px;align-items:center}
+.payroll-workspace .warn,.payroll-modal .warn,.payroll-print .warn{color:#95601e}
+.payroll-workspace .subtle,.payroll-modal .subtle,.payroll-print .subtle{background:#f4f6fa}
+.payroll-workspace .filterlabel,.payroll-modal .filterlabel,.payroll-print .filterlabel{font-size:12px;color:var(--muted)}
+@media(max-width:1100px){main:has(.payroll-workspace){padding:20px}
+.payroll-workspace .cols,.payroll-modal .cols,.payroll-print .cols{grid-template-columns:1fr 1fr}
+.payroll-workspace .metric,.payroll-modal .metric,.payroll-print .metric{padding:13px 12px}
+.payroll-workspace .metric b,.payroll-modal .metric b,.payroll-print .metric b{font-size:23px}
+.payroll-workspace .categorygrid,.payroll-modal .categorygrid,.payroll-print .categorygrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){main:has(.payroll-workspace){padding:16px}
+.payroll-workspace .cols,.payroll-modal .cols,.payroll-print .cols{grid-template-columns:1fr}
+.payroll-workspace .metrics,.payroll-modal .metrics,.payroll-print .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.payroll-workspace .metric:nth-child(2),.payroll-modal .metric:nth-child(2),.payroll-print .metric:nth-child(2){border-right:0}
+.payroll-workspace .metric:nth-child(-n+2),.payroll-modal .metric:nth-child(-n+2),.payroll-print .metric:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+@media(max-width:580px){main:has(.payroll-workspace){padding:12px;max-width:100vw}
+.payroll-workspace .head,.payroll-modal .head,.payroll-print .head{gap:10px;margin-bottom:10px}
+.payroll-workspace .head h1,.payroll-modal .head h1,.payroll-print .head h1{font-size:24px}
+.payroll-workspace .head .actions,.payroll-modal .head .actions,.payroll-print .head .actions{width:100%;justify-content:flex-start}
+.payroll-workspace .head p,.payroll-modal .head p,.payroll-print .head p{font-size:12px}
+.payroll-workspace .tabs,.payroll-modal .tabs,.payroll-print .tabs{gap:18px;margin-bottom:12px}
+.payroll-workspace .tabs button,.payroll-modal .tabs button,.payroll-print .tabs button{font-size:12px}
+.payroll-workspace .metrics,.payroll-modal .metrics,.payroll-print .metrics{margin-bottom:12px}
+.payroll-workspace .metric b,.payroll-modal .metric b,.payroll-print .metric b{font-size:21px}
+.payroll-workspace .metric small,.payroll-modal .metric small,.payroll-print .metric small{font-size:10px}
+.payroll-workspace .categorygrid,.payroll-modal .categorygrid,.payroll-print .categorygrid{grid-template-columns:1fr}
+.payroll-workspace .formgrid,.payroll-modal .formgrid,.payroll-print .formgrid{grid-template-columns:1fr}
+.payroll-workspace .wide,.payroll-modal .wide,.payroll-print .wide,.payroll-workspace .formsection,.payroll-modal .formsection,.payroll-print .formsection{grid-column:auto}
+.payroll-workspace .search,.payroll-modal .search,.payroll-print .search{width:100%;min-width:0}
+.payroll-workspace .toolbar .row,.payroll-modal .toolbar .row,.payroll-print .toolbar .row{width:100%}
+.payroll-workspace .toolbar .row input,.payroll-modal .toolbar .row input,.payroll-print .toolbar .row input,.payroll-workspace .toolbar .row select,.payroll-modal .toolbar .row select,.payroll-print .toolbar .row select{flex:1;min-width:0}
+.payroll-workspace .modalbody,.payroll-modal .modalbody,.payroll-print .modalbody{padding:13px}
+.payroll-workspace .modalhead,.payroll-modal .modalhead,.payroll-print .modalhead,.payroll-workspace .modalfoot,.payroll-modal .modalfoot,.payroll-print .modalfoot{padding:12px}
+.payroll-workspace .chart,.payroll-modal .chart,.payroll-print .chart{height:175px}
+.payroll-workspace .step,.payroll-modal .step,.payroll-print .step{min-width:120px}}
+main:has(.payroll-workspace){align-self:flex-start;margin:0 auto;padding-top:22px}
+.payroll-workspace .head,.payroll-modal .head,.payroll-print .head{margin-bottom:14px}
+.payroll-workspace .tabs,.payroll-modal .tabs,.payroll-print .tabs{margin-bottom:16px}
+.payroll-workspace .attbar,.payroll-modal .attbar,.payroll-print .attbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.payroll-workspace .attdate,.payroll-modal .attdate,.payroll-print .attdate{display:flex;align-items:center;gap:8px}
+.payroll-workspace .attdate label,.payroll-modal .attdate label,.payroll-print .attdate label{font-size:12px;color:var(--muted)}
+.payroll-workspace .attdate input,.payroll-modal .attdate input,.payroll-print .attdate input{max-width:160px}
+.payroll-workspace .attstats,.payroll-modal .attstats,.payroll-print .attstats{display:flex;gap:20px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);padding:12px 15px;border-bottom:1px solid var(--line)}
+.payroll-workspace .attstats b,.payroll-modal .attstats b,.payroll-print .attstats b{color:var(--ink);margin-left:3px}
+.payroll-workspace .attstats .green,.payroll-modal .attstats .green,.payroll-print .attstats .green{color:var(--green)}
+.payroll-workspace .attstats .red,.payroll-modal .attstats .red,.payroll-print .attstats .red{color:var(--red)}
+.payroll-workspace .markbuttons,.payroll-modal .markbuttons,.payroll-print .markbuttons{display:flex;gap:7px;justify-content:flex-end}
+.payroll-workspace .markbuttons button,.payroll-modal .markbuttons button,.payroll-print .markbuttons button{min-width:90px;padding:7px 13px;font-size:12px;font-weight:600}
+.payroll-workspace .markbuttons button.present,.payroll-modal .markbuttons button.present,.payroll-print .markbuttons button.present{color:var(--green);border-color:#d7e8dc}
+.payroll-workspace .markbuttons button.absent,.payroll-modal .markbuttons button.absent,.payroll-print .markbuttons button.absent{color:var(--red);border-color:#eedcdc}
+.payroll-workspace .markbuttons button.present[aria-pressed=true],.payroll-modal .markbuttons button.present[aria-pressed=true],.payroll-print .markbuttons button.present[aria-pressed=true]{background:#e3f2e9;color:#196443;border-color:#7cb99a}
+.payroll-workspace .markbuttons button.absent[aria-pressed=true],.payroll-modal .markbuttons button.absent[aria-pressed=true],.payroll-print .markbuttons button.absent[aria-pressed=true]{background:#fae8e8;color:#a13c3c;border-color:#d99b9b}
+.payroll-workspace .attfooter,.payroll-modal .attfooter,.payroll-print .attfooter{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:13px 15px;border-top:1px solid var(--line)}
+.payroll-workspace .attfooter small,.payroll-modal .attfooter small,.payroll-print .attfooter small{font-size:12px}
+.payroll-workspace .attpanel td,.payroll-modal .attpanel td,.payroll-print .attpanel td{padding-block:10px}
+.payroll-workspace .attnotice,.payroll-modal .attnotice,.payroll-print .attnotice{margin:10px 0 0;font-size:12px;color:var(--muted)}
+.payroll-workspace .attstate,.payroll-modal .attstate,.payroll-print .attstate{font-size:12px;color:var(--muted)}
+.payroll-workspace .attstate.green,.payroll-modal .attstate.green,.payroll-print .attstate.green{color:var(--green)}
+.payroll-workspace .attstate.red,.payroll-modal .attstate.red,.payroll-print .attstate.red{color:var(--red)}
+@media(max-width:580px){main:has(.payroll-workspace){padding-top:12px}
+.payroll-workspace .head,.payroll-modal .head,.payroll-print .head{margin-bottom:10px}
+.payroll-workspace .attbar,.payroll-modal .attbar,.payroll-print .attbar{gap:8px}
+.payroll-workspace .attstats,.payroll-modal .attstats,.payroll-print .attstats{gap:12px;padding:10px 11px;font-size:12px}
+.payroll-workspace .attpanel .tablewrap,.payroll-modal .attpanel .tablewrap,.payroll-print .attpanel .tablewrap{overflow:visible}
+.payroll-workspace .attpanel table,.payroll-modal .attpanel table,.payroll-print .attpanel table{white-space:normal}
+.payroll-workspace .attpanel th,.payroll-modal .attpanel th,.payroll-print .attpanel th,.payroll-workspace .attpanel td,.payroll-modal .attpanel td,.payroll-print .attpanel td{padding:9px 10px}
+.payroll-workspace .attpanel th:nth-child(2),.payroll-modal .attpanel th:nth-child(2),.payroll-print .attpanel th:nth-child(2),.payroll-workspace .attpanel td:nth-child(2),.payroll-modal .attpanel td:nth-child(2),.payroll-print .attpanel td:nth-child(2){display:none}
+.payroll-workspace .attpanel .avatar,.payroll-modal .attpanel .avatar,.payroll-print .attpanel .avatar{display:none}
+.payroll-workspace .attpanel .person b,.payroll-modal .attpanel .person b,.payroll-print .attpanel .person b{font-size:12px}
+.payroll-workspace .attpanel .person small,.payroll-modal .attpanel .person small,.payroll-print .attpanel .person small{font-size:10px}
+.payroll-workspace .markbuttons,.payroll-modal .markbuttons,.payroll-print .markbuttons{gap:5px}
+.payroll-workspace .markbuttons button,.payroll-modal .markbuttons button,.payroll-print .markbuttons button{min-width:65px;padding:8px 7px;font-size:12px}
+.payroll-workspace .attfooter,.payroll-modal .attfooter,.payroll-print .attfooter{padding:11px}
+.payroll-workspace .attfooter .primary,.payroll-modal .attfooter .primary,.payroll-print .attfooter .primary{margin-left:auto}
+.payroll-workspace .attdate input,.payroll-modal .attdate input,.payroll-print .attdate input{max-width:145px}}
+.payroll-modal{padding:0;border:0;width:650px;max-width:calc(100vw - 28px);max-height:92dvh;border-radius:12px;overflow:hidden;background:white;box-shadow:0 15px 65px #18263b30}
+.payroll-modal::backdrop{background:#18263b66}
+.payroll-modal .modal{max-width:100%;box-shadow:none}
+.payroll-workspace .tablewrap{max-width:100%;overflow-x:auto}
+.payroll-workspace{container-type:inline-size;min-width:0;max-width:100%}
+.payroll-workspace .head>div,.payroll-workspace .actions,.payroll-workspace .toolbar>div{min-width:0;max-width:100%}
+.payroll-workspace .metric b,.payroll-workspace .summary b,.payroll-modal .summary b{overflow-wrap:anywhere}
+.payroll-modal .summary>div>*{min-width:0;overflow-wrap:anywhere}
+.payroll-modal .summary>div>:last-child{text-align:right}
+.payroll-workspace .toast{max-width:calc(100vw - 36px)}
+.payroll-workspace [hidden],.payroll-modal [hidden]{display:none!important}
+.payroll-workspace .barval{max-width:calc(100% + 15px)}
+@container(max-width:750px){.payroll-workspace .cols{grid-template-columns:minmax(0,1fr)}.payroll-workspace .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.payroll-workspace .metric:nth-child(2){border-right:0}.payroll-workspace .metric:nth-child(-n+2){border-bottom:1px solid var(--line)}.payroll-workspace .categorygrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:420px){.payroll-workspace .categorygrid{grid-template-columns:minmax(0,1fr)}.payroll-workspace .head .actions{width:100%;justify-content:flex-start}.payroll-workspace .attdate{flex-wrap:wrap}.payroll-workspace .attpanel .avatar{display:none}.payroll-workspace .attpanel td:nth-child(2),.payroll-workspace .attpanel th:nth-child(2){display:none}.payroll-workspace .markbuttons{gap:4px}.payroll-workspace .markbuttons button{min-width:58px;padding:8px 5px}.payroll-workspace .head .actions input{width:100%;max-width:none}.payroll-workspace .head .actions button{flex:1}.payroll-workspace .metrics{grid-template-columns:minmax(0,1fr)}.payroll-workspace .metric{border-right:0;border-bottom:1px solid var(--line)}.payroll-workspace .metric:last-child{border:0}}
+@media(max-width:580px){.payroll-modal .modal{max-height:92dvh}.payroll-modal .formgrid{grid-template-columns:minmax(0,1fr)}}
+@media print{#printout .payroll-print{page:payroll-salary;display:block;color:#111;padding:12mm;font:13px Arial,sans-serif}#printout .payroll-print h1{font-size:22px}#printout .payroll-print .summary{margin-top:12px}#printout .payroll-print table{white-space:normal}@page payroll-salary{margin:9mm}}
+
+/* Restore browser defaults used by the supplied payroll document. */
+.payroll-workspace h1,.payroll-workspace h2,.payroll-workspace h3,.payroll-modal h2,.payroll-modal h3{font-weight:700}
+.payroll-workspace .metric{display:block;gap:normal}
+.payroll-workspace .metric small{display:inline;line-height:inherit}
+.payroll-workspace .empty{gap:normal}
+.payroll-modal{margin:auto}
+
+.payroll-workspace .attpanel .tablewrap{overflow-x:auto}
+.payroll-workspace .catname{min-width:0}
+.payroll-workspace .catname h3{overflow-wrap:anywhere}
+.payroll-workspace .cathead>button{flex-shrink:0}
+@container(max-width:420px){.payroll-workspace .chart{overflow-x:auto}.payroll-workspace .chartplot{min-width:320px}.payroll-workspace .chart .axis{position:sticky;left:0;background:white;z-index:2}}
