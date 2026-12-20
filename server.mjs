@@ -98,6 +98,9 @@ const types = {
 Object.assign(types,{'/payroll-view.mjs':'text/javascript; charset=utf-8','/payroll-model.mjs':'text/javascript; charset=utf-8','/payroll-ledger.mjs':'text/javascript; charset=utf-8','/payroll.css':'text/css; charset=utf-8'});
 
 Object.assign(types,{'/settings-view.mjs':'text/javascript; charset=utf-8','/settings-model.mjs':'text/javascript; charset=utf-8','/settings.css':'text/css; charset=utf-8'});
+for(const module of ['entry','plans','quick-bill-app','quick-bill-model','quick-bill-store','quick-bill-ui'])types['/'+module+'.mjs']='text/javascript; charset=utf-8';
+types['/quick-bill.css']=types['/quick-bill-register.css']='text/css; charset=utf-8';
+types['/eromart-official-logo.png']='image/png';
 
 export function eromartServer({ gateway, registerOrigin=process.env.EROMART_REGISTER_ORIGIN, ...config } = {}) {
   const registerOrigins=(Array.isArray(registerOrigin)?registerOrigin:String(registerOrigin||'').split(',')).map(value=>value.trim()).filter(Boolean);

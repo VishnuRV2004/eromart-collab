@@ -9,6 +9,7 @@ import {
   saveCustomer,
   assignCustomer,
   settle,
+  tenders,
   changeTable,
 } from "./pos.mjs";
 import { categoryMatches } from "./categories.mjs";
@@ -25,6 +26,9 @@ export function billingMoney(value) {
     throw new Error("This amount is too large.");
   return result;
 }
+export const billingSplit = (amounts) => tenders
+  .map((method) => ({ method, amount: billingMoney(amounts[method] || "0") }))
+  .filter((row) => row.amount > 0);
 export function billingOrder(state, id, editable = false) {
   const order = state.orders.find((row) => row.id === id);
   if (!order) throw new Error("This bill is no longer open.");
@@ -125,6 +129,20 @@ export function setBillingDiscount(state, id, value) {
   )
     throw new Error("Discount cannot exceed the subtotal.");
   order.discount = discount;
+}
+export function billingUnitPrice(value) {
+  const price = billingMoney(value);
+  if (price > 99999900) throw new Error("Enter a unit price of ₹999,999 or less.");
+  return price;
+}
+export function setBillingPrice(state, id, lineId, value) {
+  const order = billingOrder(state, id, true);
+  const line = order.lines.find((row) => row.id === lineId);
+  if (!line) throw new Error("This item is no longer on the bill.");
+  if (line.comboGroup || protectedBillingQty(line))
+    throw new Error("Prices for prepared items and meal combos are locked.");
+  line.price = billingUnitPrice(value);
+  order.discount = Math.min(order.discount ?? 0, amount(order, state.taxBasisPoints).subtotal);
 }
 export function setBillingTax(state, id, value) {
   const order = billingOrder(state, id, true),
@@ -272,15 +290,7 @@ export function payBillingOrder(
     throw new Error("Add the customer delivery address before payment.");
   if (order.gateway || order.external?.prepaid)
     throw new Error("Use the existing online or marketplace settlement.");
-  const payments =
-    method === "Split"
-      ? ["Cash", "UPI", "Card"]
-          .map((name) => ({
-            method: name,
-            amount: billingMoney(split[name] || "0"),
-          }))
-          .filter((row) => row.amount > 0)
-      : [];
+  const payments = method === "Split" ? billingSplit(split) : [];
   const cashPart = payments.find((row) => row.method === "Cash")?.amount ?? 0;
   const cash =
     method === "Cash"

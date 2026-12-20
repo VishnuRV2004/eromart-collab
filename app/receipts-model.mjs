@@ -1,5 +1,6 @@
 import {creditDue,customerDue,receiptTenders,refundBill,returnableLines,quoteReturn,openOrder,addLine,makeTicket,
-  checkOrderStock,amount,settle,modes,tables,paymentBalances,currentPayment} from './pos.mjs';
+  checkOrderStock,amount,settle,modes,tables,tenders,paymentBalances,currentPayment} from './pos.mjs';
+import {billingSplit} from './billing-model.mjs';
 
 export const returnReasons=['Incorrect item','Quality issue','Order cancelled after payment','Customer request','Other'];
 export const receiptDay=value=>new Date(value).toLocaleDateString('sv-SE');
@@ -147,17 +148,25 @@ export function quoteReceiptEdit(state,id,input) {
   const beforeTotal=receipt.total-state.refunds.filter(r=>r.receiptId===id).reduce((n,r)=>n+r.total,0);
   const revisedTotal=beforeTotal-(refund?.total||0)+extra.total;
   const target=input.paymentMethod||'keep', current=currentPayment(state,receipt);
-  const changing=target!=='keep'&&target!==current;
+  const changing=target!=='keep'&&(target!==current||target==='Split');
   let paymentChange=null;
   const flows=new Map();const flow=(m,v)=>{if(m!=='Credit'&&v)flows.set(m,(flows.get(m)||0)+v);};
   for(const p of refund?.tenders||[]) flow(p.method,-p.amount);
   if(changing){
-    if(!['Cash','UPI','Card'].includes(target)||!['Cash','UPI','Card','Split'].includes(receipt.method)||receipt.gateway||receipt.advances?.length) throw new Error('This payment cannot be switched here.');
+    if(!(tenders.includes(target)||target==='Split'&&input.quickBill)||![...tenders,'Split'].includes(receipt.method)||receipt.gateway||receipt.advances?.length) throw new Error('This payment cannot be switched here.');
     const returned=paymentBalances(state,receipt).map(p=>({method:p.method,amount:p.amount-(refund?.tenders||[]).filter(r=>r.method===p.method).reduce((n,r)=>n+r.amount,0)})).filter(p=>p.amount>0);
     const collected=beforeTotal-(refund?.total||0);
     if(collected<0||returned.reduce((n,p)=>n+p.amount,0)!==collected) throw new Error('Payment balance does not match the receipt.');
-    if(collected) paymentChange={method:target,returned,collected};
-    returned.forEach(p=>flow(p.method,-p.amount));flow(target,collected);
+    if(collected) {
+      const split=target==='Split'?billingSplit(input.paymentSplit??{}):null;
+      if(split&&(split.length<2||sum(split,'amount')!==collected))
+        throw new Error(`Split at least two payments across the remaining ₹${(collected/100).toFixed(2)} on the original bill.`);
+      if(!split||returned.length!==split.length||split.some(tender=>!returned.some(row=>row.method===tender.method&&row.amount===tender.amount))) {
+        paymentChange={method:target,returned,collected,...(split?{tenders:split}:{})};
+        returned.forEach(p=>flow(p.method,-p.amount));
+        (split??[{method:target,amount:collected}]).forEach(p=>flow(p.method,p.amount));
+      }
+    }
   }
   if(['Cash','UPI','Card'].includes(method)) flow(method,extra.total);
   const cashFlows=[...flows].map(([method,amount])=>({method,amount})).filter(p=>p.amount!==0);
@@ -189,7 +198,7 @@ export function editReceipt(state,id,input) {
   let ticket=null,additionalReceipt=null;
   if(order) {
     order.receiptEditOperation=operationId;
-    if(order.lines.some(line=>!line.service&&!line.noKitchen&&line.qty>line.sent)) ticket=makeTicket(next,order);
+    if(!(input.quickBill&&order.mode==='Quick bill')&&order.lines.some(line=>!line.service&&!line.noKitchen&&line.qty>line.sent)) ticket=makeTicket(next,order);
     if(quote.payment!=='open') {
       additionalReceipt=settle(next,order,quote.payment,quote.payment==='Cash'?quote.extra.total:0,[],quote.contact.customerId);
       additionalReceipt.cashierName=receiptCashier(receipt);additionalReceipt.registerName=receiptRegister(receipt);

@@ -1,5 +1,7 @@
 import theme from "./billing-theme.mjs";
-import { amount, modes, customerDue, confirmPreparation } from "./pos.mjs";
+import {receiptWhatsapp,whatsappPhone} from "./sharing.mjs";
+import { amount, modes, tenders, customerDue, confirmPreparation, updateShift } from "./pos.mjs";
+import { billingSessionSummary } from "./closing.mjs";
 import { categoryNames } from "./categories.mjs";
 import { listPhotoIds, loadVisiblePhotos, starterPhoto } from "./photos.mjs";
 import { mainKitchen, stockedDish } from "./kitchen.mjs";
@@ -13,6 +15,8 @@ import {
   decreaseBillingItem,
   clearBillingUnsent,
   setBillingDiscount,
+  setBillingPrice,
+  billingUnitPrice,
   setBillingTax,
   setBillingNote,
   sendBillingKot,
@@ -84,6 +88,12 @@ const date = (value) =>
 export function mountBilling(host, ctx) {
   const root = host.attachShadow({ mode: "open" }),
     prefs = ctx.preferences ?? {};
+  const quick = ctx.quickBill;
+  const activeOrderKey = ctx.activeOrderKey ?? 'eromart.billing.active-order';
+  const availableOrders = () => state().orders.filter(row => !quick || (
+    row.mode === 'Quick bill' && !row.gateway && !row.external && !row.billRequested &&
+    !row.lines.some(line => line.sent || line.prepared?.length)
+  ));
   const ui = {
     query: "",
     category: "All",
@@ -99,19 +109,21 @@ export function mountBilling(host, ctx) {
     toastTimer,
     dialogReturn,
     submitAction,
+    priceClickFocus,
     paymentMethod = "Cash",
     paymentTotal;
   const $ = (id) => root.getElementById(id),
     state = () => ctx.getState(),
-    order = () => state().orders.find((row) => row.id === selected);
-  root.innerHTML = `<style>${theme}</style><div class="cashier"><main class="main" aria-label="Billing workspace" id="billing-main"></main></div><dialog id="billing-dialog" class="dialog-shell" aria-labelledby="billing-dialog-title"></dialog><div id="billing-toast" class="toast hidden" role="status"></div>`;
+    activeShift = (source = state()) => source.shifts.find((shift) => !shift.closedAt),
+    order = () => availableOrders().find((row) => row.id === selected);
+  root.innerHTML = `<style>${theme}</style><div class="cashier${quick ? " quick-billing" : ""}"><main class="main" aria-label="Billing workspace" id="billing-main"></main></div><dialog id="billing-dialog" class="dialog-shell" aria-labelledby="billing-dialog-title"></dialog><div id="billing-toast" class="toast hidden" role="status"></div>`;
   const dialog = $("billing-dialog");
   function remember() {
     Object.assign(prefs, ui, { selectedId: selected });
     try {
       if (selected)
-        localStorage.setItem("eromart.billing.active-order", selected);
-      else localStorage.removeItem("eromart.billing.active-order");
+        localStorage.setItem(activeOrderKey, selected);
+      else localStorage.removeItem(activeOrderKey);
     } catch {}
   }
   function select(id) {
@@ -145,6 +157,21 @@ export function mountBilling(host, ctx) {
   function title(text, actions = "") {
     return `<header class="header"><div class="grow"><h1>${E(text)}</h1></div><div class="header-actions">${actions}</div></header>`;
   }
+  const navigationButton = () =>
+    B(I("menu"), "navigation", "navlaunch", "", 'aria-label="Open navigation" aria-haspopup="dialog"');
+  const closeSessionButton = () => quick
+    ? B("Close session", "close-session", "", "", 'aria-haspopup="dialog"')
+    : "";
+  const historyButton = () => quick ? B("History", "history") : "";
+  function resetOrderScreen() {
+    Object.assign(ui, {
+      screen: "order",
+      receiptId: null,
+      query: "",
+      category: "All",
+      mobileCart: false,
+    });
+  }
   function totals(o = order()) {
     return o
       ? amount(o, state().taxBasisPoints)
@@ -175,7 +202,8 @@ export function mountBilling(host, ctx) {
       ui.screen !== "receipt"
     )
       ui.screen = "bill";
-    if (ui.screen === "receipt" && currentReceipt()) renderReceipt();
+    if (quick && !activeShift()) $("billing-main").innerHTML = title("Billing");
+    else if (ui.screen === "receipt" && currentReceipt()) renderReceipt();
     else if (ui.screen === "bill" && order()) renderBill();
     else {
       ui.screen = "order";
@@ -224,18 +252,12 @@ export function mountBilling(host, ctx) {
     $("billing-main").innerHTML =
       title(
         "Billing",
-        B(
-          I("menu"),
-          "navigation",
-          "navlaunch",
-          "",
-          'aria-label="Open navigation"',
-        ) +
-          B(I("tables") + " Tables", "navigate", "wide", "Floor") +
-          B(I("kitchen") + " Kitchen", "navigate", "wide", "Kitchen") +
-          B(I("plus") + " New bill", "new", "primary"),
+        navigationButton() +
+          (quick ? '' : B(I("tables") + " Tables", "navigate", "wide", "Floor") +
+            B(I("kitchen") + " Kitchen", "navigate", "wide", "Kitchen")) +
+          historyButton() + closeSessionButton() + B(I("plus") + " New bill", "new", "primary"),
       ) +
-      `<div class="orderbar"><div class="modes" role="group" aria-label="Order type">${modes.map((mode) => B(E(mode), "mode", mode === activeMode ? "active" : "", mode, `aria-pressed="${mode === activeMode}"`)).join("")}</div><div class="tabs" aria-label="Open bills">${s.orders
+      `<div class="orderbar">${quick ? '' : `<div class="modes" role="group" aria-label="Order type">${modes.map((mode) => B(E(mode), "mode", mode === activeMode ? "active" : "", mode, `aria-pressed="${mode === activeMode}"`)).join("")}</div>`}<div class="tabs" aria-label="Open bills">${availableOrders()
         .filter((row) => row.lines.length || row.id === selected || row.table)
         .map((row) =>
           B(
@@ -251,8 +273,8 @@ export function mountBilling(host, ctx) {
           ),
         )
         .join("")}</div></div>` +
-      `<div class="workspace ${ui.mobileCart ? "cartopen" : ""}"><section class="menu" aria-label="Product catalogue"><div class="menutop"><div class="row"><div class="search">${I("search")}<input id="billing-search" type="search" aria-label="Search menu" placeholder="Name, code or barcode" value="${E(ui.query)}"></div>${B(ui.view === "grid" ? "List" : "Photos", "view", "", "", 'aria-label="Toggle menu view"')}<label class="row vegfilter"><input id="billing-veg" type="checkbox" style="width:16px;min-height:16px;accent-color:#193a6a" ${ui.vegOnly ? "checked" : ""}> Veg only</label></div><div class="cats" aria-label="Product categories">${categories.map((category) => B(E(category), "category", category === ui.category ? "active" : "", category, `aria-pressed="${category === ui.category}"`)).join("")}${s.combos?.some((row) => row.active) ? B("Meal combos", "category", ui.category === "Meal combos" ? "active" : "", "Meal combos") : ""}</div>${s.kitchen.locations.length > 1 ? `<label class="row note">Kitchen<select id="billing-location" aria-label="Kitchen" class="location" ${o?.lines.length || !canEdit ? "disabled" : ""}>${s.kitchen.locations.map((row) => `<option value="${E(row.id)}" ${row.id === location ? "selected" : ""}>${E(row.name)}</option>`).join("")}</select></label>` : ""}</div><div class="menu-scroll" id="menuScroll"><div id="billing-products" class="products ${ui.view === "list" ? "list" : ""}"></div></div></section>` +
-      `<section class="cart" aria-label="Current order"><div class="cart-head"><div class="row spread"><h2>Current order <span class="itemcount">${count(o)} items</span></h2>${badge(o?.table ? "Table " + tableName(o.table) : "Bill " + (o?.number ?? 1))}</div><div class="row spread cartmeta"><small>${E(activeMode)}${o?.mode === "Dine-in" ? " · " + (o.billingEntry === "order" ? "Take order" : "Direct billing") : ""}${o?.table ? " · " + (o.guests ?? 1) + " guests · " + E(o.server || "Counter staff") : ""}${o?.external ? " · " + E(o.external.reference || o.external.source) : ""}</small>${o?.table ? B("Change", "change-table", "textbtn", "", "" + (!canEdit ? "disabled" : "")) : ""}</div><div class="customer row spread"><div class="grow"><strong>${E(customer?.name || "Walk-in customer")}</strong>${customer?.phone ? " <small>" + E(customer.phone) + "</small>" : ""}</div>${B(customer ? "Edit" : "Add customer", "customer", "", "", canEdit ? "" : "disabled")}</div></div><div class="cart-columns"><span>Item</span><span>Qty</span><span>Amount</span></div><div class="cart-items" id="cartItems">${o?.lines.length ? o.lines.map(lineHTML).join("") : `<div class="empty">${I("cart")}<strong>No items yet</strong></div>`}</div><div class="cart-foot"><div class="row spread carttools">${B(o?.note ? "Edit note" : "+ Note", "note", "textbtn", "", "" + (!canEdit ? "disabled" : ""))}${B(o?.discount ? "Edit discount" : "+ Discount", "discount", "textbtn", "", "" + (!canEdit || !o?.lines.length ? "disabled" : ""))}${B("Clear unsent", "clear", "textbtn danger", "", "" + (!canEdit || !o?.lines.some((line) => line.qty > protectedBillingQty(line)) ? "disabled" : ""))}</div>${o?.note ? `<div class="note-preview">${E(o.note)}</div>` : ""}<div class="row spread subtotals"><span>Subtotal <strong>${M(t.subtotal)}</strong></span><span>${B("Tax (" + E(rate) + (rate === "Item rates" ? "" : "%") + ")", "tax", "textbtn", "", "" + (!canEdit || !o?.lines.length ? "disabled" : ""))} <strong>${M(t.tax)}</strong></span></div>${t.discount ? `<div class="row spread"><span>Discount</span><strong>−${M(t.discount)}</strong></div>` : ""}<div class="total row spread"><span>Total</span><strong>${M(t.total)}</strong></div>${o?.external ? `<p class="note">${o.external.prepaid ? "Prepaid order · record marketplace settlement." : "Customer order · prices and items are reserved."}</p>` : ""}${o?.gateway ? '<p class="note">Online payment pending · stock is reserved.</p>' : ""}<div class="actions billing-actions">${B("Send KOT", "send", "kot-action", "", "" + (!pending || !canSend ? "disabled" : ""))}${B("Send &amp; print KOT", "send-print", "kot-action", "", "" + (!pending || !canSend ? "disabled" : ""))}${B(o?.gateway ? "Resume payment" : o?.external?.prepaid ? "Record settlement" : o?.mode === "Dine-in" ? I("print") + " Print bill" : "Take payment", o?.gateway || o?.external?.prepaid ? "legacy-payment" : o?.mode === "Dine-in" ? "issue" : "payment", "primary", "", "" + (!o?.lines.length ? "disabled" : ""))}</div>${needsPreparation(o) ? B("Confirm preparation", "prepare", "textbtn") : ""}</div></section><div class="mobilebar">${B(`<span>${ui.mobileCart ? "← Back to menu" : "View order · " + count(o) + " items"}</span><strong>${M(t.total)}</strong>`, "mobile-cart", "primary")}</div></div>`;
+      `<div class="workspace ${ui.mobileCart ? "cartopen" : ""}"><section class="menu" aria-label="Product catalogue"><div class="menutop"><div class="row"><div class="search">${I("search")}<input id="billing-search" type="search" aria-label="Search menu" placeholder="Name, code or barcode" value="${E(ui.query)}"></div>${B(ui.view === "grid" ? "List" : "Photos", "view", "", "", 'aria-label="Toggle menu view"')}<label class="row vegfilter"><input id="billing-veg" type="checkbox" style="width:16px;min-height:16px;accent-color:#193a6a" ${ui.vegOnly ? "checked" : ""}> Veg only</label></div><div class="cats" aria-label="Product categories">${categories.map((category) => B(E(category), "category", category === ui.category ? "active" : "", category, `aria-pressed="${category === ui.category}"`)).join("")}${!quick && s.combos?.some((row) => row.active) ? B("Meal combos", "category", ui.category === "Meal combos" ? "active" : "", "Meal combos") : ""}</div>${!quick && s.kitchen.locations.length > 1 ? `<label class="row note">Kitchen<select id="billing-location" aria-label="Kitchen" class="location" ${o?.lines.length || !canEdit ? "disabled" : ""}>${s.kitchen.locations.map((row) => `<option value="${E(row.id)}" ${row.id === location ? "selected" : ""}>${E(row.name)}</option>`).join("")}</select></label>` : ""}</div><div class="menu-scroll" id="menuScroll"><div id="billing-products" class="products ${ui.view === "list" ? "list" : ""}"></div></div></section>` +
+      `<section class="cart" aria-label="Current order"><div class="cart-head"><div class="row spread"><h2>Current order <span class="itemcount">${count(o)} items</span></h2>${badge(o?.table ? "Table " + tableName(o.table) : "Bill " + (o?.number ?? 1))}</div><div class="row spread cartmeta"><small>${E(activeMode)}${o?.mode === "Dine-in" ? " · " + (o.billingEntry === "order" ? "Take order" : "Direct billing") : ""}${o?.table ? " · " + (o.guests ?? 1) + " guests · " + E(o.server || "Counter staff") : ""}${o?.external ? " · " + E(o.external.reference || o.external.source) : ""}</small>${o?.table ? B("Change", "change-table", "textbtn", "", "" + (!canEdit ? "disabled" : "")) : ""}</div><div class="customer row spread"><div class="grow"><strong>${E(customer?.name || "Walk-in customer")}</strong>${customer?.phone ? " <small>" + E(customer.phone) + "</small>" : ""}</div>${B(customer ? "Edit" : "Add customer", "customer", "", "", canEdit ? "" : "disabled")}</div></div><div class="cart-columns"><span>Item</span><span>Qty</span><span>Amount</span></div><div class="cart-items" id="cartItems">${o?.lines.length ? o.lines.map(lineHTML).join("") : `<div class="empty">${I("cart")}<strong>No items yet</strong></div>`}</div><div class="cart-foot"><div class="row spread carttools">${B(o?.note ? "Edit note" : "+ Note", "note", "textbtn", "", "" + (!canEdit ? "disabled" : ""))}${B(o?.discount ? "Edit discount" : "+ Discount", "discount", "textbtn", "", "" + (!canEdit || !o?.lines.length ? "disabled" : ""))}${B(quick ? "Clear items" : "Clear unsent", "clear", "textbtn danger", "", "" + (!canEdit || !o?.lines.some((line) => line.qty > protectedBillingQty(line)) ? "disabled" : ""))}</div>${o?.note ? `<div class="note-preview">${E(o.note)}</div>` : ""}<div class="row spread subtotals"><span>Subtotal <strong id="billing-subtotal">${M(t.subtotal)}</strong></span><span>${B("Tax (" + E(rate) + (rate === "Item rates" ? "" : "%") + ")", "tax", "textbtn", "", "" + (!canEdit || !o?.lines.length ? "disabled" : ""))} <strong id="billing-tax">${M(t.tax)}</strong></span></div><div class="row spread" id="billing-discount-line" ${t.discount?"":"hidden"}><span>Discount</span><strong id="billing-discount-value">−${M(t.discount??0)}</strong></div><div class="total row spread"><span>Total</span><strong id="billing-total">${M(t.total)}</strong></div>${o?.external ? `<p class="note">${o.external.prepaid ? "Prepaid order · record marketplace settlement." : "Customer order · prices and items are reserved."}</p>` : ""}${o?.gateway ? '<p class="note">Online payment pending · stock is reserved.</p>' : ""}<div class="actions billing-actions">${quick ? '' : B("Send KOT", "send", "kot-action", "", !pending || !canSend ? "disabled" : "") + B("Send &amp; print KOT", "send-print", "kot-action", "", !pending || !canSend ? "disabled" : "")}${B(o?.gateway ? "Resume payment" : o?.external?.prepaid ? "Record settlement" : o?.mode === "Dine-in" ? I("print") + " Print bill" : quick ? "Complete bill" : "Take payment", o?.gateway || o?.external?.prepaid ? "legacy-payment" : o?.mode === "Dine-in" ? "issue" : "payment", "primary", "", "" + (!o?.lines.length ? "disabled" : ""))}</div>${!quick && needsPreparation(o) ? B("Confirm preparation", "prepare", "textbtn") : ""}</div></section><div class="mobilebar">${B(`<span>${ui.mobileCart ? "← Back to menu" : "View order · " + count(o) + " items"}</span><strong>${M(t.total)}</strong>`, "mobile-cart", quick ? "" : "primary")}${quick ? B('Complete bill', 'payment', 'primary', '', o?.lines.length ? '' : 'disabled') : ''}</div></div>`;
     renderProducts();
   }
   function tableName(id) {
@@ -331,7 +353,45 @@ export function mountBilling(host, ctx) {
       ]
         .filter(Boolean)
         .join(" · ");
-    return `<div class="line orderline"><div class="grow"><div class="name">${E(line.name)}</div><div class="line-meta"><small>${M(line.price)}${status ? " · " + E(status) : ""}</small>${B(line.note ? "Edit note" : "+ Note", "item-note", "link", line.id, `aria-label="Note for ${E(line.name)}" ${canEdit ? "" : "disabled"}`)}${line.sent ? B("Cancel sent", "cancel-sent", "link danger", line.id, canEdit ? "" : "disabled") : line.comboGroup && o.lines.find((row) => row.comboGroup === line.comboGroup) === line ? B("Remove meal", "remove-combo", "link danger", line.comboGroup, canEdit ? "" : "disabled") : ""}</div>${line.note || line.comboName ? `<div class="note-preview muted">${E(line.note || line.comboName)}</div>` : ""}</div>${line.comboGroup ? `<div class="qty locked">Qty ${line.qty}</div>` : `<div class="qty">${B("−", "decrease", "", line.id, `aria-label="Decrease ${E(line.name)}" ${!canEdit || line.qty <= protectedBillingQty(line) ? "disabled" : ""}`)}<span>${line.qty}</span>${B("+", "increase", "", line.id, `aria-label="Increase ${E(line.name)}" ${!canEdit || !product?.active || available === 0 ? "disabled" : ""}`)}</div>`}<span class="amount">${M(line.qty * line.price)}</span></div>`;
+    const priceEditable = quick && canEdit && !line.comboGroup && !protectedBillingQty(line);
+    const lineAmount = priceEditable
+      ? `<div class="amount"><label class="price-edit"><span aria-hidden="true">₹</span><input type="text" inputmode="decimal" autocomplete="off" data-price="${E(line.id)}" value="${(line.price/100).toFixed(2)}" aria-label="Unit price for ${E(line.name)} (₹)"></label>${line.qty>1?`<small data-line-amount>Amount ${M(line.qty*line.price)}</small>`:""}</div>`
+      : `<span class="amount">${M(line.qty*line.price)}</span>`;
+    return `<div class="line orderline"><div class="grow"><div class="name">${E(line.name)}</div><div class="line-meta"><small>${priceEditable ? E(status) : M(line.price) + (status ? " · " + E(status) : "")}</small>${B(line.note ? "Edit note" : "+ Note", "item-note", "link", line.id, `aria-label="Note for ${E(line.name)}" ${canEdit ? "" : "disabled"}`)}${line.sent ? B("Cancel sent", "cancel-sent", "link danger", line.id, canEdit ? "" : "disabled") : line.comboGroup && o.lines.find((row) => row.comboGroup === line.comboGroup) === line ? B("Remove meal", "remove-combo", "link danger", line.comboGroup, canEdit ? "" : "disabled") : ""}</div>${line.note || line.comboName ? `<div class="note-preview muted">${E(line.note || line.comboName)}</div>` : ""}</div>${line.comboGroup ? `<div class="qty locked">Qty ${line.qty}</div>` : `<div class="qty">${B("−", "decrease", "", line.id, `aria-label="Decrease ${E(line.name)}" ${!canEdit || line.qty <= protectedBillingQty(line) ? "disabled" : ""}`)}<span>${line.qty}</span>${B("+", "increase", "", line.id, `aria-label="Increase ${E(line.name)}" ${!canEdit || !product?.active || available === 0 ? "disabled" : ""}`)}</div>`}${lineAmount}</div>`;
+  }
+  function refreshPriceTotals(bill, control) {
+    const line = bill.lines.find(row => row.id === control.dataset.price);
+    const totals = amount(bill, state().taxBasisPoints);
+    const lineAmount = control.closest(".amount").querySelector("[data-line-amount]");
+    if (lineAmount) lineAmount.textContent = "Amount " + M(line.qty * line.price);
+    $("billing-subtotal").textContent = M(totals.subtotal);
+    $("billing-tax").textContent = M(totals.tax);
+    $("billing-discount-line").hidden = !totals.discount;
+    $("billing-discount-value").textContent = "−" + M(totals.discount ?? 0);
+    root.querySelector('[data-billing="discount"]').textContent = totals.discount ? "Edit discount" : "+ Discount";
+    $("billing-total").textContent = root.querySelector(".mobilebar strong").textContent = M(totals.total);
+  }
+  function updatePrice(control, save = false) {
+    const bill = order(), line = bill?.lines.find(row => row.id === control.dataset.price);
+    if (!line) return false;
+    try {
+      const price = billingUnitPrice(control.value);
+      if (save) {
+        if (price !== line.price) commit(next => setBillingPrice(next, bill.id, line.id, control.value));
+        control.value = (price / 100).toFixed(2);
+        refreshPriceTotals(order(), control);
+      } else {
+        const lines = bill.lines.map(row => row === line ? {...line, price} : row);
+        refreshPriceTotals({...bill, lines}, control);
+      }
+      control.removeAttribute("aria-invalid");
+      return true;
+    } catch (error) {
+      control.setAttribute("aria-invalid", "true");
+      refreshPriceTotals(bill, control);
+      if (save) toast(error.message);
+      return false;
+    }
   }
   function billBody(data, paid = false) {
     const s = state(),
@@ -358,9 +418,9 @@ export function mountBilling(host, ctx) {
     $("billing-main").innerHTML =
       title(
         r.method === "Credit" ? "Credit recorded" : "Payment complete",
-        B("Receipts", "navigate", "", "Receipts"),
+        (quick ? navigationButton() + historyButton() : B("Receipts", "navigate", "", "Receipts")) + closeSessionButton(),
       ) +
-      `<div class="page"><div class="billlayout"><article class="billpaper">${billBody(r, true)}</article><aside class="panel stack">${badge(r.method === "Credit" ? "Customer account charged" : "Payment recorded", "green")}<h2>${M(r.total)}</h2>${r.table ? "<p>Table " + E(tableName(r.table)) + " is now marked Cleaning.</p>" : ""}${B(I("print") + " Print " + (r.method === "Credit" ? "credit" : "paid") + " receipt", "print-paid", "primary")}${B(r.table ? "Back to tables" : "New bill", r.table ? "navigate" : "new", "", r.table ? "Floor" : "")}${B("View receipts", "navigate", "", "Receipts")}</aside></div></div>`;
+      `<div class="page"><div class="billlayout"><article class="billpaper">${billBody(r, true)}</article><aside class="panel stack">${badge(r.method === "Credit" ? "Customer account charged" : "Payment recorded", "green")}<h2>${M(r.total)}</h2>${r.table ? "<p>Table " + E(tableName(r.table)) + " is now marked Cleaning.</p>" : ""}${B(I("print") + " Print " + (r.method === "Credit" ? "credit" : "paid") + " receipt", "print-paid", "primary")}${B(r.table ? "Back to tables" : "New bill", r.table ? "navigate" : "new", "", r.table ? "Floor" : "")}${B(quick ? "View transactions" : "View receipts", "navigate", "", "Receipts")}${quick && ui.whatsappLink ? `<a class="link" href="${E(ui.whatsappLink)}" target="_blank" rel="noopener noreferrer">Open WhatsApp draft</a>` : ''}</aside></div></div>`;
   }
   function loadPhotos() {
     if (!disposed) loadVisiblePhotos(root);
@@ -370,15 +430,82 @@ export function mountBilling(host, ctx) {
     submitAction = undefined;
     dialogReturn?.isConnected && dialogReturn.focus({ preventScroll: true });
   }
-  function modal(title, content, handler, label = "Save") {
+  function modal(title, content, handler, label = "Save", actions) {
     dialogReturn = root.activeElement;
     submitAction = handler;
-    dialog.innerHTML = `<div class="dialog"><div class="row spread"><h2 id="billing-dialog-title">${E(title)}</h2>${B(I("close"), "close", "close", "", 'aria-label="Close dialog"')}</div><form id="billing-form">${content}<div id="billing-error" class="error" role="alert"></div><div class="actions">${B("Cancel", "close")}<button type="submit" class="primary" id="billing-submit">${E(label)}</button></div></form></div>`;
+    dialog.innerHTML = `<div class="dialog"><div class="row spread"><h2 id="billing-dialog-title">${E(title)}</h2>${B(I("close"), "close", "close", "", 'aria-label="Close dialog"')}</div><form id="billing-form">${content}<div id="billing-error" class="error" role="alert"></div><div class="actions">${actions ?? `${B("Cancel", "close")}<button type="submit" class="primary" id="billing-submit">${E(label)}</button>`}</div></form></div>`;
     if (!dialog.open) dialog.showModal();
     (
       dialog.querySelector("input,select,textarea") ??
       dialog.querySelector("button")
     )?.focus();
+  }
+  function openSession() {
+    const shift = activeShift();
+    if (shift) {
+      modal(
+        "Opening cash",
+        `<p>Session started ${E(date(shift.openedAt))}</p><div class="total row spread"><span>Opening cash float</span><strong>${M(shift.opening)}</strong></div>`,
+        null,
+        undefined,
+        B("Resume billing", "close", "primary"),
+      );
+      return;
+    }
+    modal(
+      "Opening cash",
+      '<p>Enter the starting cash float for this register.</p>' +
+        field("Opening cash (₹)", input("opening", "", "number", 'min="0" step="0.01" inputmode="decimal" required placeholder="0.00"')),
+      (data) => commit((next) => updateShift(next, "open", billingMoney(data.get("opening")))),
+      "Start session",
+    );
+  }
+  function reviewSession() {
+    const shift = activeShift();
+    if (!shift) return;
+    const summary = billingSessionSummary(state(), shift);
+    const row = (label, value) => `<div class="row spread"><span>${label}</span><strong>${M(value)}</strong></div>`;
+    const cashCount = summary.openBills
+      ? '<p>Complete or clear all open bills before closing the register.</p>'
+      : field("Actual cash count (₹)", input("counted", "", "number", 'id="billing-counted" min="0" step="0.01" inputmode="decimal" required')) +
+        '<small id="billing-cash-difference" role="status">Enter the total cash physically in the drawer.</small>';
+    modal(
+      "Register closeout",
+      `<p>Session started ${E(date(shift.openedAt))}</p><div class="stack">` +
+        row("Opening cash float", summary.opening) +
+        row("Cash payments received", summary.cashCollected) +
+        (summary.cashReturned ? row("Cash refunds and reversals", -summary.cashReturned) : "") +
+        (summary.cashMovements ? row("Cash drawer adjustments", summary.cashMovements) : "") +
+        row("Net UPI receipts", summary.upi) +
+        row("Net card receipts", summary.card) +
+        row("Net payments received", summary.totalPayments) +
+        '</div><div class="total">' + row("Expected drawer balance", summary.expected) + '</div>' + cashCount,
+      (data) => {
+        const counted = billingMoney(data.get("counted"));
+        commit((next) => {
+          const current = activeShift(next);
+          if (!current || JSON.stringify(billingSessionSummary(next, current)) !== JSON.stringify(summary))
+            throw new Error("Session totals changed. Open the closing summary again.");
+          updateShift(next, "close", counted);
+        });
+        select(null);
+        resetOrderScreen();
+        return () => ctx.onSessionClosed?.();
+      },
+      "Confirm closeout",
+      summary.openBills ? B("Back to billing", "close") : undefined,
+    );
+    const counted = $("billing-counted");
+    if (counted) counted.oninput = () => {
+      const message = $("billing-cash-difference");
+      try {
+        const difference = billingMoney(counted.value) - summary.expected;
+        message.textContent = difference === 0 ? "Cash count matches the expected balance."
+          : difference < 0 ? "Cash shortage of " + M(-difference) : "Cash overage of " + M(difference);
+      } catch {
+        message.textContent = "Enter the total cash physically in the drawer.";
+      }
+    };
   }
   function confirm(title, text, handler) {
     modal(
@@ -460,6 +587,13 @@ export function mountBilling(host, ctx) {
   function payment() {
     const o = order();
     if (!o?.lines.length) return;
+    const invalidPrice = root.querySelector('[data-price][aria-invalid="true"]');
+    if (invalidPrice) {
+      invalidPrice.focus();
+      throw new Error("Enter a valid unit price before completing the bill.");
+    }
+    const shiftId = quick ? activeShift()?.id : undefined;
+    if (quick && !shiftId) throw new Error("Start a billing session before taking payment.");
     if (o.gateway || o.external?.prepaid) {
       ctx.onLegacyAction?.("payment");
       return;
@@ -477,19 +611,16 @@ export function mountBilling(host, ctx) {
     }
     paymentMethod = "Cash";
     paymentTotal = totals(o).total;
-    const methods = [
-      "Cash",
-      "UPI",
-      "Card",
-      "Split",
-      ...(customer && !o.external ? ["Credit"] : []),
-    ];
+    const methods = [...tenders, "Split", ...(!quick && customer && !o.external ? ["Credit"] : [])];
     modal(
-      o.mode === "Dine-in" ? "Record payment" : "Take payment",
-      `<div class="total row spread"><span>Amount due</span><strong>${M(paymentTotal)}</strong></div><label>Payment method</label><div class="methods">${methods.map((name) => B(E(name), "method", name === paymentMethod ? "active" : "", name, `aria-pressed="${name === paymentMethod}"`)).join("")}</div><div id="billing-payfields"></div>${state().sync?.paymentMode && paymentTotal >= 100 ? B("Online payment link", "online-payment", "textbtn") : ""}`,
-      (data) => {
-        const receipt = commit((next) =>
-          payBillingOrder(next, o.id, {
+      quick ? "Complete bill" : o.mode === "Dine-in" ? "Record payment" : "Take payment",
+      `<div class="total row spread"><span>Amount due</span><strong>${M(paymentTotal)}</strong></div><label>Payment method</label><div class="methods">${methods.map((name) => B(quick && name === "Split" ? "Split payment" : E(name), "method", name === paymentMethod ? "active" : "", name, `aria-pressed="${name === paymentMethod}"`)).join("")}</div><div id="billing-payfields"></div>${quick ? field("WhatsApp number (optional)", input("whatsapp",o.customerPhone??customer?.phone??"","tel",'maxlength="30" autocomplete="off"')) : ''}${!quick && state().sync?.paymentMode && paymentTotal >= 100 ? B("Online payment link", "online-payment", "textbtn") : ""}`,
+      (data, delivery) => {
+        const phone = delivery === 'whatsapp' ? whatsappPhone(data.get('whatsapp')) : undefined;
+        const receipt = commit((next) => {
+          if (quick && activeShift(next)?.id !== shiftId)
+            throw new Error("This billing session changed. Open a new payment review.");
+          return payBillingOrder(next, o.id, {
             method: paymentMethod,
             received: data.get("received"),
             split: {
@@ -499,20 +630,38 @@ export function mountBilling(host, ctx) {
             },
             reference: data.get("reference"),
             expectedTotal: paymentTotal,
-          }),
-        );
+          });
+        });
         select(null);
-        ui.receiptId = receipt.id;
-        ui.screen = "receipt";
+        if (quick && delivery !== 'whatsapp') resetOrderScreen();
+        else {
+          ui.receiptId = receipt.id;
+          ui.screen = "receipt";
+        }
         toast(
           paymentMethod === "Credit"
             ? "Credit recorded"
             : "Payment recorded successfully",
         );
+        ui.whatsappLink = phone ? receiptWhatsapp(receipt,state().receiptSettings,phone) : undefined;
+        if (delivery === 'print') return () => {
+          if (quick) $("menuScroll")?.scrollTo(0, 0);
+          ctx.onPrintReceipt?.(receipt);
+        };
+        if (quick && delivery !== 'whatsapp') return () => $("menuScroll")?.scrollTo(0, 0);
+        if (ui.whatsappLink) return () => window.open(ui.whatsappLink,'_blank','noopener,noreferrer');
       },
       "Confirm payment",
+      quick ? `<div class="quick-payment-actions">
+        <button type="submit" class="primary" id="billing-submit" value="save" data-payment-submit>Save</button>
+        <button type="submit" value="print" data-payment-submit>Save &amp; print</button>
+        <button type="submit" value="whatsapp" data-payment-submit>Send to WhatsApp</button>
+      </div>` : undefined,
     );
     paymentFields();
+  }
+  function enablePayment(enabled) {
+    for(const button of dialog.querySelectorAll('#billing-submit, [data-payment-submit]'))button.disabled=!enabled;
   }
   function paymentFields() {
     const due = paymentTotal;
@@ -522,7 +671,7 @@ export function mountBilling(host, ctx) {
             "Amount received (₹)",
             input(
               "received",
-              "",
+              quick ? (due/100).toFixed(2) : "",
               "number",
               'id="cash" min="0" step="0.01" inputmode="decimal" required placeholder="Enter amount"',
             ),
@@ -540,7 +689,7 @@ export function mountBilling(host, ctx) {
               "",
             )}</div><div class="cash-summary"><div class="row spread"><span>Amount received</span><strong id="cashreceived">—</strong></div><div class="row spread"><span id="changelabel">Change to return</span><strong id="change">—</strong></div><small id="cashstatus">Enter cash received.</small></div>`
         : paymentMethod === "Split"
-          ? `<div class="stack">${["Cash", "UPI", "Card"].map((name) => field(name + " (₹)", input("split-" + name, "0", "number", 'min="0" step="0.01" inputmode="decimal" required'))).join("")}<div class="row spread"><span>Remaining</span><strong id="split-remaining">${M(due)}</strong></div></div>`
+          ? `<div class="stack">${tenders.map((name) => field(name + " (₹)", input("split-" + name, "0", "number", 'min="0" step="0.01" inputmode="decimal"'))).join("")}<div class="row spread"><span>Remaining</span><strong id="split-remaining">${M(due)}</strong></div><small id="split-status" role="status"></small></div>`
           : paymentMethod === "Credit"
             ? `<p>${E(state().customers.find((row) => row.id === order()?.customerId)?.name)} · Available credit ${M(Math.max(0, (state().customers.find((row) => row.id === order()?.customerId)?.limit ?? 0) - customerDue(state(), order()?.customerId)))}</p>`
             : field(
@@ -552,8 +701,7 @@ export function mountBilling(host, ctx) {
                   'maxlength="100" placeholder="Reference / last 4 digits"',
                 ),
               );
-    $("billing-submit").disabled =
-      paymentMethod === "Cash" || paymentMethod === "Split";
+    enablePayment(paymentMethod !== "Cash" && paymentMethod !== "Split");
     [...dialog.querySelectorAll('[data-billing="method"]')].forEach(
       (button) => {
         button.classList.toggle("active", button.dataset.id === paymentMethod);
@@ -564,6 +712,7 @@ export function mountBilling(host, ctx) {
       },
     );
     $("billing-error").textContent = "";
+    if(quick)paymentInput();
     dialog.querySelector("#billing-payfields input")?.focus();
   }
   function paymentInput() {
@@ -588,18 +737,24 @@ export function mountBilling(host, ctx) {
             : "Return change to customer";
       $("cashstatus").className =
         valid && diff < 0 ? "error" : valid ? "cash-ok" : "";
-      $("billing-submit").disabled = !valid || diff < 0;
+      enablePayment(valid && diff >= 0);
     } else if (paymentMethod === "Split") {
+      const remainingOutput = $("split-remaining");
+      const status = $("split-status");
       try {
-        const values = ["Cash", "UPI", "Card"].map((name) =>
-            billingMoney(dialog.querySelector(`[name="split-${name}"]`).value),
+        const values = tenders.map((name) =>
+          billingMoney(dialog.querySelector(`[name="split-${name}"]`).value || "0"),
           ),
-          remaining = paymentTotal - values.reduce((a, b) => a + b, 0);
-        $("split-remaining").textContent = M(remaining);
-        $("billing-submit").disabled =
-          remaining !== 0 || values.filter((value) => value > 0).length < 2;
+          remaining = paymentTotal - values.reduce((a, b) => a + b, 0),
+          multiple = values.filter((value) => value > 0).length >= 2;
+        remainingOutput.textContent = M(remaining);
+        status.textContent = remaining < 0 ? "The split exceeds the total."
+          : remaining === 0 && multiple ? "Payments match the total." : "Use at least two methods and cover the bill total.";
+        enablePayment(remaining === 0 && multiple);
       } catch {
-        $("billing-submit").disabled = true;
+        remainingOutput.textContent = "—";
+        status.textContent = "Enter valid amounts with up to two decimal places.";
+        enablePayment(false);
       }
     }
   }
@@ -610,6 +765,12 @@ export function mountBilling(host, ctx) {
       case "close":
         closeModal();
         return;
+      case "close-session":
+        reviewSession();
+        return;
+      case "history":
+        ctx.onHistory?.();
+        return;
       case "new": {
         const created = commit((next) =>
           newBillingOrder(
@@ -619,12 +780,7 @@ export function mountBilling(host, ctx) {
           ),
         );
         select(created.id);
-        Object.assign(ui, {
-          screen: "order",
-          query: "",
-          category: "All",
-          mobileCart: false,
-        });
+        resetOrderScreen();
         render();
         focusProduct();
         return;
@@ -632,14 +788,14 @@ export function mountBilling(host, ctx) {
       case "navigation":
         modal(
           "Navigate",
-          `<div class="stack">${[
+          `<div class="stack">${(ctx.navigation ?? [
             ["Billing", "Register"],
             ["Tables", "Floor"],
             ["Kitchen", "Kitchen"],
             ["Receipts", "Receipts"],
             ["Customers", "Customers"],
             ["Reports", "Reports"],
-          ]
+          ])
             .map(([label, page]) => B(label, "navigate", "", page))
             .join("")}</div>`,
           null,
@@ -656,6 +812,7 @@ export function mountBilling(host, ctx) {
         render();
         return;
       case "mode": {
+        if (quick) return;
         if (id === "Dine-in") {
           ctx.onNavigate?.("Floor");
           return;
@@ -902,13 +1059,24 @@ export function mountBilling(host, ctx) {
         return;
     }
   }
+  root.addEventListener("focusin", (event) => {
+    if (event.target.matches("[data-price]")) event.target.select();
+  });
+  root.addEventListener("pointerdown", (event) => {
+    priceClickFocus = event.target.matches("[data-price]") && root.activeElement !== event.target
+      ? event.target : null;
+  });
   root.addEventListener("click", (event) => {
+    if (event.target === priceClickFocus) event.target.select();
+    priceClickFocus = null;
     const button = event.target.closest("[data-billing]");
     if (!button || button.disabled) return;
     event.preventDefault();
     event.stopPropagation();
     ctx.onMutationEvent?.(event, button);
     try {
+      const active = root.activeElement;
+      if (active?.matches("[data-price]") && !updatePrice(active, true)) return;
       action(button);
     } catch (error) {
       if (dialog.open && $("billing-error"))
@@ -925,9 +1093,10 @@ export function mountBilling(host, ctx) {
     const form = event.target;
     form.dataset.busy = "true";
     try {
-      submitAction(new FormData(form));
+      const afterSave=submitAction(new FormData(form),event.submitter?.value);
       closeModal();
       render();
+      if(typeof afterSave==='function')afterSave();
     } catch (error) {
       if ($("billing-error")) $("billing-error").textContent = error.message;
     } finally {
@@ -935,6 +1104,7 @@ export function mountBilling(host, ctx) {
     }
   });
   root.addEventListener("input", (event) => {
+    if (event.target.matches("[data-price]")) updatePrice(event.target);
     if (event.target.id === "billing-search") {
       ui.query = event.target.value;
       remember();
@@ -943,6 +1113,7 @@ export function mountBilling(host, ctx) {
     if (event.target.closest("#billing-payfields")) paymentInput();
   });
   root.addEventListener("change", (event) => {
+    if (event.target.matches("[data-price]")) updatePrice(event.target, true);
     if (event.target.id === "billing-veg") {
       ui.vegOnly = event.target.checked;
       remember();
@@ -964,8 +1135,10 @@ export function mountBilling(host, ctx) {
     }
   });
   dialog.addEventListener("close", () => {
+    if (disposed || dialog.open) return;
     submitAction = undefined;
     dialogReturn?.isConnected && dialogReturn.focus({ preventScroll: true });
+    if (quick && !activeShift()) ctx.onNavigate?.("Overview");
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) {
@@ -984,6 +1157,15 @@ export function mountBilling(host, ctx) {
     const active = root.activeElement,
       search = $("billing-search"),
       editing = active?.matches("input,select,textarea");
+    if (active?.matches("[data-price]") && ["Enter", "Escape"].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === "Escape") {
+        const line = order()?.lines.find(row => row.id === active.dataset.price);
+        if (line) active.value = (line.price / 100).toFixed(2);
+      }
+      if (updatePrice(active, true)) active.select();
+      return;
+    }
     if (event.key === "/" && !editing && !dialog.open) {
       event.preventDefault();
       ui.mobileCart = false;
@@ -1046,15 +1228,16 @@ export function mountBilling(host, ctx) {
   if (!order() && ui.screen !== "receipt") {
     let previous;
     try {
-      previous = localStorage.getItem("eromart.billing.active-order");
+      previous = localStorage.getItem(activeOrderKey);
     } catch {}
     selected =
-      state().orders.find((row) => row.id === previous)?.id ??
-      state().orders[0]?.id ??
+      availableOrders().find((row) => row.id === previous)?.id ??
+      availableOrders()[0]?.id ??
       null;
   }
   if (order()) ctx.onSelect?.(selected);
   render();
+  if (quick && (ctx.showOpeningCash || !activeShift())) openSession();
   listPhotoIds()
     .then((ids) => {
       if (!disposed) {

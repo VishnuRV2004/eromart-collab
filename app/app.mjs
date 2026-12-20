@@ -7,7 +7,7 @@ import { mainKitchen, kitchenSettings, kitchenName, stockedDish, stockPosition, 
   saveKitchenSettings, addLocation, setReorderPoint, quickPurchase, transferInventory, finishTransfer, recordExpense,
   estimateRecipe, recipeDemand, prepareBatch, kitchenProfit, requestStockCount, resolveStockCount, ingredientVariance } from './kitchen.mjs';
 import { accountingJournal, kitchenWorkspaces, applyRegisterWork } from './accounts.mjs';
-import { listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto, exportPhotos, decodePhotos, replacePhotos } from './photos.mjs';
+import { usePhotoRegister,listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto, exportPhotos, decodePhotos, replacePhotos } from './photos.mjs';
 import { locales, registerLanguage, translate } from './locale.mjs';
 import {createPayrollWorkspace} from './payroll-view.mjs';
 import {createSettingsWorkspace} from './settings-view.mjs';
@@ -28,6 +28,7 @@ import {mountSalesReports} from './reports-view.mjs';
 import {mountProducts} from './products-view.mjs';
 import {createReceiptWorkspace} from './receipts-view.mjs';
 import {mountBilling} from './billing-view.mjs';
+import {availablePlan} from './plans.mjs';
 import {diningRoom,tableStatus} from './tables-model.mjs';
 import {normalizeState,createBackup,readBackup,restoredState,backupFolder,rememberFolder,forgetFolder,writeBackup} from './backup.mjs';
 
@@ -35,7 +36,19 @@ const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
 const notice = document.querySelector('#notice');
 const staffDialog = document.querySelector('#staff-dialog');
-const storageKey = 'eromart.pos.v1';
+const quickBill=window.eromartQuickBill;
+const quickPages=quickBill?availablePlan('quick-bill').modules:undefined;
+if(quickBill) {
+  document.body.classList.add('quick-bill-register');
+  const selectZero=event=>{
+    const input=event.composedPath()[0];
+    if(input instanceof HTMLInputElement&&input.type==='number'&&/^0+(?:\.0+)?$/.test(input.value)) input.select();
+  };
+  document.addEventListener('focusin',selectZero);
+  document.addEventListener('click',selectZero,true);
+}
+const storageKey=quickBill?.registerKey??'eromart.pos.v1';
+if(quickBill)usePhotoRegister(storageKey);
 let language=registerLanguage();
 const t=value=>translate(value,language);
 let photoIds=new Set();
@@ -74,22 +87,24 @@ if(locales.has(state.registerPreferences?.language)) {
 }
 
 const pages = ['Overview', 'Register', 'Floor', 'Kitchen', 'Cakes', 'Receipts', 'Reports', 'Customers', 'Stock', 'Menu', 'Settings', 'Closing','Bakery','Online'];
+const visiblePages=quickPages??pages;
+const setupPages=quickBill?['Stock','Menu','ReceiptPrinting','Settings']:['Stock','Menu','Settings'];
 const sidebarGroups = [
-  { label: 'Sales', pages: pages.filter(page=>!['Stock','Menu','Settings'].includes(page)) },
-  { label: 'Stock & setup', pages: ['Stock','Menu','Settings'] }
+  { label: 'Sales', pages: visiblePages.filter(page=>!setupPages.includes(page)) },
+  { label: 'Stock & setup', pages: setupPages }
 ];
-const sidebarKey = 'eromart.register.sidebar';
+const sidebarKey=quickBill?storageKey+'.sidebar':'eromart.register.sidebar';
 let sidebarPreferences = readSidebarPreferences();
 
 function readSidebarPreferences() {
   let saved;
   try { saved=JSON.parse(localStorage.getItem(sidebarKey)); }
-  catch { return {order:pages, hidden:[], collapsed:false}; }
-  const knownPages=values=>Array.isArray(values)?values.filter(value=>pages.includes(value)):[];
+  catch { return {order:visiblePages, hidden:[], collapsed:false}; }
+  const knownPages=values=>Array.isArray(values)?values.filter(value=>visiblePages.includes(value)):[];
   const hidden=new Set(knownPages(saved?.hidden));
   return {
-    order:[...new Set([...knownPages(saved?.order),...pages])],
-    hidden:hidden.size===pages.length?[]:[...hidden],
+    order:[...new Set([...knownPages(saved?.order),...visiblePages])],
+    hidden:hidden.size===visiblePages.length?[]:[...hidden],
     collapsed:saved?.collapsed===true
   };
 }
@@ -99,12 +114,13 @@ function saveSidebarPreferences(next) {
   sidebarPreferences=next;
 }
 const navigation = {
-  Overview: { label: 'Home', path: 'M12 2.8 1.8 11h3.4v9h5v-5.8h3.6V20h5v-9h3.4z' },
+  Overview: { label: quickBill?'Dashboard':'Home', path: 'M12 2.8 1.8 11h3.4v9h5v-5.8h3.6V20h5v-9h3.4z' },
   Register: { label: 'Billing', path: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 3v4h10V6zm0 7v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2zm-8 4v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z' },
   Floor: { label: 'Tables', path: 'M5 5h14l3 7v2h-2v6h-3v-6H7v6H4v-6H2v-2z' },
   Kitchen: { label: 'Kitchen', path: 'M6 18v-4.8a4.5 4.5 0 1 1 2-8.2 4.5 4.5 0 0 1 8 0 4.5 4.5 0 1 1 2 8.2V18zm0 1.5h12V22H6z' },
   Cakes: { label: 'Cake orders', path: 'M11 2h2v4h-2zM6 7h12a2 2 0 0 1 2 2v3H4V9a2 2 0 0 1 2-2zM3 13.5h18V21H3z' },
-  Receipts: { label: 'Receipts', path: 'M5 2.5 7.3 4 9.7 2.5 12 4l2.3-1.5L16.7 4 19 2.5v19L16.7 20l-2.4 1.5L12 20l-2.3 1.5L7.3 20 5 21.5zm3 5v2h8v-2zm0 4v2h8v-2zm0 4v2h5v-2z' },
+  Receipts: { label: quickBill?'Transactions':'Receipts', path: 'M5 2.5 7.3 4 9.7 2.5 12 4l2.3-1.5L16.7 4 19 2.5v19L16.7 20l-2.4 1.5L12 20l-2.3 1.5L7.3 20 5 21.5zm3 5v2h8v-2zm0 4v2h8v-2zm0 4v2h5v-2z' },
+  ReceiptPrinting: { label: 'Receipt printing', path: 'M6 3h12v5h2a2 2 0 0 1 2 2v8h-4v3H6v-3H2v-8a2 2 0 0 1 2-2h2zm2 2v3h8V5zm-4 5v6h2v-3h12v3h2v-6zm4 5v4h8v-4z' },
   Reports: { label: 'Reports', path: 'M3 13h4v7H3zm7-5h4v12h-4zm7-5h4v17h-4z' },
   Closing: { label: 'Daily closing', path: 'M5 2h14v20l-3-2-4 2-4-2-3 2zm3 4v2h8V6zm0 5v2h8v-2zm0 5v2h5v-2z' },
   Bakery: {label:'Bakery planning',path:'M3 9a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v11H3zm4-1v5h2V8zm5 0v5h2V8z'},
@@ -156,7 +172,7 @@ let disposeTables;
 let disposeReports;
 const reportPreferences={};
 const tablePreferences={};
-const staffSessionKey='eromart.register.staff';
+const staffSessionKey=quickBill?storageKey+'.staff':'eromart.register.staff';
 let staffId=sessionStorage.getItem(staffSessionKey), approval, lastEvent, lastActivity=Date.now();
 let dashboardMetric='gross', dashboardSearch='', dashboardPayment='', dashboardPage=1;
 let installEvent;
@@ -171,7 +187,7 @@ const bakery=bakeryTools({getState:()=>state,save,header,btn:(...args)=>btn(...a
   openIngredients:()=>{stockView='ingredients';navigate('Stock');}});
 const online=onlineTools({getState:()=>state,save,header,btn:(...args)=>btn(...args),money,escape,openModal,modal,status,render,
   currentPage:()=>page,openReceipt:receipt=>viewReceipt(receipt,false),openOrder:id=>{selectedId=id;mode=activeOrder()?.mode||'Quick bill';navigate('Register');}});
-const lastBackupKey='eromart.register.last-backup';
+const lastBackupKey=quickBill?storageKey+'.last-backup':'eromart.register.last-backup';
 let backupDirectory, backupProblem='', backupBusy=false, pendingRestore;
 let syncTimer, syncing=false, syncError='', paymentBusy=false, workBusy=false;
 
@@ -421,7 +437,8 @@ async function syncStaffWork() {
     // The durable results are acknowledged on the next connected poll.
   } finally { workBusy=false; }
 }
-const activeOrder = (source = state) => source.orders.find(order => order.id === selectedId);
+const activeOrder=(source=state)=>source.orders.find(order=>order.id===selectedId&&
+  (!quickBill||order.mode==='Quick bill'&&!order.external&&!order.gateway));
 function checkAvailable(order) {
   const reserved=state.orders.filter(draft=>(draft.gateway||draft.external)&&draft.id!==order.id)
     .flatMap(draft=>draft.lines.map(line=>({...line,location:draft.location,reservationKey:draft.id})));
@@ -504,14 +521,14 @@ function overview() {
     sum(monthRefundPaid.filter(row=>methods.includes(row.method)),'amount');
   const monthCredit=monthReceipts.reduce((total,row)=>total+creditDue(state,row),0);
   const lowStock=state.menu.filter(isLowStock).sort((a,b)=>a.stock-b.stock);
-  const pending=state.orders.filter(order=>order.lines.length);
+  const pending=state.orders.filter(order=>order.lines.length&&(!quickBill||order.mode==='Quick bill'&&!order.external));
   const ready=state.tickets.filter(ticket=>ticket.status==='Ready').length;
   const operations=[
     ['Open bills',pending.length,money(pending.reduce((total,order)=>total+amount(order,order.taxBasisPoints??state.taxBasisPoints).total,0))+' awaiting payment','Register','clock',''],
     ['Kitchen queue',state.tickets.filter(ticket=>['New','Preparing','Ready'].includes(ticket.status)).length,ready+' ready to serve','Kitchen','chef','amber'],
     ['Tables in use',new Set(pending.filter(order=>order.table).map(order=>order.table)).size+' / '+diningRoom(state).tables.length,'Dining room occupancy','Floor','table','purple'],
     ['Low stock',lowStock.length,lowStock.filter(item=>item.stock===0).length+' sold out','Stock','alert','amber']
-  ];
+  ].filter(([, , , destination])=>!quickBill||quickPages.includes(destination));
   const topItems=new Map();
   for(const receipt of receipts) for(const line of receipt.lines) {
     const productId=line.productId ?? line.id;
@@ -542,8 +559,8 @@ function overview() {
     ['Net collections',money(collected),money(monthCollected),'wallet','purple'],
     ['Outstanding credit',money(outstanding),money(monthCredit),'receipt','amber']
   ];
-  const quickActions=[['New bill','Create a sale','new','plus','blue'],['Tables','Manage dining','dashboard-page:Floor','table','purple'],
-    ['Kitchen','Track orders','dashboard-page:Kitchen','chef','peach'],['Purchase order','Order stock','dashboard-purchases','box','amber'],
+  const quickActions=[['New bill','Create a sale','new','plus','blue'],quickBill?['Transactions','Find and reprint','receipts','receipt','purple']:['Tables','Manage dining','dashboard-page:Floor','table','purple'],
+    quickBill?['Reports','Review sales','dashboard-page:Reports','chart','peach']:['Kitchen','Track orders','dashboard-page:Kitchen','chef','peach'],['Purchase order','Order stock','dashboard-purchases','box','amber'],
     ['Add customer','Create account','customer:new','userplus','green'],['Menu','Items & prices','dashboard-page:Menu','menuBook','rose']];
   const donutColors=['#45917a','#547fb8','#9278b5','#d9a560','#6d829b'];
   const positiveCollected=sum(payments.filter(row=>row.total>0));
@@ -558,7 +575,7 @@ function overview() {
     </header>
     <div class="kpis" aria-label="Register totals">${kpis.map(([label,value,monthly,symbol,tone])=>`<div class="card kpi"><div class="kpitop">${label}<span class="tileicon ${tone}">${dashboardIcon(symbol)}</span></div><div class="value">${value}</div><div class="kpinote monthly"><span>This month</span><strong>${monthly}</strong></div></div>`).join('')}</div>
     <div class="sectiontitle"><h2>Current operations</h2><span>All open activity · independent of date filter</span></div>
-    <div class="ops" aria-label="Current operations">${operations.map(([label,value,detail,destination,symbol,tone])=>`<button type="button" data-action="dashboard-page:${destination}" class="op"><span class="tileicon ${tone}">${dashboardIcon(symbol)}</span><span class="optext"><b>${label}</b><small>${detail}</small></span><strong class="opvalue ${destination==='Stock'?'warning':''}">${value}</strong></button>`).join('')}</div>
+    <div class="ops${quickBill?' quick-bill-ops':''}" aria-label="Current operations">${operations.map(([label,value,detail,destination,symbol,tone])=>`<button type="button" data-action="dashboard-page:${destination}" class="op"><span class="tileicon ${tone}">${dashboardIcon(symbol)}</span><span class="optext"><b>${label}</b><small>${detail}</small></span><strong class="opvalue ${destination==='Stock'?'warning':''}">${value}</strong></button>`).join('')}</div>
     <div class="analytics">
       <section class="card panel"><div class="panelhead"><div><h2>Sales performance</h2><p class="sub">${dashboardMetric==='count'?'Completed bills':'Billed sales'} ${hourly?'by 4-hour interval':'by selected date range'}</p></div><select id="dashboard-metric" class="datefield" aria-label="Chart metric"><option value="gross" ${dashboardMetric==='gross'?'selected':''}>Billed sales</option><option value="count" ${dashboardMetric==='count'?'selected':''}>Bills completed</option></select></div>
         <div class="charttotal">${dashboardMetric==='count'?receipts.length:money(gross)}</div><div class="legend"><i style="background:#7296c5"></i><span>${dashboardMetric==='count'?'Bills completed':'Billed sales'}</span></div>
@@ -1320,6 +1337,9 @@ async function backupAction(key) {
 }
 async function checkRestore(file) {
   const backup=readBackup(await file.text());
+  if(quickBill&&backup.state.orders.some(order=>order.mode!=='Quick bill'||order.external||order.gateway||order.lines.some(line=>line.sent||line.prepared?.length))) {
+    throw Error('Finish pending restaurant and online bills before restoring this backup into Quick bill.');
+  }
   pendingRestore={state:backup.state,photos:decodePhotos(backup.photos)};
   restoredState(state,backup.state);
   const row=(label,value,current)=>'<tr><td>'+label+'</td><td>'+value+'</td><td>'+current+'</td></tr>';
@@ -1359,10 +1379,10 @@ function sidebar() {
     const visible=order.filter(p=>group.pages.includes(p)&&!hidden.includes(p)&&canOpenPage(state,currentStaff(),p));
     return visible.length?'<div class="nav-label">'+escape(t(group.label))+'</div>'+visible.map(nav).join(''):'';
   }).join('');
-  return '<aside class="sidebar"><div class="brand">'+(collapsed?'':'<img src="/eromart-logo.png" width="403" height="162" alt="Eromart">')+
+  return '<aside class="sidebar"><div class="brand">'+(collapsed?'':'<img src="'+(quickBill?'/eromart-official-logo.png':'/eromart-logo.png')+'" width="403" height="162" alt="Eromart">')+
     '<button class="sidebar-toggle" type="button" data-action="toggle-sidebar" aria-label="'+toggle+'" title="'+toggle+'" aria-expanded="'+!collapsed+'" aria-controls="sidebar-modules">'+
     (collapsed?'<img src="/icons/eromart-mark.svg" width="56" height="56" alt="">':sidebarIcon('M13 5 6 12l7 7 1.8-1.8L9.6 12l5.2-5.2z'))+'</button>'+
-    '<small>Bakery &amp; restaurant</small></div><nav id="sidebar-modules" aria-label="'+t('Workspace')+'">'+groups+'</nav>'+
+    '<small>'+(quickBill?'Quick bill':'Bakery &amp; restaurant')+'</small></div><nav id="sidebar-modules" aria-label="'+t('Workspace')+'">'+groups+'</nav>'+
     '<div class="sidebar-tools"><button class="sidebar-customize" type="button" data-action="customize-sidebar" aria-label="'+t('Customize sidebar')+'" title="'+t('Customize sidebar')+'">'+
     sidebarIcon('M4 5h5V3h4v2h7v3h-7v2H9V8H4zm0 11h8v-2h4v2h4v3h-4v2h-4v-2H4z')+'<span class="nav-text">'+t('Customize')+'</span></button>'+
     (state.staff.length?'<button class="sidebar-customize" type="button" data-action="staff-lock" aria-label="Lock or switch user" title="Lock or switch user">'+
@@ -1383,18 +1403,21 @@ const stockPreferences={};
 const stockTabNames={overview:'Overview',purchases:'Purchases','on-hand':'Stock on hand',ingredients:'Ingredients',recipes:'Recipes',waste:'Wastage',expenses:'Expenses',profit:'Profit & reports'};
 const customerPreferences={};
 const productPreferences={};
-function render() {
+function render(showOpeningCash=false) {
   disposeBilling?.();disposeBilling=undefined;
   disposeStock?.();disposeStock=undefined;
   disposeProducts?.();disposeProducts=undefined;
   disposeCustomers?.(); disposeCustomers=undefined;
   disposeTables?.();
   disposeReports?.();
+  if(quickBill&&!quickPages.includes(page))page='Overview';
   if(!canOpenPage(state,currentStaff(),page))page='Register';
   document.documentElement.lang=language+'-IN';
   app.classList.toggle('sidebar-retracted',sidebarPreferences.collapsed);
+  const renderPage=page==='Payroll'?payrollWorkspace.render
+    :page==='ReceiptPrinting'?settingsWorkspace.renderReceiptPrinting:views[pages.indexOf(page)];
   app.innerHTML = sidebar()+
-    '<div class="workspace"><main id="main">'+(page==='Payroll'?payrollWorkspace.render:views[pages.indexOf(page)])()+'</main></div>';
+    '<div class="workspace"><main id="main">'+renderPage()+'</main></div>';
   if (page==='Floor') disposeTables=mountTables(document.querySelector('#tables-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:tablePreferences,
     onBilling:orderId=>{selectedId=orderId;mode='Dine-in';navigate('Register');},
@@ -1425,9 +1448,14 @@ function render() {
   });
   if(page==='Register')disposeBilling=mountBilling(document.querySelector('#billing-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:billingPreferences,
+    quickBill:Boolean(quickBill),navigation:quickBill?quickPages.map(id=>[navigation[id].label,id]):undefined,
+    showOpeningCash:showOpeningCash===true,
+    activeOrderKey:quickBill?storageKey+'.active-order':undefined,
     getSelected:()=>selectedId,onSelect:id=>{selectedId=id;mode=activeOrder()?.mode??'Quick bill';},
     getLocation:()=>saleLocation,onLocation:value=>{saleLocation=value;},
     onNavigate:navigate,onLegacyAction:action=>handleAction(action).catch(error=>status(error.message)),
+    onHistory:()=>navigate('Receipts',{history:true}),
+    onSessionClosed:()=>{navigate('Overview');status('Billing session closed.');},
     onMutationEvent:(event,target)=>{lastEvent={type:event.type,target,submitter:event.submitter};},
     onPrintKot:ticket=>print(kitchenReceipt(ticket,{...state.receiptSettings,...state.gst})),
     onPrintReceipt:receipt=>print(formatReceipt(receipt,false)),
@@ -1435,14 +1463,17 @@ function render() {
   });
   loadVisiblePhotos(app);
 }
-function navigate(destination) {
+function navigate(destination,{history=false}={}) {
+  if(quickBill&&!quickPages.includes(destination))return;
   if (!canOpenPage(state,currentStaff(),destination)) { status('Only a manager can open this page.'); return; }
+  const enteringBilling=destination==='Register'&&page!=='Register';
   if(destination==='Register'){
     disposeBilling?.();disposeBilling=undefined;
     billingPreferences.screen='order';
   }
+  if(destination==='Receipts')receiptWorkspace.setHistory(history);
   page=destination;
-  render();
+  render(enteringBilling);
 }
 function openModal(title, body) {
   modal.innerHTML='<div class="dialog-head"><h2 id="dialog-title">'+t(title)+'</h2><button data-action="close" aria-label="'+t('Close dialog')+'">×</button></div>'+body;
@@ -1481,11 +1512,13 @@ function formatReceipt(r, isCopy = false) {
   const refunds = state.refunds.filter(record=>record.receiptId===r.id);
   return saleReceipt(r,{...state.receiptSettings,...state.gst},{copy:isCopy,due:creditDue(state,r),refunded:sum(refunds)});
 }
-function print(content) {
+function print(content,paper=state.receiptSettings?.paper??'80 mm') {
   const printout = document.querySelector('#printout');
-  printout.dataset.paper = state.receiptSettings?.paper ?? '80 mm';
+  printout.dataset.paper=paper;
   printout.innerHTML=content;
-  window.print();
+  const logo=printout.querySelector('img.receipt-logo');
+  if(logo)logo.decode().catch(()=>{}).then(()=>window.print());
+  else window.print();
 }
 function printDiningEstimate(order) {
   const totals=amount(order,state.taxBasisPoints);
@@ -2066,6 +2099,7 @@ document.addEventListener('click', async event=>{
     else if (d.plus || d.minus) changeQuantity(d.plus||d.minus,d.plus?1:-1);
     else if (d.table) chooseTable(d.table);
     else if (d.mode) {
+      if(quickBill)return;
       if (d.mode==='Dine-in') navigate('Floor');
       else if (d.mode!==mode) {
         const order=activeOrder();
@@ -2208,14 +2242,15 @@ document.addEventListener('submit', async event=>{
       const visible=data.getAll('visible');
       if (!visible.length) throw new Error(t('Keep at least one module visible.'));
       const order=[...form.querySelectorAll('[data-sidebar-row]')].map(row=>row.dataset.sidebarRow);
-      saveSidebarPreferences({...sidebarPreferences,order,hidden:pages.filter(p=>!visible.includes(p))});
+      saveSidebarPreferences({...sidebarPreferences,order,hidden:visiblePages.filter(p=>!visible.includes(p))});
       modal.close();
       refreshSidebar('customize-sidebar');
       status(t('Sidebar saved.'));
     } else if (form.id==='language-form') {
       const selected=data.get('language');
       if (!locales.has(selected)) throw new Error('Choose a supported language.');
-      localStorage.setItem('eromart.register.language',selected);
+      if(quickBill)save(next=>{next.registerPreferences={...next.registerPreferences,language:selected};});
+      else localStorage.setItem('eromart.register.language',selected);
       language=selected; render(); status(t('Language saved.'));
     } else if (form.id==='item-photo-form') {
       if (form.dataset.busy) return;
@@ -2417,7 +2452,7 @@ document.addEventListener('submit', async event=>{
       save(next=>{next.receiptSettings={name,address:data.get('address').trim(),footer:data.get('footer').trim(),paper:data.get('paper'),hsn:data.has('hsn')};});
       status('Receipt settings saved.');
     } else if (form.id==='tax-form') {
-      save(next=>saveGst(next,{rate:data.get('tax'),gstin:data.get('gstin'),fssai:data.get('fssai')}));
+      save(next=>saveGst(next,{rate:data.get('tax'),gstin:data.get('gstin')??next.gst?.gstin??'',fssai:data.get('fssai')??next.gst?.fssai??''}));
       render(); status('GST details saved.');
     } else if (form.id==='category-tax-form') {
       const count=save(next=>saveCategoryTax(next,data.get('category'),data.get('rate'),data.get('hsn')));
@@ -2437,10 +2472,25 @@ const settingsWorkspace=createSettingsWorkspace({getState:()=>state,commit:save,
   onSync:syncOwner,onLegacyAction:handleAction,
   getInstallInfo:()=>({available:Boolean(installEvent),installed:matchMedia('(display-mode: standalone)').matches,android:window.eromartAndroid}),
   onInstall:async()=>{if(!installEvent)return false;const prompt=installEvent;installEvent=null;await prompt.prompt();await prompt.userChoice;render();return true;},
-  onStock:()=>{stockView='overview';navigate('Stock');}
+  onStock:()=>{stockView='overview';navigate('Stock');},
+  quickBill:quickBill&&{demo:quickBill.account.id==='demo',signOut:quickBill.signOut}
 });
 if(location.hash==='#settings')page='Settings';
-window.addEventListener('hashchange',()=>{if(location.hash==='#settings')navigate('Settings');});
+const quickRoutes=new Map(Object.entries({
+  dashboard:'Overview',billing:'Register',receipts:'Receipts',transactions:'Receipts',reports:'Reports',
+  customers:'Customers',stock:'Stock',menu:'Menu',settings:'Settings','receipt-printing':'ReceiptPrinting'
+}));
+function quickRoute() {
+  if(!quickBill)return;
+  const hash=location.hash;
+  if(hash.startsWith('#qb/'))return quickRoutes.get(hash.slice(4))??'Overview';
+  if(hash==='#transactions'||hash==='#receipt-printing')return quickRoutes.get(hash.slice(1));
+}
+page=quickRoute()??page;
+window.addEventListener('hashchange',()=>{
+  const destination=quickRoute()??(location.hash==='#settings'?'Settings':undefined);
+  if(destination)navigate(destination);
+});
 const payrollWorkspace=createPayrollWorkspace({status,getServer:()=>state.sync?.server,canAccess:()=>!state.staff.length||isManager(currentStaff())});
 if(location.hash==='#payroll')page='Payroll';
 window.addEventListener('hashchange',()=>{if(location.hash==='#payroll')navigate('Payroll');});
@@ -2469,16 +2519,18 @@ document.addEventListener('keydown',event=>{
     if(button) ktAction('full',null,button);
   }
 });
-const receiptWorkspace=createReceiptWorkspace({getState:()=>state,save,status,openBill:id=>{
+const receiptWorkspace=createReceiptWorkspace({getState:()=>state,save,status,quickBill:Boolean(quickBill),
+  onBackToBilling:()=>navigate('Register'),
+  openBill:id=>{
   const order=state.orders.find(row=>row.id===id);if(!order)return;selectedId=id;mode=order.mode;navigate('Register');
 }});
-render();
+render(page==='Register');
 if (isLocked()) showLock();
 document.addEventListener('input',event=>counter.input(event.target));
 listPhotoIds().then(ids=>{
   photoIds=new Set([...ids,...photoIds]);
-  if (ids.length&&page==='Register'&&!modal.open) render();
+  if (ids.length&&page==='Register'&&!quickBill&&!modal.open) render();
 }).catch(()=>{});
-backupFolder().then(folder=>{ backupDirectory=folder; return autoBackup(); }).catch(()=>{});
+if(!quickBill)backupFolder().then(folder=>{ backupDirectory=folder; return autoBackup(); }).catch(()=>{});
 onlineTick();
 online.sync();

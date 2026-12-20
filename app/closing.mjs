@@ -1,4 +1,4 @@
-import {amount,creditDue,drawerTotal,receiptTenders,receiptPaymentChanges} from './pos.mjs';
+import {amount,creditDue,drawerTotal,receiptTenders,receiptPaymentChanges,tenders} from './pos.mjs';
 import {cakeDue,isOpenCake} from './cakes.mjs';
 
 export const localDay=(value=new Date())=>[value.getFullYear(),String(value.getMonth()+1).padStart(2,'0'),String(value.getDate()).padStart(2,'0')].join('-');
@@ -7,6 +7,25 @@ const baseMethods=['Cash','UPI','Card','Online'];
 const payments=(rows,methods)=>methods.map(method=>({method,total:sum(rows.flatMap(receiptTenders).filter(row=>row.method===method),'amount')}));
 const cashEvents=state=>[['sale',state.receipts],['collection',state.collections],['advance',(state.advances ?? []).filter(row=>row.kind!=='Kept')],['refund',state.refunds],['correction',receiptPaymentChanges(state)]]
   .flatMap(([kind,rows])=>rows.map(row=>({key:kind+':'+row.id,row,sign:kind==='refund'?-1:1})));
+
+export function billingSessionSummary(state,shift) {
+  const payments=cashEvents(state).filter(event=>event.row.shiftId===shift.id)
+    .flatMap(({row,sign})=>receiptTenders(row).map(tender=>({...tender,amount:sign*tender.amount})))
+    .filter(tender=>tenders.includes(tender.method));
+  const cash=payments.filter(tender=>tender.method==='Cash');
+  return {
+    shiftId:shift.id,
+    opening:shift.opening,
+    cashCollected:sum(cash.filter(row=>row.amount>0),'amount'),
+    cashReturned:0-sum(cash.filter(row=>row.amount<0),'amount'),
+    upi:sum(payments.filter(row=>row.method==='UPI'),'amount'),
+    card:sum(payments.filter(row=>row.method==='Card'),'amount'),
+    totalPayments:sum(payments,'amount'),
+    cashMovements:sum(shift.movements,'amount'),
+    expected:drawerTotal(state,shift),
+    openBills:state.orders.filter(row=>row.lines.length).length,
+  };
+}
 
 export function dailySummary(state,day=localDay()) {
   const inDay=row=>localDay(new Date(row.createdAt))===day;

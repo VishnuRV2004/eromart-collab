@@ -363,14 +363,14 @@ export function cancelSentItem(state, order, productId, qty, reason) {
 }
 
 export const receiptTenders = receipt => receipt.tenders ?? [{ method:receipt.method, amount:receipt.total }];
+const correctedTenders = change => change.tenders ?? [{method:change.method,amount:change.collected}];
 
 // Signed payment movements keep the original sale and tax snapshot unchanged.
 export function receiptPaymentChanges(state) {
   return state.receipts.flatMap(receipt=>(receipt.edits ?? []).filter(edit=>edit.paymentChange).map(edit=>({
     id:edit.id+':payment',receiptId:receipt.id,createdAt:edit.createdAt,location:receipt.location,
     mode:edit.after?.mode ?? receipt.mode,shiftId:edit.paymentChange.shiftId,total:0,
-    tenders:[...edit.paymentChange.returned.map(row=>({...row,amount:-row.amount})),
-      {method:edit.paymentChange.method,amount:edit.paymentChange.collected}]
+    tenders:[...edit.paymentChange.returned.map(row=>({...row,amount:-row.amount})),...correctedTenders(edit.paymentChange)]
   })));
 }
 
@@ -386,7 +386,7 @@ export function paymentBalances(state,receipt) {
   for(const row of state.refunds ?? []) if(row.receiptId===receipt.id) receiptTenders(row).forEach(part=>add(part.method,-part.amount));
   for(const edit of receipt.edits ?? []) if(edit.paymentChange) {
     edit.paymentChange.returned.forEach(row=>add(row.method,-row.amount));
-    add(edit.paymentChange.method,edit.paymentChange.collected);
+    correctedTenders(edit.paymentChange).forEach(row=>add(row.method,row.amount));
   }
   return [...balances].filter(([,value])=>value>0).map(([method,amount])=>({method,amount}));
 }
