@@ -30,10 +30,14 @@ const starterPhotos=new Map([
 export const starterPhoto=item=>item.hideStarterPhoto?undefined:starterPhotos.get(item.name?.trim().toLowerCase());
 const urls=new Map();
 let database;
+let databaseName='eromart-product-photos';
+export function usePhotoRegister(key) {
+  databaseName+='::'+key;
+}
 
 function openPhotos() {
   database ??= new Promise((resolve,reject)=>{
-    const request=indexedDB.open('eromart-product-photos',1);
+    const request=indexedDB.open(databaseName,1);
     request.onupgradeneeded=()=>request.result.createObjectStore('photos');
     request.onsuccess=()=>resolve(request.result);
     request.onerror=()=>reject(new Error('Product photo storage is unavailable on this device.'));

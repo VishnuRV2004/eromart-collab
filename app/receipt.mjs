@@ -7,8 +7,33 @@ const date = value => new Date(value).toLocaleString('en-IN', {dateStyle:'medium
 const text = value => '<bdi dir="auto">' + escape(value) + '</bdi>';
 const row = (label, value, className='') => '<div class="receipt-row '+className+'"><span>'+escape(label)+'</span><strong>'+value+'</strong></div>';
 
+export function receiptLogoMarkup(value) {
+  const valid=typeof value==='string'&&value.length<=360000&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(value);
+  return valid?'<img class="receipt-logo" src="'+value+'" alt="Business logo">':'';
+}
+
+export async function readReceiptLogo(file) {
+  const imageTypes=['image/png','image/jpeg','image/webp'];
+  if(!file.size||file.size>5*1024*1024||!imageTypes.includes(file.type)) {
+    throw Error('Choose a PNG, JPEG or WebP image up to 5 MB.');
+  }
+  let bitmap;
+  try{bitmap=await createImageBitmap(file);}
+  catch{throw Error('This logo could not be opened. Choose another image.');}
+  try {
+    const scale=Math.min(1,360/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+    const logo=canvas.toDataURL('image/png');
+    if(!receiptLogoMarkup(logo))throw Error('This logo is too detailed. Choose a smaller image.');
+    return logo;
+  }finally{bitmap.close();}
+}
+
 function header(config, title, id, createdAt, copy=false, referenceLabel='Receipt') {
-  return '<article class="print-body receipt-sheet"><header class="receipt-business"><h2>'+text(config.name ?? 'Eromart POS')+'</h2>'+
+  return '<article class="print-body receipt-sheet"><header class="receipt-business">'+receiptLogoMarkup(config.logo)+'<h2>'+text(config.name ?? 'Eromart POS')+'</h2>'+
     (config.address?'<p>'+text(config.address)+'</p>':'')+(config.gstin?'<p>GSTIN '+escape(config.gstin)+'</p>':'')+
     (config.fssai?'<p>FSSAI '+escape(config.fssai)+'</p>':'')+'</header><div class="receipt-document"><h3>'+title+'</h3>'+
     (copy?'<span>Copy</span>':'')+'</div><dl class="receipt-meta"><div><dt>'+referenceLabel+'</dt><dd>'+text(id)+'</dd></div>'+

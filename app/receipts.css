@@ -327,3 +327,5 @@ dialog:has(#rr-edit-form){width:min(680px,calc(100vw - 24px));max-width:680px}
 @media(max-width:480px){.receipts-modal .editform .returntable th,.receipts-modal .editform .returntable td{padding:7px 5px}.receipts-modal .editform .edit-qty{gap:2px}.receipts-modal .editform .qty-step{width:23px}.receipts-modal .editform .returntable .qtyinput{width:28px}.receipts-modal .editform .returntable .iconbtn{width:25px;height:28px;min-height:28px}.receipts-modal .editform .returntable td:first-child{min-width:90px}}
 
 .receipts-workspace [hidden],.receipts-modal [hidden]{display:none!important}
+
+.receipt-logo { display:block; width:auto; max-width:min(100%,44mm); max-height:21mm; object-fit:contain; margin:0 auto 8px; }

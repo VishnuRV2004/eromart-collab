@@ -16,6 +16,20 @@ export function whatsappLink(phone,message) {
   return 'https://wa.me/'+whatsappPhone(phone)+'?text='+encodeURIComponent(message);
 }
 
+export function receiptWhatsapp(receipt,settings,phone) {
+  const lines=[
+    settings?.name||'Eromart POS',
+    'Receipt '+receipt.id,
+    ...receipt.lines.map(line=>line.qty+' × '+(line.printName||line.name)+' · '+money(line.qty*line.price)),
+    receipt.discount?'Discount: '+money(receipt.discount):'',
+    receipt.tax?'Tax: '+money(receipt.tax):'',
+    'Total paid: '+money(receipt.total),
+    'Payment: '+receipt.method,
+    settings?.footer||'Thank you!'
+  ];
+  return whatsappLink('+'+phone,lines.filter(Boolean).join('\n'));
+}
+
 export function cakeConfirmation(state,order) {
   const business=state.receiptSettings?.name || 'Eromart';
   const lines=[business,'Cake order '+order.number,'Hello '+order.customerName+',',order.name+' · '+order.weight/1000+' kg',

@@ -1,0 +1,41 @@
+@media screen {
+  body.quick-bill-register #app:has(#billing-workspace) {
+    grid-template-columns:minmax(0,1fr);
+  }
+  body.quick-bill-register #app:has(#billing-workspace) > .sidebar {
+    display:none;
+  }
+}
+
+/* On phones, reuse the register navigation as a full-width dock. */
+@media screen and (max-width:600px) {
+  body.quick-bill-register #app { display:block; }
+  body.quick-bill-register #app:not(:has(#billing-workspace)) > .workspace { padding-bottom:64px; }
+  body.quick-bill-register .sidebar {
+    position:fixed;
+    inset:auto 0 0;
+    z-index:5;
+    height:64px;
+    padding:0;
+    align-items:stretch;
+    flex-direction:row;
+    background:white;
+    border-top:1px solid var(--border);
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
+  }
+  body.quick-bill-register .sidebar :is(.brand,.terminal,.nav-label,.sidebar-tools) { display:none; }
+  body.quick-bill-register .sidebar nav#sidebar-modules { display:flex; flex:1 0 auto; gap:0; padding:0; overflow:visible; }
+  body.quick-bill-register .sidebar nav#sidebar-modules button {
+    width:76px;
+    min-height:56px;
+    border-radius:0;
+    justify-content:center;
+    flex-direction:column;
+    padding:4px;
+    font-size:11px;
+  }
+  body.quick-bill-register .sidebar .nav-text { display:block; text-align:center; }
+  body.quick-bill-register #app:not(:has(#billing-workspace)) ~ #notice { bottom:70px; }
+}
+.dashboard-reference .quick-bill-ops { grid-template-columns:repeat(2,minmax(0,1fr)); }
