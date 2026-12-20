@@ -1432,6 +1432,7 @@ function render(showOpeningCash=false) {
   });
   if (page==='Reports') disposeReports=mountSalesReports(document.querySelector('#sales-reports-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:reportPreferences,
+    quickBill:Boolean(quickBill),
     onClosing:()=>navigate('Closing')
   });
   if(page==='Stock')disposeStock=mountStock(document.querySelector('#stock-workspace'),{

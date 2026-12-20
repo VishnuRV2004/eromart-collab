@@ -38,4 +38,52 @@ export default `
 
 .payrow strong{min-width:0;overflow-wrap:anywhere;text-align:right}.trend-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}.chartsummary{gap:8px}.trend-scroll:focus-visible{outline:2px solid #193a6a;outline-offset:2px}
 @container(max-width:600px){.trend-scroll .chart{min-width:480px}}
+
+@container(max-width:600px) {
+  .quick-reports.main { padding: 12px 10px 18px; }
+  .quick-reports .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .quick-reports .header h1 { font-size: 24px; }
+  .quick-reports .header-right { max-width: none; }
+  .quick-reports .register-label { margin-bottom: 6px; }
+  .quick-reports .header-actions, .quick-reports .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .quick-reports .header-actions button { min-height: 44px; padding: 6px; }
+  .quick-reports .toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 12px; }
+  .quick-reports .quick {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 3px;
+  }
+  .quick-reports .quick button {
+    min-width: 0;
+    min-height: 40px;
+    padding: 5px 3px;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .quick-reports .filters .field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+  .quick-reports .field input { width: 100%; max-width: 100%; padding: 6px 7px; }
+  .quick-reports .filters input, .quick-reports .toolbar .right > * { min-height: 44px; }
+  .quick-reports .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 14px; }
+  .quick-reports .metric { padding: 10px; border-right: 0!important; }
+  .quick-reports .metric:nth-child(odd):not(:last-child) { box-shadow: inset -1px 0 var(--line); }
+  .quick-reports .metric:first-child { box-shadow: inset -1px 0 var(--line), inset 0 -3px var(--brand); }
+  .quick-reports .metric:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .quick-reports .metric strong { font-size: 20px; }
+}
 `;
