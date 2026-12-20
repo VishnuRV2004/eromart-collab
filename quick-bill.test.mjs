@@ -19,9 +19,9 @@ test('the sample shop opens with completed sales',()=>{
   assert.equal(product.stock,5);
 });
 
-test('only Quick bill enables the eight existing register modules',()=>{
+test('only Quick bill enables the register workspaces and dedicated receipt printing',()=>{
   assert.deepEqual(subscriptionPlans.map(plan=>plan.name),['Quick bill','Plus','Mart']);
-  assert.deepEqual(availablePlan('quick-bill').modules,['Overview','Register','Receipts','Reports','Customers','Stock','Menu','Settings']);
+  assert.deepEqual(availablePlan('quick-bill').modules,['Overview','Register','Receipts','Reports','Customers','Stock','Menu','ReceiptPrinting','Settings']);
   assert.throws(()=>availablePlan('plus'),/not available/);
   assert.throws(()=>availablePlan('mart'),/not available/);
 });

@@ -182,3 +182,11 @@ body:has(.settings-workspace) #notice{background:#18365f;color:#fff;font:14px/1.
 :is(.settings-workspace,.settings-modal) .tag.gray{background:#eff2f5;color:#5c6979}
 @media(max-width:440px){.settings-workspace .formfield.full{grid-column:auto}}
 @container(max-width:360px){.settings-workspace .formfield.full{grid-column:auto}}
+
+.receipt-printing-workspace .paper-preview{max-width:none}
+.receipt-printing-workspace input[type=file]{width:100%}
+@container(min-width:700px){
+  .settings-workspace.receipt-printing-workspace .receipt-layout{
+    grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+  }
+}

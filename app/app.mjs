@@ -88,9 +88,10 @@ if(locales.has(state.registerPreferences?.language)) {
 
 const pages = ['Overview', 'Register', 'Floor', 'Kitchen', 'Cakes', 'Receipts', 'Reports', 'Customers', 'Stock', 'Menu', 'Settings', 'Closing','Bakery','Online'];
 const visiblePages=quickPages??pages;
+const setupPages=quickBill?['Stock','Menu','ReceiptPrinting','Settings']:['Stock','Menu','Settings'];
 const sidebarGroups = [
-  { label: 'Sales', pages: visiblePages.filter(page=>!['Stock','Menu','Settings'].includes(page)) },
-  { label: 'Stock & setup', pages: ['Stock','Menu','Settings'] }
+  { label: 'Sales', pages: visiblePages.filter(page=>!setupPages.includes(page)) },
+  { label: 'Stock & setup', pages: setupPages }
 ];
 const sidebarKey=quickBill?storageKey+'.sidebar':'eromart.register.sidebar';
 let sidebarPreferences = readSidebarPreferences();
@@ -118,7 +119,8 @@ const navigation = {
   Floor: { label: 'Tables', path: 'M5 5h14l3 7v2h-2v6h-3v-6H7v6H4v-6H2v-2z' },
   Kitchen: { label: 'Kitchen', path: 'M6 18v-4.8a4.5 4.5 0 1 1 2-8.2 4.5 4.5 0 0 1 8 0 4.5 4.5 0 1 1 2 8.2V18zm0 1.5h12V22H6z' },
   Cakes: { label: 'Cake orders', path: 'M11 2h2v4h-2zM6 7h12a2 2 0 0 1 2 2v3H4V9a2 2 0 0 1 2-2zM3 13.5h18V21H3z' },
-  Receipts: { label: 'Receipts', path: 'M5 2.5 7.3 4 9.7 2.5 12 4l2.3-1.5L16.7 4 19 2.5v19L16.7 20l-2.4 1.5L12 20l-2.3 1.5L7.3 20 5 21.5zm3 5v2h8v-2zm0 4v2h8v-2zm0 4v2h5v-2z' },
+  Receipts: { label: quickBill?'Transactions':'Receipts', path: 'M5 2.5 7.3 4 9.7 2.5 12 4l2.3-1.5L16.7 4 19 2.5v19L16.7 20l-2.4 1.5L12 20l-2.3 1.5L7.3 20 5 21.5zm3 5v2h8v-2zm0 4v2h8v-2zm0 4v2h5v-2z' },
+  ReceiptPrinting: { label: 'Receipt printing', path: 'M6 3h12v5h2a2 2 0 0 1 2 2v8h-4v3H6v-3H2v-8a2 2 0 0 1 2-2h2zm2 2v3h8V5zm-4 5v6h2v-3h12v3h2v-6zm4 5v4h8v-4z' },
   Reports: { label: 'Reports', path: 'M3 13h4v7H3zm7-5h4v12h-4zm7-5h4v17h-4z' },
   Closing: { label: 'Daily closing', path: 'M5 2h14v20l-3-2-4 2-4-2-3 2zm3 4v2h8V6zm0 5v2h8v-2zm0 5v2h5v-2z' },
   Bakery: {label:'Bakery planning',path:'M3 9a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v11H3zm4-1v5h2V8zm5 0v5h2V8z'},
@@ -557,7 +559,7 @@ function overview() {
     ['Net collections',money(collected),money(monthCollected),'wallet','purple'],
     ['Outstanding credit',money(outstanding),money(monthCredit),'receipt','amber']
   ];
-  const quickActions=[['New bill','Create a sale','new','plus','blue'],quickBill?['Receipts','Find and reprint','receipts','receipt','purple']:['Tables','Manage dining','dashboard-page:Floor','table','purple'],
+  const quickActions=[['New bill','Create a sale','new','plus','blue'],quickBill?['Transactions','Find and reprint','receipts','receipt','purple']:['Tables','Manage dining','dashboard-page:Floor','table','purple'],
     quickBill?['Reports','Review sales','dashboard-page:Reports','chart','peach']:['Kitchen','Track orders','dashboard-page:Kitchen','chef','peach'],['Purchase order','Order stock','dashboard-purchases','box','amber'],
     ['Add customer','Create account','customer:new','userplus','green'],['Menu','Items & prices','dashboard-page:Menu','menuBook','rose']];
   const donutColors=['#45917a','#547fb8','#9278b5','#d9a560','#6d829b'];
@@ -1412,8 +1414,10 @@ function render(showOpeningCash=false) {
   if(!canOpenPage(state,currentStaff(),page))page='Register';
   document.documentElement.lang=language+'-IN';
   app.classList.toggle('sidebar-retracted',sidebarPreferences.collapsed);
+  const renderPage=page==='Payroll'?payrollWorkspace.render
+    :page==='ReceiptPrinting'?settingsWorkspace.renderReceiptPrinting:views[pages.indexOf(page)];
   app.innerHTML = sidebar()+
-    '<div class="workspace"><main id="main">'+(page==='Payroll'?payrollWorkspace.render:views[pages.indexOf(page)])()+'</main></div>';
+    '<div class="workspace"><main id="main">'+renderPage()+'</main></div>';
   if (page==='Floor') disposeTables=mountTables(document.querySelector('#tables-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:tablePreferences,
     onBilling:orderId=>{selectedId=orderId;mode='Dine-in';navigate('Register');},
@@ -2238,7 +2242,7 @@ document.addEventListener('submit', async event=>{
       const visible=data.getAll('visible');
       if (!visible.length) throw new Error(t('Keep at least one module visible.'));
       const order=[...form.querySelectorAll('[data-sidebar-row]')].map(row=>row.dataset.sidebarRow);
-      saveSidebarPreferences({...sidebarPreferences,order,hidden:pages.filter(p=>!visible.includes(p))});
+      saveSidebarPreferences({...sidebarPreferences,order,hidden:visiblePages.filter(p=>!visible.includes(p))});
       modal.close();
       refreshSidebar('customize-sidebar');
       status(t('Sidebar saved.'));
@@ -2472,11 +2476,21 @@ const settingsWorkspace=createSettingsWorkspace({getState:()=>state,commit:save,
   quickBill:quickBill&&{demo:quickBill.account.id==='demo',signOut:quickBill.signOut}
 });
 if(location.hash==='#settings')page='Settings';
-if(quickBill&&location.hash.startsWith('#qb/')) {
-  const module=location.hash.slice(4);
-  page=({dashboard:'Overview',billing:'Register',receipts:'Receipts',reports:'Reports',customers:'Customers',stock:'Stock',menu:'Menu',settings:'Settings'})[module]??'Overview';
+const quickRoutes=new Map(Object.entries({
+  dashboard:'Overview',billing:'Register',receipts:'Receipts',transactions:'Receipts',reports:'Reports',
+  customers:'Customers',stock:'Stock',menu:'Menu',settings:'Settings','receipt-printing':'ReceiptPrinting'
+}));
+function quickRoute() {
+  if(!quickBill)return;
+  const hash=location.hash;
+  if(hash.startsWith('#qb/'))return quickRoutes.get(hash.slice(4))??'Overview';
+  if(hash==='#transactions'||hash==='#receipt-printing')return quickRoutes.get(hash.slice(1));
 }
-window.addEventListener('hashchange',()=>{if(location.hash==='#settings')navigate('Settings');});
+page=quickRoute()??page;
+window.addEventListener('hashchange',()=>{
+  const destination=quickRoute()??(location.hash==='#settings'?'Settings':undefined);
+  if(destination)navigate(destination);
+});
 const payrollWorkspace=createPayrollWorkspace({status,getServer:()=>state.sync?.server,canAccess:()=>!state.staff.length||isManager(currentStaff())});
 if(location.hash==='#payroll')page='Payroll';
 window.addEventListener('hashchange',()=>{if(location.hash==='#payroll')navigate('Payroll');});
@@ -2507,7 +2521,7 @@ document.addEventListener('keydown',event=>{
 });
 const receiptWorkspace=createReceiptWorkspace({getState:()=>state,save,status,quickBill:Boolean(quickBill),
   onBackToBilling:()=>navigate('Register'),
-  onReceiptSettings:quickBill?settingsWorkspace.openReceiptSettings:undefined,openBill:id=>{
+  openBill:id=>{
   const order=state.orders.find(row=>row.id===id);if(!order)return;selectedId=id;mode=order.mode;navigate('Register');
 }});
 render(page==='Register');
