@@ -2,6 +2,14 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
 :host([data-quick-billing]) { min-height: 0; }
 .quick-header-controls { display: contents; }
 .quick-billing .header > .grow { flex: 1 0 auto; }
+.quick-billing .list .quick-list-body {
+  grid-template-columns: minmax(0, 1fr) 32px;
+  gap: 8px;
+}
+.quick-list-details { display: grid; gap: 3px; min-width: 0; }
+.quick-list-price { flex-wrap: wrap; gap: 2px 8px; }
+.quick-list-body .add { justify-self: end; width: 32px; }
+.quick-checkout .methods:has([data-id="Credit"]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
 .quick-checkout .dialog {
   display: flex;
@@ -117,6 +125,12 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
   .quick-billing .products:not(.list) .pbody > .row:nth-last-child(2) { margin-top: auto; }
   .quick-billing .products:not(.list) .price { font-size: 14px; }
   .quick-billing .products:not(.list) .add { width: 26px; min-height: 26px; font-size: 17px; }
+  .quick-billing .list .product .photo { width: clamp(52px, 20vw, 76px); height: 70px; flex: none; }
+  .quick-billing .list .quick-list-body { padding: 6px 7px; }
+  .quick-billing .list .quick-list-price .price { font-size: 13px; }
+  .quick-billing .orderline :is(.qty, .amount) { align-self: start; }
+  .quick-billing .orderline .qty button { height: 36px; }
+  .quick-billing .orderline [data-line-amount] { font-weight: 600; font-variant-numeric: tabular-nums; }
 }
 
 @media (max-width:740px) {
@@ -145,5 +159,13 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
 @container billing (max-width:300px) {
   .quick-billing .menutop > .row { grid-template-columns: auto 1fr; }
   .quick-billing .menutop .search { grid-column: 1 / -1; }
+}
+@media (max-height:550px) {
+  @container billing (max-width:740px) {
+    .quick-billing .main:has([data-price]:focus) > :is(.header, .orderbar),
+    .quick-billing .cart:has([data-price]:focus) :is(.cart-head, .cart-foot) {
+      display: none;
+    }
+  }
 }
 `;

@@ -25,6 +25,7 @@ import {mountTables} from './tables-view.mjs';
 import {mountCustomers} from './customers-view.mjs';
 import {mountStock} from './stock-view.mjs';
 import {mountSalesReports} from './reports-view.mjs';
+import {reportCsv} from './reports-model.mjs';
 import {mountProducts} from './products-view.mjs';
 import {createReceiptWorkspace} from './receipts-view.mjs';
 import {mountBilling} from './billing-view.mjs';
@@ -1789,17 +1790,15 @@ function csv() {
 }
 function dashboardCsv() {
   const matching=dashboardMatching([...filterReceipts()].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
-  const rows=matching.slice((dashboardPage-1)*6,dashboardPage*6);
-  const headers=['Receipt','Order type','Date','Payment','Billed amount','Refund','Customer'];
-  const values=rows.map(row=>[row.id,row.mode+(row.table?' · '+row.table:''),row.createdAt,row.method,
-    (row.total/100).toFixed(2),(sum(state.refunds.filter(refund=>refund.receiptId===row.id))/100).toFixed(2),row.customerName??'']);
-  const quote=value=>'"'+String(value??'').replaceAll('"','""')+'"';
-  const data='\ufeff'+[headers,...values].map(row=>row.map(quote).join(',')).join('\r\n');
+  const headers=['Receipt','Order type','Date','Payment','Billed amount (INR)','Refund (INR)','Customer','Outstanding (INR)'];
+  const values=matching.map(row=>[row.id,row.mode+(row.table?' · '+row.table:''),row.createdAt,row.method,
+    row.total/100,sum(state.refunds.filter(refund=>refund.receiptId===row.id))/100,row.customerName??'',creditDue(state,row)/100]);
+  const data=reportCsv([headers,...values]);
   const url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));
   const anchor=document.createElement('a');
   anchor.href=url; anchor.download='eromart-dashboard-'+from+'-'+to+'.csv'; anchor.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
-  status('Visible transactions exported.');
+  status('Matching transactions exported.');
 }
 async function handleAction(action) {
   const [key,id]=action.split(':');

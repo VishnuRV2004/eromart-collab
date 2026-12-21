@@ -11,6 +11,8 @@
 @media screen and (max-width:600px) {
   body.quick-bill-register #app { display:block; }
   body.quick-bill-register #app:not(:has(#billing-workspace)) > .workspace { padding-bottom:64px; }
+  body.quick-bill-register #app:has(#billing-workspace) { min-height:0; }
+  body.quick-bill-register #app:has(#billing-workspace) > .workspace { padding-bottom:0; }
   body.quick-bill-register .sidebar {
     position:fixed;
     inset:auto 0 0;

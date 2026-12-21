@@ -266,7 +266,7 @@ export function billingCashOptions(total) {
 export function payBillingOrder(
   state,
   id,
-  { method = "Cash", received = "", split = {}, reference = "", expectedTotal },
+  { method = "Cash", received = "", split = {}, reference = "", expectedTotal, creditCustomerId },
 ) {
   const order = billingOrder(state, id),
     total = amount(order, state.taxBasisPoints).total;
@@ -282,10 +282,14 @@ export function payBillingOrder(
     throw new Error(
       "Send pending KOT items before settling this take-order bill.",
     );
-  const customer = state.customers.find((row) => row.id === order.customerId);
+  const customerId = method === "Credit" ? creditCustomerId ?? order.customerId : order.customerId;
+  const customer = state.customers.find((row) => row.id === customerId);
+  const sale = customerId === order.customerId ? order : {
+    ...order, customerId, customerName: undefined, customerPhone: undefined, deliveryAddress: undefined,
+  };
   if (
     order.mode === "Delivery" &&
-    !(order.deliveryAddress || customer?.address)?.trim()
+    !(sale.deliveryAddress || customer?.address)?.trim()
   )
     throw new Error("Add the customer delivery address before payment.");
   if (order.gateway || order.external?.prepaid)
@@ -300,11 +304,11 @@ export function payBillingOrder(
         : 0;
   const receipt = settle(
     state,
-    order,
+    sale,
     method,
     cash,
     payments,
-    order.customerId,
+    customerId,
   );
   receipt.cashReceived = cash;
   receipt.paymentReference = String(reference ?? "")
@@ -315,7 +319,7 @@ export function payBillingOrder(
   receipt.server = order.server;
   if (order.mode === "Dine-in")
     receipt.billingEntry = order.billingEntry ?? "direct";
-  receipt.customerAddress = order.deliveryAddress || customer?.address || "";
+  receipt.customerAddress = sale.deliveryAddress || customer?.address || "";
   return receipt;
 }
 export function billingAvailability(state, product, order) {

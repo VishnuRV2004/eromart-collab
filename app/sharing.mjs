@@ -23,7 +23,7 @@ export function receiptWhatsapp(receipt,settings,phone) {
     ...receipt.lines.map(line=>line.qty+' × '+(line.printName||line.name)+' · '+money(line.qty*line.price)),
     receipt.discount?'Discount: '+money(receipt.discount):'',
     receipt.tax?'Tax: '+money(receipt.tax):'',
-    'Total paid: '+money(receipt.total),
+    (receipt.method==='Credit'?'Charged to account: ':'Total paid: ')+money(receipt.total),
     'Payment: '+receipt.method,
     settings?.footer||'Thank you!'
   ];
