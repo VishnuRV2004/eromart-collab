@@ -25,6 +25,7 @@ import {mountTables} from './tables-view.mjs';
 import {mountCustomers} from './customers-view.mjs';
 import {mountStock} from './stock-view.mjs';
 import {mountSalesReports} from './reports-view.mjs';
+import {reportCsv} from './reports-model.mjs';
 import {mountProducts} from './products-view.mjs';
 import {createReceiptWorkspace} from './receipts-view.mjs';
 import {mountBilling} from './billing-view.mjs';
@@ -127,7 +128,7 @@ const navigation = {
   Online: {label:'Customer orders',path:'M4 3h16v18H4zm3 4v2h10V7zm0 5v2h7v-2zm0 5v2h5v-2z'},
   Customers: { label: 'Customers', path: 'M12 3a4.3 4.3 0 1 0 0 8.6A4.3 4.3 0 0 0 12 3zm0 10c-4.6 0-8 2.4-8 5.3V21h16v-2.7c0-2.9-3.4-5.3-8-5.3z' },
   Stock: { label: 'Stock', path: 'M3 4h18v4H3zm1 5.5h16V20H4zm5 2.5v2h6v-2z' },
-  Menu: { label: 'Menu', path: 'M2 4.5c3.4-1 6.6-.5 9.2 1.2v14c-2.6-1.7-5.8-2.1-9.2-1.2zm10.8 1.2c2.6-1.7 5.8-2.2 9.2-1.2v14c-3.4-.9-6.6-.5-9.2 1.2zM5 8v1.6l4 1V9zm10 1v1.6l4-1V8z' },
+  Menu: { label: quickBill?'Products':'Menu', path: 'M2 4.5c3.4-1 6.6-.5 9.2 1.2v14c-2.6-1.7-5.8-2.1-9.2-1.2zm10.8 1.2c2.6-1.7 5.8-2.2 9.2-1.2v14c-3.4-.9-6.6-.5-9.2 1.2zM5 8v1.6l4 1V9zm10 1v1.6l4-1V8z' },
   Settings: { label: 'Settings', path: 'M10 3h4l.5 2.6 1.8 1 2.5-.8 2 3.4-2 1.8v2l2 1.8-2 3.4-2.5-.8-1.8 1L14 21h-4l-.5-2.6-1.8-1-2.5.8-2-3.4 2-1.8v-2l-2-1.8 2-3.4 2.5.8 1.8-1z M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0z' }
 };
 const paths = [
@@ -561,7 +562,7 @@ function overview() {
   ];
   const quickActions=[['New bill','Create a sale','new','plus','blue'],quickBill?['Transactions','Find and reprint','receipts','receipt','purple']:['Tables','Manage dining','dashboard-page:Floor','table','purple'],
     quickBill?['Reports','Review sales','dashboard-page:Reports','chart','peach']:['Kitchen','Track orders','dashboard-page:Kitchen','chef','peach'],['Purchase order','Order stock','dashboard-purchases','box','amber'],
-    ['Add customer','Create account','customer:new','userplus','green'],['Menu','Items & prices','dashboard-page:Menu','menuBook','rose']];
+    ['Add customer','Create account','customer:new','userplus','green'],[navigation.Menu.label,'Items & prices','dashboard-page:Menu','menuBook','rose']];
   const donutColors=['#45917a','#547fb8','#9278b5','#d9a560','#6d829b'];
   const positiveCollected=sum(payments.filter(row=>row.total>0));
   let angle=0;
@@ -1789,17 +1790,15 @@ function csv() {
 }
 function dashboardCsv() {
   const matching=dashboardMatching([...filterReceipts()].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
-  const rows=matching.slice((dashboardPage-1)*6,dashboardPage*6);
-  const headers=['Receipt','Order type','Date','Payment','Billed amount','Refund','Customer'];
-  const values=rows.map(row=>[row.id,row.mode+(row.table?' · '+row.table:''),row.createdAt,row.method,
-    (row.total/100).toFixed(2),(sum(state.refunds.filter(refund=>refund.receiptId===row.id))/100).toFixed(2),row.customerName??'']);
-  const quote=value=>'"'+String(value??'').replaceAll('"','""')+'"';
-  const data='\ufeff'+[headers,...values].map(row=>row.map(quote).join(',')).join('\r\n');
+  const headers=['Receipt','Order type','Date','Payment','Billed amount (INR)','Refund (INR)','Customer','Outstanding (INR)'];
+  const values=matching.map(row=>[row.id,row.mode+(row.table?' · '+row.table:''),row.createdAt,row.method,
+    row.total/100,sum(state.refunds.filter(refund=>refund.receiptId===row.id))/100,row.customerName??'',creditDue(state,row)/100]);
+  const data=reportCsv([headers,...values]);
   const url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));
   const anchor=document.createElement('a');
   anchor.href=url; anchor.download='eromart-dashboard-'+from+'-'+to+'.csv'; anchor.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
-  status('Visible transactions exported.');
+  status('Matching transactions exported.');
 }
 async function handleAction(action) {
   const [key,id]=action.split(':');

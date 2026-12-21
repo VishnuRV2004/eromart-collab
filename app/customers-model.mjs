@@ -23,17 +23,18 @@ function codes(state) {
 
 export function customerDirectory(state) {
   const identifiers=codes(state);
+  const receiptIds=new Set(state.receipts.map(row=>row.id));
   return state.customers.map(customer=>{
     const receipts=state.receipts.filter(row=>row.customerId===customer.id);
     const ids=new Set(receipts.map(row=>row.id));
-    const payments=state.collections.filter(row=>row.customerId===customer.id || ids.has(row.receiptId));
+    const payments=state.collections.filter(row=>ids.has(row.receiptId)||(!receiptIds.has(row.receiptId)&&row.customerId===customer.id));
     const refunds=state.refunds.filter(row=>ids.has(row.receiptId));
     const orders=receipts.map(row=>({id:row.id,date:customerDay(row.createdAt),createdAt:row.createdAt,total:row.total,
       credit:row.method==='Credit'?row.total:0,due:creditDue(state,row),method:row.method,type:row.mode+(row.table?' · '+row.table:'')}));
     const events=[
-      ...receipts.filter(row=>row.method==='Credit').map(row=>({id:row.id,date:row.createdAt,desc:'Credit sale',debit:row.total,credit:0,rank:0})),
-      ...payments.map(row=>({id:row.id,date:row.createdAt,desc:'Collection · '+row.method+(row.reference?' · '+row.reference:''),debit:0,credit:row.total,rank:1})),
-      ...refunds.map(row=>({id:row.id,date:row.createdAt,desc:'Credit return · '+row.receiptId,debit:0,
+      ...receipts.filter(row=>row.method==='Credit').map(row=>({id:row.id,receiptId:row.id,date:row.createdAt,desc:'Credit sale',debit:row.total,credit:0,rank:0})),
+      ...payments.map(row=>({id:row.id,receiptId:row.receiptId,date:row.createdAt,desc:'Collection · '+row.method+(row.reference?' · '+row.reference:''),debit:0,credit:row.total,rank:1})),
+      ...refunds.map(row=>({id:row.id,receiptId:row.receiptId,date:row.createdAt,desc:'Credit return',debit:0,
         credit:sum(receiptTenders(row).filter(tender=>tender.method==='Credit'),'amount'),rank:2})).filter(row=>row.credit)
     ].sort((a,b)=>a.date.localeCompare(b.date)||a.rank-b.rank||a.id.localeCompare(b.id));
     let balance=0;
@@ -42,6 +43,14 @@ export function customerDirectory(state) {
       email:customer.email??'',address:customer.address??'',notes:customer.notes??'',orders,ledger,
       outstanding:sum(orders,'due'),payments:payments.map(row=>({...row,date:customerDay(row.createdAt),amount:row.total}))};
   });
+}
+
+export function customerCreditRows(customer) {
+  return [
+    ['Customer ID','Customer','Date','Receipt','Reference','Transaction','Debit (INR)','Credit (INR)','Balance (INR)'],
+    ...customer.ledger.map(row=>[customer.id,customer.name,row.date,row.receiptId,row.id,row.desc,
+      row.debit/100,row.credit/100,row.balance/100]),
+  ];
 }
 
 export function saveCustomerProfile(state,fields,id) {

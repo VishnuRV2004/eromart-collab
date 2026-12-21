@@ -312,6 +312,11 @@ export function buildSalesReport(state, options) {
       outstanding.map((row) => row.receipt.customerId ?? row.receipt.id),
     ).size,
     rows: outstanding,
+    bills: receipts.filter(row=>row.method==="Credit").map(receipt=>{
+      const due=creditDue(state,receipt);
+      const paid=sum((state.collections??[]).filter(row=>row.receiptId===receipt.id),"total");
+      return {receipt,due,paid,returned:receipt.total-due-paid};
+    }),
     collected: valid
       ? sum(
           (state.collections ?? []).filter((row) => inRange(row, options)),
@@ -436,6 +441,12 @@ export function changeReportShift(
   updateShift(state, action, amount, reason);
 }
 const currency = (value) => Number((value / 100).toFixed(2));
+export function reportCreditBills(report, search = "") {
+  const query = search.trim().toLowerCase();
+  return report.credit.bills.filter(({receipt}) =>
+    !query || [receipt.id, receipt.customerName, receipt.customerPhone].join(" ").toLowerCase().includes(query))
+    .sort((a,b)=>b.receipt.createdAt.localeCompare(a.receipt.createdAt));
+}
 export function reportExportRows(state, options, tab, controls = {}) {
   const report = buildSalesReport(state, options),
     s = report.stats;
@@ -518,10 +529,14 @@ export function reportExportRows(state, options, tab, controls = {}) {
     ];
   if (tab === 4)
     return [
-      ["Customer", "Reference", "Outstanding"],
-      ...report.credit.rows.map(({ receipt, due }) => [
+      ["Customer", "Receipt", "Bill date", "Billed (INR)", "Collected (INR)", "Credit returned (INR)", "Outstanding (INR)"],
+      ...reportCreditBills(report, controls.search).map(({ receipt, due, paid, returned }) => [
         receipt.customerName || "Customer account",
         receipt.id,
+        reportDay(receipt.createdAt),
+        currency(receipt.total),
+        currency(paid),
+        currency(returned),
         currency(due),
       ]),
     ];

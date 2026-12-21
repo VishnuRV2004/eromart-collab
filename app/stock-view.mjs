@@ -1,6 +1,7 @@
 import theme from './stock-theme.mjs';
 import {projectStock,stockProfit,updateStock,stockDay} from './stock-model.mjs';
 import {stockPosition} from './kitchen.mjs';
+import {reportCsv} from './reports-model.mjs';
 export function mountStock(host,{getState,commit,preferences={},initialView='Overview',onView=()=>{},onLegacyAction=()=>{},onPrint}){
  const root=host.attachShadow({mode:'open'}),$=id=>root.getElementById(id);
  const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -99,10 +100,16 @@ function expenseForm(id){let x=S.expenses.find(x=>x.id===id);modal(x?'Edit expen
   if(type==='productionHistory')modal('Production history',table(['Date','Product','#Planned / output','#Material cost','Reference'],state.kitchen.productionRuns.map(r=>[fmt(stockDay(r.createdAt)),E(item(r.outputId)?.name||r.outputId),Q(r.planned)+' / '+Q(r.output),M(r.cost/100),E(r.reason)])));
   if(type==='approvals')modal('Count approvals',table(['Item','#Book quantity','#Counted quantity','Status','Action'],(state.kitchen.countApprovals||[]).map(r=>[E(item(r.productId)?.name||r.productId),Q(r.before/(item(r.productId)?.unit==='pcs'?1:1000)),Q(r.actual/(item(r.productId)?.unit==='pcs'?1:1000)),tag(r.status,r.status==='Pending'?'amber':'green'),r.status==='Pending'?B('Review','reviewApproval','',r.id):'—'])));
  }
- function exportCSV(){const quote=v=>'"'+String(v??'').replace(/^[=+@]/,"'$&").replace(/"/g,'""')+'"';let rows=[['Location',activeLoc],['Period',from+' to '+to]];
+ function exportCSV(){const rows=[['Location',activeLoc],['Period',from+' to '+to]];
   if(tab==='Profit & reports'){const r=reportData();rows.push(['Net sales',r.net],['COGS',r.cost],['Wastage',r.waste],['Expenses',r.expense],['Count variance',r.variance],['Operating contribution',r.profit]);}
-  for(const t of $('content').querySelectorAll('table')){rows.push([],[t.closest('.panel')?.querySelector('h2')?.textContent||tab]);for(const tr of t.rows){const cells=[...tr.cells];rows.push(cells.filter((c,i)=>!/^actions?$/i.test(t.rows[0].cells[i]?.textContent.trim()||'')).map(c=>c.innerText.trim().replace(/\n/g,' · ')));}}
-  if(!rows.some(r=>r.length>1))return toast('No records to export');const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='Eromart_'+tab.replace(/[^a-zA-Z0-9]+/g,'_')+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Inventory exported');
+  for(const t of $('content').querySelectorAll('table')){
+    rows.push([],[t.closest('.panel')?.querySelector('h2')?.textContent||tab]);
+    for(const tr of t.rows){
+      if(tr.querySelector('td.empty'))continue;
+      rows.push([...tr.cells].filter((c,i)=>!/^actions?$/i.test(t.rows[0].cells[i]?.textContent.trim()||'')).map(c=>c.innerText.trim().replace(/\n/g,' · ')));
+    }
+  }
+  const url=URL.createObjectURL(new Blob([reportCsv(rows)],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='Eromart_'+tab.replace(/[^a-zA-Z0-9]+/g,'_')+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Inventory exported');
  }
  function action(a,id,button){
   if(['ingredient','finished','editItem','purchase','receiveDirect','count','countLot','waste','recipe','production','sale'].includes(a)){

@@ -6,11 +6,49 @@ import {receiptLogoMarkup,saleReceipt} from './app/receipt.mjs';
 import {receiptWhatsapp,whatsappPhone} from './app/sharing.mjs';
 import {addBillingItem,newBillingOrder,payBillingOrder,setBillingPrice} from './app/billing-model.mjs';
 import {billingSessionSummary} from './app/closing.mjs';
-import {paymentBalances,refundBill,updateShift} from './app/pos.mjs';
-import {editReceipt} from './app/receipts-model.mjs';
+import {collectCredit,paymentBalances,refundBill,saveCustomer,updateShift} from './app/pos.mjs';
+import {editReceipt,receiptCsv} from './app/receipts-model.mjs';
+import {customerCreditRows,customerDirectory} from './app/customers-model.mjs';
+import {reportDay,reportExportRows} from './app/reports-model.mjs';
 
 const product={id:'p1',name:'Filter coffee',category:'Drinks',price:3500,active:true,stock:5};
 const logo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
+
+test('Quick bill credit requires an approved registered customer and reconciles across exports',()=>{
+  const state=createQuickRegister([product],'Test shop');
+  const customer=saveCustomer(state,{name:'Arun Kumar',phone:'9876500199',limit:5000});
+  const smaller=saveCustomer(state,{name:'Meena R',phone:'9876500200',limit:3400});
+  const order=newBillingOrder(state);
+  addBillingItem(state,order.id,product.id);
+  const payment={method:'Credit',expectedTotal:3500};
+
+  assert.throws(()=>payBillingOrder(state,order.id,payment),/customer/i);
+  assert.throws(()=>payBillingOrder(state,order.id,{...payment,creditCustomerId:smaller.id}),/credit/i);
+  assert.equal(state.menu[0].stock,5);
+  assert.equal(state.orders[0],order);
+  assert.equal(state.receipts.length,0);
+
+  const receipt=payBillingOrder(state,order.id,{...payment,creditCustomerId:customer.id});
+  assert.equal(receipt.customerId,customer.id);
+  assert.equal(receipt.customerName,customer.name);
+  assert.equal(state.menu[0].stock,4);
+  const collection=collectCredit(state,receipt.id,'UPI',1000);
+  const account=customerDirectory(state).find(row=>row.key===customer.id);
+  assert.equal(account.outstanding,2500);
+  assert.deepEqual(customerCreditRows(account).slice(1).map(row=>[row[3],row[4],...row.slice(6)]),[
+    [receipt.id,receipt.id,35,0,35],
+    [receipt.id,collection.id,0,10,25],
+  ]);
+
+  const day=reportDay(receipt.createdAt);
+  const period={from:day,to:day};
+  for(const search of ['arun',receipt.id]){
+    assert.deepEqual(reportExportRows(state,period,4,{search})[1],['Arun Kumar',receipt.id,day,35,10,0,25]);
+  }
+  assert.equal(reportExportRows(state,period,4,{search:'Meena'}).length,1);
+  assert.equal(reportExportRows(state,{from:'2020-01-01',to:'2020-01-01'},4).length,1);
+  assert.match(receiptCsv(state,{...period,query:receipt.id,tab:'credit'}),/"Credit","Credit due","35\.00","0\.00","25\.00"/);
+});
 
 test('the sample shop opens with completed sales',()=>{
   const state=createQuickRegister([product],'Sample shop',{demo:true});

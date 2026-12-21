@@ -10,6 +10,7 @@ import {
   buildSalesReport,
   filterReportLedger,
   reportProducts,
+  reportCreditBills,
   reportDrawer,
   changeReportShift,
   moneyInput,
@@ -433,14 +434,15 @@ export function mountSalesReports(
   }
   function credit() {
     const c = report.credit;
-    return `<div class="callout">Credit balances are current account balances, not limited by the selected sales date or order type.</div><div class="mini"><div><span class="muted">Current outstanding</span><strong>${money(c.outstanding)}</strong></div><div><span class="muted">Collected in selected period</span><strong>${money(c.collected)}</strong></div><div><span class="muted">Open accounts</span><strong>${c.accounts}</strong></div></div>${panel(
+    const bills = reportCreditBills(report, ui.search);
+    return `<div class="mini"><div><span class="muted">Current outstanding</span><strong>${money(c.outstanding)}</strong></div><div><span class="muted">Collected in selected period</span><strong>${money(c.collected)}</strong></div><div><span class="muted">Open accounts</span><strong>${c.accounts}</strong></div></div>${panel(
       "Customer credit",
-      "Current outstanding bills and account balances",
-      table(
-        ["Customer", "Reference", "Due date", "#Outstanding", "Status"],
-        c.rows.map(({ receipt, due }) =>
+      "Bills in the selected period with current balances",
+      `<div class="panelbody row no-print"><input type="search" id="creditSearch" aria-label="Search customer or receipt" placeholder="Search customer or receipt" data-input="search" value="${esc(ui.search)}"></div>` + table(
+        ["Bill date", "Receipt", "Customer", "#Billed", "#Collected", "#Credit returned", "#Outstanding"],
+        bills.map(({ receipt, due, paid, returned }) =>
           tr(
-            td(esc(receipt.customerName || "Customer account")),
+            td(esc(dateLabel(reportDay(receipt.createdAt)))),
             td(
               btn(
                 esc(receipt.id),
@@ -449,12 +451,14 @@ export function mountSalesReports(
                 `data-id="${esc(receipt.id)}"`,
               ),
             ),
-            td("Not specified"),
+            td(esc(receipt.customerName || "Customer account")),
+            td(money(receipt.total), true),
+            td(money(paid), true),
+            td(money(returned), true),
             td(money(due), true),
-            td(tag("Outstanding", "amber")),
           ),
         ),
-        "Outstanding credit",
+        "Credit bills",
       ),
     )}`;
   }

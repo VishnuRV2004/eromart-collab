@@ -111,7 +111,9 @@ export function mountBilling(host, ctx) {
     dialogReturn,
     submitAction,
     priceClickFocus,
+    priceScrollFrame,
     paymentMethod = "Cash",
+    creditCustomerId = "",
     paymentTotal;
   const $ = (id) => root.getElementById(id),
     state = () => ctx.getState(),
@@ -341,8 +343,16 @@ export function mountBilling(host, ctx) {
             : starterPhoto(product)
               ? `<img class="photo" src="${E(starterPhoto(product))}" alt="" decoding="async" loading="lazy">`
               : `<div class="photo placeholder">${I("food")}<span>No photo</span></div>`;
+          const diet = `<span class="veg ${product.diet === "nonveg" ? "non" : product.diet === "egg" ? "diet-egg" : product.diet === "vegan" ? "diet-vegan" : ""}" aria-label="${{ nonveg: "Non vegetarian", egg: "Egg", vegan: "Vegan" }[product.diet] || "Vegetarian"}"></span>`;
+          const code = `<span class="code">${E(product.id)}</span>`;
+          const price = `<span class="price">${M(product.price)}</span>`;
+          const add = `<span class="add">${qty || "+"}</span>`;
+          const stock = `<span class="stock">${available === undefined ? "Made to order" : available + " available"}</span>`;
+          const details = quick && ui.view === "list"
+            ? `<div class="pbody quick-list-body"><div class="quick-list-details"><div class="row">${diet}${code}</div><div class="pname">${E(product.name)}</div><div class="row quick-list-price">${price}${stock}</div></div>${add}</div>`
+            : `<div class="pbody"><div class="row spread">${diet}${code}</div><div class="pname">${E(product.name)}</div><div class="row spread">${price}${add}</div>${stock}</div>`;
           return B(
-            `${image}<div class="pbody"><div class="row spread"><span class="veg ${product.diet === "nonveg" ? "non" : product.diet === "egg" ? "diet-egg" : product.diet === "vegan" ? "diet-vegan" : ""}" aria-label="${{ nonveg: "Non vegetarian", egg: "Egg", vegan: "Vegan" }[product.diet] || "Vegetarian"}"></span><span class="code">${E(product.id)}</span></div><div class="pname">${E(product.name)}</div><div class="row spread"><span class="price">${M(product.price)}</span><span class="add">${qty || "+"}</span></div><span class="stock">${available === undefined ? "Made to order" : available + " available"}</span></div>`,
+            image + details,
             "add",
             "product",
             product.id,
@@ -367,7 +377,7 @@ export function mountBilling(host, ctx) {
         .join(" · ");
     const priceEditable = quick && canEdit && !line.comboGroup && !protectedBillingQty(line);
     const lineAmount = priceEditable
-      ? `<div class="amount"><label class="price-edit"><span aria-hidden="true">₹</span><input type="text" inputmode="decimal" autocomplete="off" data-price="${E(line.id)}" value="${(line.price/100).toFixed(2)}" aria-label="Unit price for ${E(line.name)} (₹)"></label>${line.qty>1?`<small data-line-amount>Amount ${M(line.qty*line.price)}</small>`:""}</div>`
+      ? `<div class="amount"><label class="price-edit"><span aria-hidden="true">₹</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" data-price="${E(line.id)}" value="${(line.price/100).toFixed(2)}" aria-label="Unit price for ${E(line.name)} (₹)"></label>${line.qty>1?`<small data-line-amount aria-label="Line total">${M(line.qty*line.price)}</small>`:""}</div>`
       : `<span class="amount">${M(line.qty*line.price)}</span>`;
     return `<div class="line orderline"><div class="grow"><div class="name">${E(line.name)}</div><div class="line-meta"><small>${priceEditable ? E(status) : M(line.price) + (status ? " · " + E(status) : "")}</small>${B(line.note ? "Edit note" : "+ Note", "item-note", "link", line.id, `aria-label="Note for ${E(line.name)}" ${canEdit ? "" : "disabled"}`)}${line.sent ? B("Cancel sent", "cancel-sent", "link danger", line.id, canEdit ? "" : "disabled") : line.comboGroup && o.lines.find((row) => row.comboGroup === line.comboGroup) === line ? B("Remove meal", "remove-combo", "link danger", line.comboGroup, canEdit ? "" : "disabled") : ""}</div>${line.note || line.comboName ? `<div class="note-preview muted">${E(line.note || line.comboName)}</div>` : ""}</div>${line.comboGroup ? `<div class="qty locked">Qty ${line.qty}</div>` : `<div class="qty">${B("−", "decrease", "", line.id, `aria-label="Decrease ${E(line.name)}" ${!canEdit || line.qty <= protectedBillingQty(line) ? "disabled" : ""}`)}<span>${line.qty}</span>${B("+", "increase", "", line.id, `aria-label="Increase ${E(line.name)}" ${!canEdit || !product?.active || available === 0 ? "disabled" : ""}`)}</div>`}${lineAmount}</div>`;
   }
@@ -375,7 +385,7 @@ export function mountBilling(host, ctx) {
     const line = bill.lines.find(row => row.id === control.dataset.price);
     const totals = amount(bill, state().taxBasisPoints);
     const lineAmount = control.closest(".amount").querySelector("[data-line-amount]");
-    if (lineAmount) lineAmount.textContent = "Amount " + M(line.qty * line.price);
+    if (lineAmount) lineAmount.textContent = M(line.qty * line.price);
     $("billing-subtotal").textContent = M(totals.subtotal);
     $("billing-tax").textContent = M(totals.tax);
     $("billing-discount-line").hidden = !totals.discount;
@@ -625,8 +635,9 @@ export function mountBilling(host, ctx) {
       return;
     }
     paymentMethod = "Cash";
+    creditCustomerId = customer?.id ?? "";
     paymentTotal = totals(o).total;
-    const methods = [...tenders, "Split", ...(!quick && customer && !o.external ? ["Credit"] : [])];
+    const methods = [...tenders, "Split", ...(!o.external && (quick || customer) ? ["Credit"] : [])];
     modal(
       quick ? "Complete bill" : o.mode === "Dine-in" ? "Record payment" : "Take payment",
       `<div class="total row spread"><span>Amount due</span><strong>${M(paymentTotal)}</strong></div><label>Payment method</label><div class="methods">${methods.map((name) => B(quick && name === "Split" ? "Split payment" : E(name), "method", name === paymentMethod ? "active" : "", name, `aria-pressed="${name === paymentMethod}"`)).join("")}</div><div id="billing-payfields"></div>${quick ? field("WhatsApp number (optional)", input("whatsapp",o.customerPhone??customer?.phone??"","tel",'maxlength="30" autocomplete="off"')) : ''}${!quick && state().sync?.paymentMode && paymentTotal >= 100 ? B("Online payment link", "online-payment", "textbtn") : ""}`,
@@ -637,6 +648,7 @@ export function mountBilling(host, ctx) {
             throw new Error("This billing session changed. Open a new payment review.");
           return payBillingOrder(next, o.id, {
             method: paymentMethod,
+            creditCustomerId: quick && paymentMethod === "Credit" ? data.get("creditCustomer") : undefined,
             received: data.get("received"),
             split: {
               Cash: data.get("split-Cash"),
@@ -707,7 +719,10 @@ export function mountBilling(host, ctx) {
         : paymentMethod === "Split"
           ? `<div class="stack">${tenders.map((name) => field(name + " (₹)", input("split-" + name, "0", "number", 'min="0" step="0.01" inputmode="decimal"'))).join("")}<div class="row spread"><span>Remaining</span><strong id="split-remaining">${M(due)}</strong></div><small id="split-status" role="status"></small></div>`
           : paymentMethod === "Credit"
-            ? `<p>${E(state().customers.find((row) => row.id === order()?.customerId)?.name)} · Available credit ${M(Math.max(0, (state().customers.find((row) => row.id === order()?.customerId)?.limit ?? 0) - customerDue(state(), order()?.customerId)))}</p>`
+            ? quick
+              ? field("Registered customer", `<select name="creditCustomer" id="credit-customer" required><option value="">Choose a registered customer</option>${state().customers.map(row=>`<option value="${E(row.id)}" ${row.id===creditCustomerId?"selected":""}>${E(row.name+(row.phone?" · "+row.phone:""))}</option>`).join("")}</select>`) +
+                '<div class="cash-summary" id="credit-summary" role="status"></div>'
+              : `<p>${E(state().customers.find((row) => row.id === order()?.customerId)?.name)} · Available credit ${M(Math.max(0, (state().customers.find((row) => row.id === order()?.customerId)?.limit ?? 0) - customerDue(state(), order()?.customerId)))}</p>`
             : field(
                 "Transaction reference (optional)",
                 input(
@@ -754,6 +769,15 @@ export function mountBilling(host, ctx) {
       $("cashstatus").className =
         valid && diff < 0 ? "error" : valid ? "cash-ok" : "";
       enablePayment(valid && diff >= 0);
+    } else if (quick && paymentMethod === "Credit") {
+      const customer = state().customers.find(row => row.id === $("credit-customer").value);
+      const outstanding = customer ? customerDue(state(), customer.id) : 0;
+      const available = Math.max(0, (customer?.limit ?? 0) - outstanding);
+      const allowed = Boolean(customer && paymentTotal > 0 && paymentTotal <= available);
+      $("credit-summary").innerHTML = customer
+        ? `<div class="row spread"><span>Available credit</span><strong>${M(available)}</strong></div><small>${allowed ? "The bill will be added to this account." : !customer.limit ? "Set a credit limit in Customers before charging this account." : paymentTotal <= 0 ? "The bill must have a balance to charge." : "This bill exceeds the available credit."}</small>`
+        : "Choose a registered customer. Credit limits are managed in Customers.";
+      enablePayment(allowed);
     } else if (paymentMethod === "Split") {
       const remainingOutput = $("split-remaining");
       const status = $("split-status");
@@ -1004,6 +1028,10 @@ export function mountBilling(host, ctx) {
         payment();
         return;
       case "method":
+        if (quick && (id === "Credit" || paymentMethod === "Credit")) {
+          const customer = state().customers.find(row=>row.id===(id==="Credit"?creditCustomerId:order()?.customerId));
+          dialog.querySelector("[name=whatsapp]").value = customer?.phone ?? "";
+        }
         paymentMethod = id;
         paymentFields();
         return;
@@ -1075,9 +1103,26 @@ export function mountBilling(host, ctx) {
         return;
     }
   }
+  function keepPriceVisible() {
+    cancelAnimationFrame(priceScrollFrame);
+    priceScrollFrame = requestAnimationFrame(() => {
+      const field = root.activeElement;
+      const list = $("cartItems");
+      if (!list || !field?.matches("[data-price]")) return;
+      const line = field.closest(".orderline").getBoundingClientRect();
+      const view = list.getBoundingClientRect();
+      if (line.top < view.top) list.scrollTop += line.top - view.top - 4;
+      else if (line.bottom > view.bottom) list.scrollTop += line.bottom - view.bottom + 4;
+    });
+  }
   root.addEventListener("focusin", (event) => {
-    if (event.target.matches("[data-price]")) event.target.select();
+    if (event.target.matches("[data-price]")) {
+      event.target.select();
+      keepPriceVisible();
+    }
   });
+  window.addEventListener("resize", keepPriceVisible);
+  window.visualViewport?.addEventListener("resize", keepPriceVisible);
   root.addEventListener("pointerdown", (event) => {
     priceClickFocus = event.target.matches("[data-price]") && root.activeElement !== event.target
       ? event.target : null;
@@ -1130,6 +1175,11 @@ export function mountBilling(host, ctx) {
   });
   root.addEventListener("change", (event) => {
     if (event.target.matches("[data-price]")) updatePrice(event.target, true);
+    if (event.target.id === "credit-customer") {
+      creditCustomerId = event.target.value;
+      dialog.querySelector("[name=whatsapp]").value = state().customers.find(row=>row.id===creditCustomerId)?.phone ?? "";
+      paymentInput();
+    }
     if (event.target.id === "billing-veg") {
       ui.vegOnly = event.target.checked;
       remember();
@@ -1179,7 +1229,10 @@ export function mountBilling(host, ctx) {
         const line = order()?.lines.find(row => row.id === active.dataset.price);
         if (line) active.value = (line.price / 100).toFixed(2);
       }
-      if (updatePrice(active, true)) active.select();
+      if (updatePrice(active, true)) {
+        if (host.clientWidth <= 740) active.blur();
+        else active.select();
+      }
       return;
     }
     if (event.key === "/" && !editing && !dialog.open) {
@@ -1266,6 +1319,9 @@ export function mountBilling(host, ctx) {
     disposed = true;
     remember();
     clearTimeout(toastTimer);
+    cancelAnimationFrame(priceScrollFrame);
+    window.removeEventListener("resize", keepPriceVisible);
+    window.visualViewport?.removeEventListener("resize", keepPriceVisible);
     if (dialog.open) dialog.close();
   };
 }
