@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {initialState,saveIngredient,saveSupplier,saveRecipe,savePurchase,openOrder,addLine,amount} from './app/pos.mjs';
 import {receiveStock,stockPosition,resolveStockCount,addLocation} from './app/kitchen.mjs';
 import {projectStock,stockQuantity,updateStock,stockProfit,stockDay} from './app/stock-model.mjs';
+import {saveProduct} from './app/products-model.mjs';
+import {normalizeState,createBackup,readBackup} from './app/backup.mjs';
 
 function fixture(){
  const state=initialState([{id:'B01',name:'Bun',price:5000,stock:0,active:true,category:'Breads'},{id:'M01',name:'Coffee',price:6500,active:true,category:'Drinks'}]);
@@ -16,6 +18,92 @@ function fixture(){
 }
 const view=state=>projectStock(state,{locationId:'main'});
 const action=(state,kind,data,id=crypto.randomUUID())=>updateStock(state,kind,{location:'Main kitchen',...data},id);
+
+test('every new purchase gets a new short order number and retries retain it',()=>{
+ const {state,flour,milk,supplier}=fixture(),data={supplierName:supplier.name,lines:[{id:flour.id,qty:1,cost:60},{id:milk.id,qty:1,cost:50}]};
+ action(state,'simplePurchase',data,'number-one');action(state,'simplePurchase',data,'number-one');
+ assert.equal(view(state).receiving[0].orderNumber,'PO-0001');assert.equal(state.kitchen.manualPurchases.length,2);
+ const po=savePurchase(state,supplier.id,[{id:flour.id,qty:1000,cost:6}]);assert.equal(po.id,'PO-0002');
+ action(state,'simplePurchase',data,'number-three');
+ assert.equal(view(state).receiving.find(r=>r.id==='PUR-number-three').orderNumber,'PO-0003');
+ assert.equal(view(state).receiving.find(r=>r.id==='PUR-number-one').orderNumber,'PO-0001');
+});
+
+test('existing purchase references keep working after short numbering and backup restore',()=>{
+ const {state,flour,supplier}=fixture();
+ action(state,'simplePurchase',{supplierName:supplier.name,lines:[{id:flour.id,qty:1,cost:60}]},'legacy-number');
+ for(const record of state.kitchen.manualPurchases)delete record.orderNumber;
+ const before=structuredClone(state.kitchen.manualPurchases);normalizeState(state);
+ assert.equal(state.kitchen.manualPurchases[0].orderNumber,'PO-0001');assert.equal(state.kitchen.manualPurchases[0].reference,before[0].reference);
+ const restored=readBackup(createBackup(state)).state;restored.kitchen.manualPurchases.reverse();normalizeState(restored);
+ assert.equal(view(restored).receiving[0].orderNumber,'PO-0001');
+ action(restored,'simplePurchase',{supplierName:supplier.name,lines:[{id:flour.id,qty:1,cost:60}]},'restored-number');
+ assert.equal(view(restored).receiving.find(r=>r.id==='PUR-restored-number').orderNumber,'PO-0002');
+});
+
+test('invalid purchases do not consume short order numbers',()=>{
+ const {state,flour,supplier}=fixture(),before=structuredClone(state);
+ assert.throws(()=>action(state,'simplePurchase',{supplierName:supplier.name,lines:[{id:flour.id,qty:0,cost:60}]},'failed-number'));assert.deepEqual(state,before);
+ action(state,'simplePurchase',{supplierName:supplier.name,lines:[{id:flour.id,qty:1,cost:60}]},'valid-number');assert.equal(view(state).receiving[0].orderNumber,'PO-0001');
+});
+
+test('supplier details save, edit and stay linked to purchases without duplication',()=>{
+ const {state,flour}=fixture(),details={name:'Sample supplies',phone:'+91 98765 00123',email:'supplier@example.test',address:'12 Market Road\nChennai',gstin:'27AAPFU0939F1ZV'};
+ const saved=action(state,'supplier',details,'supplier-details');action(state,'supplier',details,'supplier-details');
+ assert.equal(state.suppliers.length,2);let record=view(state).suppliers.find(s=>s.id===saved.id);
+ for(const [key,value]of Object.entries(details))assert.equal(record[key],value);
+ action(state,'simplePurchase',{supplierName:details.name,lines:[{id:flour.id,qty:1,cost:60}]},'linked-purchase');
+ action(state,'supplier',{...details,id:saved.id,name:'Sample supplies updated',phone:'9876500124'},'supplier-update');
+ record=view(state).suppliers.find(s=>s.id===saved.id);assert.equal(record.name,'Sample supplies updated');assert.equal(record.phone,'9876500124');assert.equal(record.address,details.address);
+ assert.equal(view(state).receiving.find(p=>p.id==='PUR-linked-purchase').supplier,saved.id);assert.equal(state.suppliers.length,2);
+});
+
+test('invalid supplier details leave the supplier register unchanged',()=>{
+ const {state,supplier}=fixture(),before=structuredClone(state);
+ for(const fields of [{name:''},{name:'Supplier'},{name:'New',phone:'abc'},{name:'New',phone:'123'},{name:'New',email:'invalid'},{name:'New',gstin:'invalid'},{name:'New',address:'x'.repeat(301)},{id:'missing',name:'New'}]){
+  assert.throws(()=>action(state,'supplier',fields));assert.deepEqual(state,before);
+ }
+ action(state,'supplier',{id:supplier.id,name:supplier.name,email:'existing@example.test',address:'Existing address'});
+ action(state,'supplier',{id:supplier.id,name:supplier.name,phone:'9000000002'});
+ const row=view(state).suppliers.find(s=>s.id===supplier.id);assert.equal(row.email,'existing@example.test');assert.equal(row.address,'Existing address');
+});
+
+test('simple purchases receive multiple items once and retain one exact purchase total',()=>{
+ const {state,flour,milk}=fixture(),before=view(state),data={supplierName:'Local dairy',lines:[{id:flour.id,qty:.125,cost:60},{id:milk.id,qty:1.5,cost:50}]};
+ action(state,'simplePurchase',data,'simple-purchase');action(state,'simplePurchase',data,'simple-purchase');
+ const after=view(state),purchase=after.receiving.find(r=>r.id==='PUR-simple-purchase');
+ assert.equal(after.items.find(i=>i.id===flour.id).lots.reduce((n,l)=>n+l.qty,0),10.125);
+ assert.equal(after.items.find(i=>i.id===milk.id).lots.reduce((n,l)=>n+l.qty,0),11.5);
+ assert.equal(purchase.lines.length,2);assert.equal(purchase.lines.reduce((n,l)=>n+Math.round(l.qty*l.cost*100),0),8250);
+ assert.equal(state.suppliers.find(s=>s.name==='Local dairy').id,purchase.supplier);assert.equal(state.purchases.length,0);
+ assert.equal(after.receiving.length,before.receiving.length+1);assert.equal(state.kitchen.manualPurchases.length,2);
+});
+
+test('simple purchases accept no supplier and reuse matching supplier names',()=>{
+ const {state,flour,supplier}=fixture(),lines=[{id:flour.id,qty:1,cost:55}];
+ action(state,'simplePurchase',{supplierName:'',lines},'unnamed');
+ assert.equal(view(state).receiving.find(r=>r.id==='PUR-unnamed').supplier,'');assert.equal(state.suppliers.length,1);
+ action(state,'simplePurchase',{supplierName:' supplier ',lines},'existing');
+ assert.equal(view(state).receiving.find(r=>r.id==='PUR-existing').supplier,supplier.id);assert.equal(state.suppliers.length,1);
+});
+
+test('purchases and stock counts preserve kilogram product units and purchase costs',()=>{
+ const {state}=fixture(),product=saveProduct(state,{name:'Bulk flour',cat:'Breads',price:'75',purchasePrice:'60',mrp:'80',pack:'1',unit:'kg',mode:'stock',stock:'0',location:'main',tax:'',hsn:'',diet:'Vegetarian',station:'Main kitchen',active:true});
+ action(state,'simplePurchase',{supplierName:'',lines:[{id:product.id,qty:1.5,cost:60}]},'bulk-purchase');
+ const snapshot=view(state),row=snapshot.items.find(i=>i.id===product.id),purchase=snapshot.receiving.find(r=>r.id==='PUR-bulk-purchase');
+ assert.equal(stockPosition(state.menu.find(i=>i.id===product.id)).qty,1500);
+ assert.equal(row.unit,'kg');assert.equal(row.cost,60);assert.equal(row.lots[0].qty,1.5);
+ assert.equal(purchase.lines[0].qty,1.5);assert.equal(purchase.lines[0].cost,60);
+ action(state,'count',{item:row.id,lot:row.lots[0].id,expectedToken:row.lots[0].token,actual:1.25,reason:'Physical count'});
+ assert.equal(stockPosition(state.menu.find(i=>i.id===product.id)).qty,1250);
+});
+
+test('invalid simple purchases cannot partially receive stock or create suppliers',()=>{
+ const {state,flour}=fixture(),before=structuredClone(state);
+ for(const lines of [[],[{id:flour.id,qty:1,cost:60},{id:'missing',qty:1,cost:50}],[{id:flour.id,qty:1,cost:60},{id:flour.id,qty:2,cost:50}],[{id:flour.id,qty:0,cost:50}],[{id:flour.id,qty:1,cost:-1}]]){
+   assert.throws(()=>action(state,'simplePurchase',{supplierName:'Do not save',lines}));assert.deepEqual(state,before);
+ }
+});
 
 test('inventory uses exact gram/ml conversion and rejects fractional pieces or precision loss',()=>{
  const {flour}=fixture();assert.equal(stockQuantity(flour,.125),125);

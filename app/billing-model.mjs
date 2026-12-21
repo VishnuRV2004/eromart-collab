@@ -29,6 +29,26 @@ export function billingMoney(value) {
 export const billingSplit = (amounts) => tenders
   .map((method) => ({ method, amount: billingMoney(amounts[method] || "0") }))
   .filter((row) => row.amount > 0);
+export function billingPaymentRows(amounts, total) {
+  const payments = billingSplit(amounts);
+  const credit = billingMoney(amounts.Credit || "0");
+  if (credit) {
+    if (payments.length) throw new Error("Choose Credit for the full bill or enter Cash, UPI and Card payments.");
+    if (credit !== total) throw new Error("Credit must cover the full bill amount.");
+    return {method: "Credit", paymentAmount: amounts.Credit};
+  }
+  if (!payments.length && total !== 0) throw new Error("Enter a payment amount.");
+  const sum = payments.reduce((value, row) => value + row.amount, 0);
+  if (payments.length <= 1) {
+    const method = payments[0]?.method ?? "Cash";
+    if (sum < total || (method !== "Cash" && sum !== total))
+      throw new Error("Payments must cover the bill total.");
+    return {method, paymentAmount: amounts[method] || "0"};
+  }
+  if (!Number.isSafeInteger(sum) || sum !== total)
+    throw new Error("Payments must add up to the bill total.");
+  return {method: "Split", split: amounts};
+}
 export function billingOrder(state, id, editable = false) {
   const order = state.orders.find((row) => row.id === id);
   if (!order) throw new Error("This bill is no longer open.");
@@ -266,12 +286,25 @@ export function billingCashOptions(total) {
 export function payBillingOrder(
   state,
   id,
-  { method = "Cash", received = "", split = {}, reference = "", expectedTotal, creditCustomerId },
+  { method = "Cash", received = "", split = {}, reference = "", expectedTotal, creditCustomerId, paymentAmount, paymentAmounts },
 ) {
   const order = billingOrder(state, id),
     total = amount(order, state.taxBasisPoints).total;
   if (expectedTotal !== undefined && total !== expectedTotal)
     throw new Error("The bill total changed. Review the payment again.");
+  if (paymentAmounts) {
+    const payment = billingPaymentRows(paymentAmounts, total);
+    method = payment.method;
+    split = payment.split ?? {};
+    paymentAmount = payment.paymentAmount;
+  }
+  const entered = paymentAmount === undefined ? undefined : billingMoney(paymentAmount);
+  if (entered !== undefined) {
+    if (!tenders.includes(method) && method !== "Credit")
+      throw new Error("Choose one payment method.");
+    if (method !== "Cash" && entered !== total)
+      throw new Error("Enter the full bill amount for this payment method.");
+  }
   if (order.mode === "Dine-in" && !order.billRequested)
     throw new Error("Print the unpaid bill before recording payment.");
   if (
@@ -298,7 +331,7 @@ export function payBillingOrder(
   const cashPart = payments.find((row) => row.method === "Cash")?.amount ?? 0;
   const cash =
     method === "Cash"
-      ? billingMoney(received)
+      ? entered ?? billingMoney(received)
       : method === "Split"
         ? cashPart
         : 0;

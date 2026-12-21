@@ -26,7 +26,7 @@ export function nextProductCode(state){let index=1;while(state.menu.some(item=>i
 export function productsSnapshot(state,photos=new Set()) {
   return {categories:categoryNames(state),products:state.menu.map(item=>{
     const mode=productMode(item),unit=item.saleUnit||'pcs';
-    return {id:item.id,name:item.name,print:item.printName||item.name,cat:item.category,price:item.price/100,
+    return {id:item.id,name:item.name,print:item.printName||item.name,cat:item.category,price:item.price/100,purchasePrice:item.purchasePrice===undefined?'':item.purchasePrice/100,mrp:item.mrp===undefined?'':item.mrp/100,
       unit,pack:item.quantityPerSale??1,barcode:item.barcode||'',stock:mode==='stock'?(item.stock??0)/scale(unit):null,
       location:kitchenSettings(state).locations.find(row=>row.id===(item.stockLocation||'main'))?.name||'Main kitchen',
       locationId:item.stockLocation||'main',tax:item.taxBasisPoints===undefined?'':item.taxBasisPoints/100,hsn:item.hsn||'',
@@ -48,6 +48,8 @@ export function saveProduct(state,fields,id) {
   if(!productUnits.includes(unit)||!['stock','recipe','none'].includes(mode)||!productDiets.includes(fields.diet))throw Error('Choose a valid unit, stock tracking mode and diet.');
   if(!categoryNames(state).some(category=>categoryMatches(category,fields.cat)))throw Error('Choose an existing category.');
   const pack=number(fields.pack,'quantity per sale',0.001,1000000),price=integer(number(fields.price,'price',0,999999)*100,'prices in paise');
+  const optionalPrice=(value,label,previous)=>value===undefined?previous:String(value).trim()===''?undefined:integer(number(value,label,0,999999)*100,label+' in paise');
+  const purchasePrice=optionalPrice(fields.purchasePrice,'purchase price',existing?.purchasePrice),mrp=optionalPrice(fields.mrp,'MRP',existing?.mrp);
   const stockPerSale=mode==='stock'?integer(pack*scale(unit),'a quantity per sale'):undefined;
   const taxBasisPoints=checkRate(fields.tax),hsn=clean(fields.hsn),station=clean(fields.station);
   if(hsn&&!/^\d{4,8}$/.test(hsn))throw Error('Enter a numeric HSN / SAC code of 4–8 digits, or leave blank.');
@@ -66,6 +68,9 @@ export function saveProduct(state,fields,id) {
   const code=existing?.id||fields.code||nextProductCode(state);
   if(!/^[\w-]{1,60}$/.test(code)||!existing&&state.menu.some(item=>item.id===code))throw Error('This product code is already in use. Reopen the editor.');
   const product=existing||{id:code};
+  if(purchasePrice===undefined)delete product.purchasePrice;else product.purchasePrice=purchasePrice;
+  if(mrp===undefined)delete product.mrp;else product.mrp=mrp;
+  if(fields.purchasePrice!==undefined)product.inventoryDefaultCost=purchasePrice===undefined?0:purchasePrice/(pack*scale(unit));
   Object.assign(product,{name,printName,category:categoryNames(state).find(value=>categoryMatches(value,fields.cat)),price,barcode,
     saleUnit:unit,quantityPerSale:pack,stockMode:mode,stockLocation:location,
     diet:({'Vegetarian':'veg','Non-vegetarian':'nonveg','Egg':'egg','Vegan':'vegan'})[fields.diet],active:Boolean(fields.active),station,hsn});
@@ -73,7 +78,7 @@ export function saveProduct(state,fields,id) {
   if(mode==='stock'){
     product.stockPerSale=stockPerSale;product.stockUnit=baseUnit(unit);
     if(!existing||!isTracked(product))product.stock=0;
-    if(!existing&&opening)countInventory(state,product,location,opening,'Product opening stock');
+    if(!existing&&opening)countInventory(state,product,location,opening,'Product opening stock',{unitCost:product.inventoryDefaultCost??0});
     if(product.recipe?.length)product.productionOutput=true;
   }else{
     delete product.stockPerSale;delete product.stockUnit;delete product.stock;delete product.buckets;delete product.productionOutput;

@@ -245,11 +245,19 @@ dialog:has(.products-modal)::backdrop{background:#13213866}
 .products-workspace .productname b{white-space:normal;overflow-wrap:anywhere}
 .products-workspace .tablewrap tr{background:#fff}
 .products-workspace .tablewrap tbody tr:hover{background:#fafbfd}
+.products-workspace .header .actions{display:flex;flex-wrap:wrap;gap:8px}
+.products-workspace .toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,160px);width:min(100%,480px)}
+.products-workspace .toolbar :is(.search,select){width:100%;min-width:0;max-width:none}
 @container(max-width:800px){.products-workspace .toolbar{width:100%}.products-workspace .toolbar .search{width:240px;flex:1 1 200px}}
 @container(max-width:650px){.products-workspace .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:400px){.products-workspace .toolbar .search{flex-basis:100%;width:100%}.products-workspace .toolbar select{flex:1 1 105px;max-width:none}.products-workspace .header{gap:12px}.products-workspace .actions{width:100%}.products-workspace .status{flex-basis:100%}}
 @container(max-width:240px){.products-workspace .kpis{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:1500px){main:has(>.products-workspace){padding:27px 34px}}
+.products-workspace .toolbar .search{width:100%;min-width:0;flex:none}
+@container(max-width:400px){
+  .products-workspace .header .actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .products-workspace .header .actions button{min-width:0;min-height:44px;padding:6px;font-size:12px;white-space:normal}
+}
 @media(max-width:1100px){main:has(>.products-workspace){padding:20px}}
 @media(max-width:600px){main:has(>.products-workspace){padding:15px 12px}.products-modal .modalhead,.products-modal .modalfoot{padding:12px}.products-modal .modalbody{padding:14px}}
 @media(max-width:480px){.products-modal .linegrid.head{display:none}.products-modal .recipeRow{grid-template-columns:minmax(0,1fr) 64px 32px;gap:6px}.products-modal .recipeRow select{grid-column:1/-1}.products-modal .recipeRow .rcost{grid-column:1/-1;grid-row:3;text-align:left}.products-modal .recipeRow button{grid-column:3;grid-row:2}.products-modal .recipeRow .runit{grid-column:2;grid-row:2}.products-modal .choiceoptions{grid-template-columns:minmax(0,1fr)}}

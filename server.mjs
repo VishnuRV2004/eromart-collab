@@ -23,6 +23,7 @@ const types = {
   '/stock-view.mjs': 'text/javascript',
   '/stock-theme.mjs': 'text/javascript',
   '/stock-model.mjs': 'text/javascript',
+  '/purchase-numbers.mjs': 'text/javascript',
   '/customers-view.mjs': 'text/javascript',
   '/customers-theme.mjs': 'text/javascript',
   '/customers-model.mjs': 'text/javascript',

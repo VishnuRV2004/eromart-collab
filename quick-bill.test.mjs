@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {availablePlan,subscriptionPlans} from './app/plans.mjs';
 import {createQuickRegister,createSampleRegister} from './app/quick-bill-model.mjs';
-import {receiptLogoMarkup,saleReceipt} from './app/receipt.mjs';
+import {receiptLogoMarkup,saleReceipt,receiptPrintConfig} from './app/receipt.mjs';
+import {saveReceiptSettings,settingsReceiptPreview,settingsSnapshot} from './app/settings-model.mjs';
+import {renderReceiptPaper} from './app/receipts-view.mjs';
 import {receiptWhatsapp,whatsappPhone} from './app/sharing.mjs';
 import {addBillingItem,newBillingOrder,payBillingOrder,setBillingPrice} from './app/billing-model.mjs';
 import {billingSessionSummary} from './app/closing.mjs';
@@ -34,13 +36,101 @@ test('new accounts have no products, categories, stock, customers, or sales',()=
   assert.equal(state.receiptSettings.name,'My shop');
 });
 
+test('optional shop contact, FSSAI and payment breakdown agree across receipt formats',()=>{
+  const state=registerWithProduct();
+  const order=newBillingOrder(state);
+  addBillingItem(state,order.id,product.id);
+  const receipt=payBillingOrder(state,order.id,{method:'Cash',received:'50'});
+  const fields={business:'Shop',address:'High Street',footer:'Thank you',paper:'58 mm',showHsn:false,
+    mobile:'+91 9876500199',receiptFssai:'12345678901234',showMobile:true,showFssai:true,showPayments:true};
+  assert.equal(settingsSnapshot(state).showPayments,false);
+  for(const enabled of [true,false]){
+    saveReceiptSettings(state,{...fields,showMobile:enabled,showFssai:enabled,showPayments:enabled});
+    const print=saleReceipt(receipt,receiptPrintConfig(state));
+    const transaction=renderReceiptPaper(state,receipt,false);
+    const preview=settingsReceiptPreview({...fields,showMobile:enabled,showFssai:enabled,showPayments:enabled}).html;
+    for(const html of [print,transaction,preview]){
+      assert.equal(html.includes('9876500199'),enabled);
+      assert.equal(html.includes('12345678901234'),enabled);
+      assert.equal(/>Cash<\//.test(html),enabled);
+      assert.ok(html.includes('Total'));
+    }
+    assert.equal(state.receiptSettings.mobile,fields.mobile);
+    assert.equal(state.receiptSettings.fssai,fields.receiptFssai);
+  }
+  const before=structuredClone(state);
+  for(const change of [{mobile:'-------'},{receiptFssai:'123'},{showPayments:'yes'}]){
+    assert.throws(()=>saveReceiptSettings(state,{...fields,...change}));
+    assert.deepEqual(state,before);
+  }
+});
+
+test('receipt print options retain the configured GSTIN',()=>{
+  const state=registerWithProduct();state.gst={gstin:'27AAPFU0939F1ZV'};
+  const order=newBillingOrder(state);addBillingItem(state,order.id,product.id);
+  const receipt=payBillingOrder(state,order.id,{method:'Cash',received:'50'});
+  assert.match(saleReceipt(receipt,receiptPrintConfig(state)),/GSTIN 27AAPFU0939F1ZV/);
+  assert.equal(receiptPrintConfig(state).showPayments,false);
+});
+
+test('Quick bill accepts a single checkout amount without an open shift',()=>{
+  const state=registerWithProduct();
+  const draft=()=>{
+    const order=newBillingOrder(state);
+    addBillingItem(state,order.id,product.id);
+    return order.id;
+  };
+  const cashOrder=draft();
+  assert.throws(()=>payBillingOrder(state,cashOrder,{method:'Cash',paymentAmount:'20'}),/cash received/i);
+  assert.equal(state.receipts.length,0);
+  assert.equal(state.menu[0].stock,5);
+  const cash=payBillingOrder(state,cashOrder,{method:'Cash',paymentAmount:'50.25'});
+  assert.equal(cash.change,1525);
+  assert.equal(cash.shiftId,undefined);
+  assert.deepEqual(state.shifts,[]);
+
+  for(const method of ['UPI','Card']){
+    const orderId=draft();
+    assert.throws(()=>payBillingOrder(state,orderId,{method,paymentAmount:'34.99'}),/full bill amount/i);
+    assert.throws(()=>payBillingOrder(state,orderId,{method,paymentAmount:'35.01'}),/full bill amount/i);
+    const receipt=payBillingOrder(state,orderId,{method,paymentAmount:'35'});
+    assert.deepEqual(receipt.tenders,[{method,amount:3500}]);
+  }
+  const orderId=draft();
+  assert.throws(()=>payBillingOrder(state,orderId,{method:'Split',paymentAmount:'35'}),/choose one payment method/i);
+});
+
+test('payment rows combine Cash, UPI and Card and reject mismatched totals before saving',()=>{
+  const state=registerWithProduct();
+  const order=newBillingOrder(state);
+  addBillingItem(state,order.id,product.id);
+  setBillingPrice(state,order.id,order.lines[0].id,'100');
+  const pay=paymentAmounts=>payBillingOrder(state,order.id,{paymentAmounts,expectedTotal:10000});
+  assert.throws(()=>pay({Cash:'40',UPI:'59.99'}),/add up/i);
+  assert.throws(()=>pay({Cash:'40',UPI:'60.01'}),/add up/i);
+  assert.throws(()=>pay({Cash:'40',UPI:'oops'}),/amount/i);
+  assert.throws(()=>pay({Cash:'40',Credit:'60'}),/credit/i);
+  assert.equal(state.receipts.length,0);
+  assert.equal(state.menu[0].stock,5);
+  const receipt=pay({Cash:'40',UPI:'60',Card:''});
+  assert.equal(receipt.method,'Split');
+  assert.deepEqual(receipt.tenders,[{method:'Cash',amount:4000},{method:'UPI',amount:6000}]);
+  assert.equal(receipt.total,10000);
+  assert.equal(receipt.change,0);
+  assert.equal(receipt.cashReceived,4000);
+  assert.equal(state.menu[0].stock,4);
+  const day=reportDay(receipt.createdAt);
+  const exported=reportExportRows(state,{from:day,to:day},3);
+  assert.equal(exported.slice(1).reduce((sum,row)=>sum+row[5],0),100);
+});
+
 test('Quick bill credit requires an approved registered customer and reconciles across exports',()=>{
   const state=registerWithProduct();
   const customer=saveCustomer(state,{name:'Arun Kumar',phone:'9876500199',limit:5000});
   const smaller=saveCustomer(state,{name:'Meena R',phone:'9876500200',limit:3400});
   const order=newBillingOrder(state);
   addBillingItem(state,order.id,product.id);
-  const payment={method:'Credit',expectedTotal:3500};
+  const payment={method:'Credit',expectedTotal:3500,paymentAmount:'35'};
 
   assert.throws(()=>payBillingOrder(state,order.id,payment),/customer/i);
   assert.throws(()=>payBillingOrder(state,order.id,{...payment,creditCustomerId:smaller.id}),/credit/i);
@@ -81,7 +171,7 @@ test('the sample shop opens with completed sales',()=>{
 
 test('only Quick bill enables the register workspaces and dedicated receipt printing',()=>{
   assert.deepEqual(subscriptionPlans.map(plan=>plan.name),['Quick bill','Plus','Mart']);
-  assert.deepEqual(availablePlan('quick-bill').modules,['Overview','Register','Receipts','Reports','Customers','Stock','Menu','ReceiptPrinting','Settings']);
+  assert.deepEqual(availablePlan('quick-bill').modules,['Overview','Register','Receipts','Reports','Customers','Stock','Purchases','Menu','ReceiptPrinting','Settings']);
   assert.throws(()=>availablePlan('plus'),/not available/);
   assert.throws(()=>availablePlan('mart'),/not available/);
 });
