@@ -11,7 +11,7 @@ const text=(value,max,label,required=false)=>{
 export function createQuickRegister(business) {
   const state=initialState([]);
   state.subscription={plan:'quick-bill'};
-  state.receiptSettings={name:text(business,100,'your business name',true),address:'',footer:'Thank you! See you again.',paper:'80 mm',hsn:false,logo:''};
+  state.receiptSettings={name:text(business,100,'your business name',true),address:'',footer:'Thank you! See you again.',paper:'80 mm',hsn:false,logo:'',mobile:'',showMobile:false,fssai:'',showFssai:false,showPayments:false};
   return normalizeState(state);
 }
 

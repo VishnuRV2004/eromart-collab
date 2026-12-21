@@ -1,5 +1,6 @@
 import { mainKitchen, defaultKitchen, kitchenSettings, findStock as stockItem, stockedDish, stockPosition, usableStock,
   assertAvailable, issueStock, receiveStock, countInventory, recipeDemand, validExpiry } from './kitchen.mjs';
+import {purchaseOrderNumbers} from './purchase-numbers.mjs';
 
 export const modes = ['Quick bill', 'Dine-in', 'Pickup', 'Delivery'];
 export const tenders = ['Cash', 'UPI', 'Card'];
@@ -644,7 +645,8 @@ export function savePurchase(state, supplierId, rows, id, location=mainKitchen) 
     Object.assign(order,fields);
     return order;
   }
-  const created = { ...fields, id:'PO-'+String(state.purchases.length+1).padStart(4,'0'), status:'Draft',
+  const orderNumber=purchaseOrderNumbers(state,{persist:true}).next;
+  const created = { ...fields, id:orderNumber,orderNumber,status:'Draft',
     createdAt:new Date().toISOString(), deliveries:[] };
   state.purchases.unshift(created);
   return created;

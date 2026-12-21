@@ -12,7 +12,7 @@ import { locales, registerLanguage, translate } from './locale.mjs';
 import {createPayrollWorkspace} from './payroll-view.mjs';
 import {createSettingsWorkspace} from './settings-view.mjs';
 import {registerServerOrigin,registerAccessKey} from './settings-model.mjs';
-import { saleReceipt, collectionReceipt, kitchenReceipt, cakeReceipt } from './receipt.mjs';
+import { saleReceipt, receiptPrintConfig, collectionReceipt, kitchenReceipt, cakeReceipt } from './receipt.mjs';
 import {checkGstin,checkRate,setTaxOn,saveGst,saveCategoryTax,gstReport} from './gst.mjs';
 import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvance,sendCake,collectCake,cancelCake} from './cakes.mjs';
 import {categoryNames,categoryMatches,saveCategory,itemCategory as resolveItemCategory} from './categories.mjs';
@@ -25,7 +25,6 @@ import {mountTables} from './tables-view.mjs';
 import {mountCustomers} from './customers-view.mjs';
 import {mountStock} from './stock-view.mjs';
 import {mountSalesReports} from './reports-view.mjs';
-import {reportCsv} from './reports-model.mjs';
 import {mountProducts} from './products-view.mjs';
 import {createReceiptWorkspace} from './receipts-view.mjs';
 import {mountBilling} from './billing-view.mjs';
@@ -89,7 +88,7 @@ if(locales.has(state.registerPreferences?.language)) {
 
 const pages = ['Overview', 'Register', 'Floor', 'Kitchen', 'Cakes', 'Receipts', 'Reports', 'Customers', 'Stock', 'Menu', 'Settings', 'Closing','Bakery','Online'];
 const visiblePages=quickPages??pages;
-const setupPages=quickBill?['Stock','Menu','ReceiptPrinting','Settings']:['Stock','Menu','Settings'];
+const setupPages=quickBill?['Stock','Purchases','Menu','ReceiptPrinting','Settings']:['Stock','Purchases','Menu','Settings'];
 const sidebarGroups = [
   { label: 'Sales', pages: visiblePages.filter(page=>!setupPages.includes(page)) },
   { label: 'Stock & setup', pages: setupPages }
@@ -115,6 +114,7 @@ function saveSidebarPreferences(next) {
   sidebarPreferences=next;
 }
 const navigation = {
+  Purchases: { label: 'Purchases', path: 'M3 3h2l3 12h10l3-9H7v2h11l-2 5H10L7 1H3zm7 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm8 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z' },
   Overview: { label: quickBill?'Dashboard':'Home', path: 'M12 2.8 1.8 11h3.4v9h5v-5.8h3.6V20h5v-9h3.4z' },
   Register: { label: 'Billing', path: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 3v4h10V6zm0 7v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2zm-8 4v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z' },
   Floor: { label: 'Tables', path: 'M5 5h14l3 7v2h-2v6h-3v-6H7v6H4v-6H2v-2z' },
@@ -162,7 +162,7 @@ const time = iso => new Date(iso).toLocaleString('en-IN', {dateStyle:'medium',ti
 const sum = (rows, field = 'total') => rows.reduce((acc, row) => acc + row[field], 0);
 let page = ['#billing','#register'].includes(location.hash)?'Register':['#products','#items','#menu'].includes(location.hash)?'Menu':location.hash==='#receipts'?'Receipts':location.hash==='#reports'?'Reports':location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '';
 let stockSearch = '';
-let stockView = 'overview';
+let stockView = 'on-hand';
 let stockLocation = mainKitchen;
 let saleLocation = mainKitchen;
 let reportChannel='';
@@ -433,7 +433,7 @@ async function syncStaffWork() {
         save(next=>{next.workResults[command.id]={id:command.id,status:'Rejected',message:error.message};});
       }
     }
-    if (applied&&(page==='Kitchen'||page==='Stock')&&!modal.open&&!document.activeElement?.matches('input,select,textarea')) render();
+    if (applied&&(page==='Kitchen'||page==='Stock'||page==='Purchases')&&!modal.open&&!document.activeElement?.matches('input,select,textarea')) render();
   } catch {
     // The durable results are acknowledged on the next connected poll.
   } finally { workBusy=false; }
@@ -460,7 +460,7 @@ function header(title, subtitle, right = '') {
   const date=new Date().toLocaleDateString(language+'-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
   return '<section class="page-heading"><div class="page-heading-copy"><div class="page-title-row"><h1>'+escape(t(title))+'</h1>'+
     (page==='Overview'?'':'<span class="page-location">'+t('Workspace')+' / '+escape(t(navigation[page].label))+'</span>')+'</div>'+
-    (subtitle?'<p>'+escape(t(subtitle))+'</p>':'')+'</div>'+
+    '</div>'+
     '<div class="page-heading-actions"><div class="page-status"><span>'+escape(date)+'</span><span class="badge sync-badge" data-sync-status>'+escape(syncLabel())+'</span></div>'+
     (right?'<div class="controls">'+right+'</div>':'')+'</div></section>';
 }
@@ -570,7 +570,7 @@ function overview() {
     const part=`${donutColors[index]} ${angle}% ${next}%`; angle=next; return part;});
   return `<div class="dashboard-reference content">
     <header class="dashboardhead">
-      <div class="dashboardtitle"><div class="dashboardintro"><h1>Dashboard</h1><p class="welcome">Welcome back! Here’s your business at a glance.</p></div></div>
+      <div class="dashboardtitle"><div class="dashboardintro"><h1>Dashboard</h1></div></div>
       <div class="dashboardfilters"><div class="filters"><div class="seg" id="period" aria-label="Sales period">${[['Today','Today'],['Yesterday','Yesterday'],['Last 7 days','7 days']].map(([label,value])=>`<button type="button" class="${period===value?'active':''}" data-period="${value}" aria-pressed="${period===value}">${label}</button>`).join('')}</div><input type="date" class="datefield" name="from" value="${from}" aria-label="From date"><span class="label">to</span><input type="date" class="datefield" name="to" value="${to}" aria-label="To date"></div><span class="sr-only" role="status">Sales · ${dateText}</span></div>
       <div class="dashboardstatus"><span class="registerstatus" title="${escape(syncLabel())}"><i class="dot"></i><span>Counter 01 <small>· ${state.demoSeeded?'Demo':escape(syncLabel())}</small></span></span><button type="button" class="iconbtn alertbutton" data-action="dashboard-page:Stock" aria-label="Stock alerts: ${lowStock.length}" title="Stock alerts">${dashboardIcon('bell')}${lowStock.length?`<span class="alertcount">${lowStock.length}</span>`:''}</button></div>
     </header>
@@ -588,9 +588,9 @@ function overview() {
     <section class="card quickstrip" aria-labelledby="quick-title"><div class="quickhead"><h2 id="quick-title">Quick actions</h2><span>Frequently used tasks</span></div><div class="quickgrid">${quickActions.map(([label,detail,action,symbol,tone])=>`<button type="button" class="quicktask ${tone}" data-action="${action}"><span class="quickicon" aria-hidden="true">${dashboardIcon(symbol)}</span><span class="quicktext"><strong>${label}</strong><small>${detail}</small></span></button>`).join('')}</div></section>
     <div class="lower">
       <section class="card panel"><div class="panelhead"><div><h2>Top-selling items</h2><p class="sub">Ranked by sales before tax, discounts and returns</p></div>${dashboardButton('View items ›','dashboard-page:Reports')}</div><div>${bestsellers.length?bestsellers.map((item,index)=>`<div class="itemrow"><span class="rank">0${index+1}</span><div><div class="itemname"><b>${escape(item.name)}</b><small>${item.qty} sold</small></div><div class="progress"><i style="width:${Math.round(item.total/bestsellers[0].total*100)}%"></i></div></div><b class="amount">${money(item.total)}</b></div>`).join(''):'<div class="empty">No item-level data for this period.</div>'}</div></section>
-      <section class="card panel"><div class="panelhead"><div><h2>Stock to watch</h2><p class="sub">Tracked items with 5 units or fewer</p></div>${dashboardButton('View stock ›','dashboard-page:Stock')}</div><div>${lowStock.length?lowStock.slice(0,5).map(item=>`<div class="stockrow"><span class="tileicon amber">${dashboardIcon('box')}</span><div><b>${escape(item.name)}</b><small>SKU ${escape(item.id)}</small></div><span class="badge ${item.stock?'amber':'red'}">${item.stock?item.stock+' left':'Sold out'}</span></div>`).join('')+`<p class="stocknote"><strong>${lowStock.length} item${lowStock.length===1?'':'s'}</strong> require attention. Review stock before the next service.</p>${dashboardButton('Create purchase order','dashboard-purchases','small','plus').replace('class="btn small"','class="btn small" style="margin-top:13px"')}`:'<div class="empty">No low-stock items.</div>'}</div></section>
+      <section class="card panel"><div class="panelhead"><div><h2>Stock to watch</h2><p class="sub">Tracked items with 5 units or fewer</p></div>${dashboardButton('View stock ›','dashboard-page:Stock')}</div><div>${lowStock.length?lowStock.slice(0,5).map(item=>`<div class="stockrow"><span class="tileicon amber">${dashboardIcon('box')}</span><div><b>${escape(item.name)}</b><small>SKU ${escape(item.id)}</small></div><span class="badge ${item.stock?'amber':'red'}">${item.stock?item.stock+' left':'Sold out'}</span></div>`).join('')+`<p class="stocknote"><strong>${lowStock.length} item${lowStock.length===1?'':'s'}</strong> require attention. Review stock before the next service.</p>${dashboardButton('Add purchase','dashboard-purchases','small','plus').replace('class="btn small"','class="btn small" style="margin-top:13px"')}`:'<div class="empty">No low-stock items.</div>'}</div></section>
     </div>
-    <section class="card tablecard"><div class="panelhead"><div><h2>Recent transactions</h2><p class="sub">Completed bills within the selected period</p></div><div class="tabletools"><input type="search" class="search" id="dashboard-search" aria-label="Search receipts" placeholder="Search receipt or customer" value="${escape(dashboardSearch)}"><select class="datefield" id="dashboard-payment-filter" aria-label="Filter payment"><option value="">All payments</option>${[...tenders,'Credit','Split','Online'].map(method=>`<option ${dashboardPayment===method?'selected':''}>${method}</option>`).join('')}</select>${dashboardButton('Export','dashboard-export','small','download')}${dashboardButton('View all ›','receipts','small')}</div></div><div id="dashboard-transaction-results">${dashboardTransactions([...receipts].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)))}</div></section>
+    <section class="card tablecard"><div class="panelhead"><div><h2>Recent transactions</h2><p class="sub">Completed bills within the selected period</p></div><div class="tabletools"><input type="search" class="search" id="dashboard-search" aria-label="Search receipts" placeholder="Search receipt or customer" value="${escape(dashboardSearch)}"><select class="datefield" id="dashboard-payment-filter" aria-label="Filter payment"><option value="">All payments</option>${[...tenders,'Credit','Split','Online'].map(method=>`<option ${dashboardPayment===method?'selected':''}>${method}</option>`).join('')}</select>${dashboardButton('View all ›','receipts','small')}</div></div><div id="dashboard-transaction-results">${dashboardTransactions([...receipts].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)))}</div></section>
     <div class="footnote"><span>Eromart POS</span><span>Currency: INR (₹)</span></div>
   </div>`;
 }
@@ -666,7 +666,7 @@ function floor() {
 
 function kitchen() {
   const select=(id,label,values,value)=>`<select class="datefield" id="kt-${id}" aria-label="${label}">${values.map(([v,l])=>`<option value="${escape(v)}" ${v===value?'selected':''}>${escape(l)}</option>`).join('')}</select>`;
-  return `<div class="kitchen-display ${kitchenExpanded?'expanded':''}"><header class="khead"><div class="ktitle"><div><h1>Kitchen orders</h1><p>Manage preparation, readiness and order fulfilment.</p></div></div><div class="kstatus"><span class="datecaption">${new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</span><span class="registerstatus"><i class="dot"></i>Counter 01 <small>· Demo</small></span><button class="iconbtn" data-kact="full" title="${kitchenExpanded?'Exit expanded display':'Expand kitchen display'}" aria-label="${kitchenExpanded?'Exit expanded display':'Expand kitchen display'}">${ktIcon(kitchenExpanded?'shrink':'expand')}</button>${ktButton('Demo order','add','primary','plus')}</div></header><div id="kt-summary" class="ksummary">${ktSummary()}</div><div class="workbar"><nav class="tabs" aria-label="Kitchen views">${ktTabs()}</nav><div class="tools"><input class="search" id="kt-query" value="${escape(kitchenQuery)}" placeholder="Search KOT, table, item" aria-label="Search kitchen orders">${select('type','Order type',[['','All order types'],...modes.map(x=>[x,x])],kitchenType)}${select('station','Preparation station',[['','All stations'],...ktStations().map(x=>[x,x])],kitchenStation)}${select('sort','Sort',[['priority','Priority first'],['oldest','Oldest first'],['newest','Newest first']],kitchenSort)}</div></div><div id="kt-meta" class="boardmeta">${ktMeta()}</div><div id="kt-workspace">${ktWorkspace()}</div><div class="bottomnote">Eromart POS · Kitchen display · Local register data</div></div>`;
+  return `<div class="kitchen-display ${kitchenExpanded?'expanded':''}"><header class="khead"><div class="ktitle"><div><h1>Kitchen orders</h1></div></div><div class="kstatus"><span class="datecaption">${new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</span><span class="registerstatus"><i class="dot"></i>Counter 01 <small>· Demo</small></span><button class="iconbtn" data-kact="full" title="${kitchenExpanded?'Exit expanded display':'Expand kitchen display'}" aria-label="${kitchenExpanded?'Exit expanded display':'Expand kitchen display'}">${ktIcon(kitchenExpanded?'shrink':'expand')}</button>${ktButton('Demo order','add','primary','plus')}</div></header><div id="kt-summary" class="ksummary">${ktSummary()}</div><div class="workbar"><nav class="tabs" aria-label="Kitchen views">${ktTabs()}</nav><div class="tools"><input class="search" id="kt-query" value="${escape(kitchenQuery)}" placeholder="Search KOT, table, item" aria-label="Search kitchen orders">${select('type','Order type',[['','All order types'],...modes.map(x=>[x,x])],kitchenType)}${select('station','Preparation station',[['','All stations'],...ktStations().map(x=>[x,x])],kitchenStation)}${select('sort','Sort',[['priority','Priority first'],['oldest','Oldest first'],['newest','Newest first']],kitchenSort)}</div></div><div id="kt-meta" class="boardmeta">${ktMeta()}</div><div id="kt-workspace">${ktWorkspace()}</div><div class="bottomnote">Eromart POS · Kitchen display · Local register data</div></div>`;
 }
 
 // Kitchen display styling and controls follow the supplied Kitchen Orders reference.
@@ -1400,11 +1400,12 @@ function refreshSidebar(action) {
 }
 let disposeCustomers,disposeStock,disposeProducts,disposeBilling;
 const billingPreferences={};
-const stockPreferences={};
-const stockTabNames={overview:'Overview',purchases:'Purchases','on-hand':'Stock on hand',ingredients:'Ingredients',recipes:'Recipes',waste:'Wastage',expenses:'Expenses',profit:'Profit & reports'};
+let billingBackPage='Overview';
+const stockPreferences={},purchasePreferences={};
+const stockTabNames={'on-hand':'Stock on hand',ingredients:'Ingredients',recipes:'Recipes',waste:'Wastage',expenses:'Expenses',profit:'Profit & reports'};
 const customerPreferences={};
 const productPreferences={};
-function render(showOpeningCash=false) {
+function render() {
   disposeBilling?.();disposeBilling=undefined;
   disposeStock?.();disposeStock=undefined;
   disposeProducts?.();disposeProducts=undefined;
@@ -1416,7 +1417,7 @@ function render(showOpeningCash=false) {
   document.documentElement.lang=language+'-IN';
   app.classList.toggle('sidebar-retracted',sidebarPreferences.collapsed);
   const renderPage=page==='Payroll'?payrollWorkspace.render
-    :page==='ReceiptPrinting'?settingsWorkspace.renderReceiptPrinting:views[pages.indexOf(page)];
+    :page==='ReceiptPrinting'?settingsWorkspace.renderReceiptPrinting:page==='Purchases'?stock:views[pages.indexOf(page)];
   app.innerHTML = sidebar()+
     '<div class="workspace"><main id="main">'+renderPage()+'</main></div>';
   if (page==='Floor') disposeTables=mountTables(document.querySelector('#tables-workspace'),{
@@ -1436,9 +1437,10 @@ function render(showOpeningCash=false) {
     quickBill:Boolean(quickBill),
     onClosing:()=>navigate('Closing')
   });
-  if(page==='Stock')disposeStock=mountStock(document.querySelector('#stock-workspace'),{
-    getState:()=>state,commit:change=>save(change),preferences:stockPreferences,initialView:stockTabNames[stockView]??'Overview',
-    onView:tab=>{stockView=Object.keys(stockTabNames).find(key=>stockTabNames[key]===tab)||'overview';},
+  if(page==='Stock'||page==='Purchases')disposeStock=mountStock(document.querySelector('#stock-workspace'),{
+    getState:()=>state,commit:change=>save(change),preferences:page==='Purchases'?purchasePreferences:stockPreferences,module:page==='Purchases'?'purchases':'stock',initialView:stockTabNames[stockView]??'Stock on hand',
+    onProducts:()=>navigate('Menu'),
+    onView:tab=>{stockView=Object.keys(stockTabNames).find(key=>stockTabNames[key]===tab)||'on-hand';},
     onLegacyAction:action=>handleAction(action).catch(error=>status(error.message)),
     onPrint:content=>{const output=document.querySelector('#printout');output.dataset.paper='A4';output.innerHTML='<div class="stock-print">'+content+'</div>';window.print();}
   });
@@ -1451,13 +1453,12 @@ function render(showOpeningCash=false) {
   if(page==='Register')disposeBilling=mountBilling(document.querySelector('#billing-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:billingPreferences,
     quickBill:Boolean(quickBill),navigation:quickBill?quickPages.map(id=>[navigation[id].label,id]):undefined,
-    showOpeningCash:showOpeningCash===true,
     activeOrderKey:quickBill?storageKey+'.active-order':undefined,
     getSelected:()=>selectedId,onSelect:id=>{selectedId=id;mode=activeOrder()?.mode??'Quick bill';},
     getLocation:()=>saleLocation,onLocation:value=>{saleLocation=value;},
     onNavigate:navigate,onLegacyAction:action=>handleAction(action).catch(error=>status(error.message)),
     onHistory:()=>navigate('Receipts',{history:true}),
-    onSessionClosed:()=>{navigate('Overview');status('Billing session closed.');},
+    onBack:()=>navigate(billingBackPage),
     onMutationEvent:(event,target)=>{lastEvent={type:event.type,target,submitter:event.submitter};},
     onPrintKot:ticket=>print(kitchenReceipt(ticket,{...state.receiptSettings,...state.gst})),
     onPrintReceipt:receipt=>print(formatReceipt(receipt,false)),
@@ -1465,17 +1466,17 @@ function render(showOpeningCash=false) {
   });
   loadVisiblePhotos(app);
 }
-function navigate(destination,{history=false}={}) {
+function navigate(destination,{history=false,returnFromHistory=false}={}) {
   if(quickBill&&!quickPages.includes(destination))return;
   if (!canOpenPage(state,currentStaff(),destination)) { status('Only a manager can open this page.'); return; }
-  const enteringBilling=destination==='Register'&&page!=='Register';
   if(destination==='Register'){
+    if(quickBill&&page!=='Register'&&!returnFromHistory)billingBackPage=page;
     disposeBilling?.();disposeBilling=undefined;
     billingPreferences.screen='order';
   }
   if(destination==='Receipts')receiptWorkspace.setHistory(history);
   page=destination;
-  render(enteringBilling);
+  render();
 }
 function openModal(title, body) {
   modal.innerHTML='<div class="dialog-head"><h2 id="dialog-title">'+t(title)+'</h2><button data-action="close" aria-label="'+t('Close dialog')+'">×</button></div>'+body;
@@ -1512,7 +1513,7 @@ function moveSidebarItem(id,direction) {
 }
 function formatReceipt(r, isCopy = false) {
   const refunds = state.refunds.filter(record=>record.receiptId===r.id);
-  return saleReceipt(r,{...state.receiptSettings,...state.gst},{copy:isCopy,due:creditDue(state,r),refunded:sum(refunds)});
+  return saleReceipt(r,receiptPrintConfig(state),{copy:isCopy,due:creditDue(state,r),refunded:sum(refunds)});
 }
 function print(content,paper=state.receiptSettings?.paper??'80 mm') {
   const printout = document.querySelector('#printout');
@@ -1788,18 +1789,6 @@ function csv() {
   anchor.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function dashboardCsv() {
-  const matching=dashboardMatching([...filterReceipts()].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)));
-  const headers=['Receipt','Order type','Date','Payment','Billed amount (INR)','Refund (INR)','Customer','Outstanding (INR)'];
-  const values=matching.map(row=>[row.id,row.mode+(row.table?' · '+row.table:''),row.createdAt,row.method,
-    row.total/100,sum(state.refunds.filter(refund=>refund.receiptId===row.id))/100,row.customerName??'',creditDue(state,row)/100]);
-  const data=reportCsv([headers,...values]);
-  const url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));
-  const anchor=document.createElement('a');
-  anchor.href=url; anchor.download='eromart-dashboard-'+from+'-'+to+'.csv'; anchor.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-  status('Matching transactions exported.');
-}
 async function handleAction(action) {
   const [key,id]=action.split(':');
   if(counter.action(key,id))return;
@@ -1807,7 +1796,6 @@ async function handleAction(action) {
   switch(key) {
     case 'dashboard-previous': dashboardPage=Math.max(1,dashboardPage-1); refreshDashboardTransactions(); break;
     case 'dashboard-next': dashboardPage++; refreshDashboardTransactions(); break;
-    case 'dashboard-export': dashboardCsv(); break;
     case 'dashboard-payments': {
       const rows=[...filterReceipts(),...receiptPaymentChanges(state).filter(belongsToRange)].flatMap(receiptTenders);
       const refunds=filterRefunds().flatMap(receiptTenders);
@@ -1835,9 +1823,7 @@ async function handleAction(action) {
     }
     case 'dashboard-page': if(pages.includes(id)) { if(modal.open) modal.close(); if(id==='Stock') stockView='on-hand'; navigate(id); } break;
     case 'dashboard-purchases':
-      stockView='purchases'; navigate('Stock');
-      if (state.suppliers.length) purchaseEditor('new');
-      else { supplierEditor('new'); status('Add a supplier first, then create a purchase order.'); }
+      navigate('Purchases');
       break;
     case 'new': {
       mode='Quick bill';
@@ -2413,7 +2399,7 @@ document.addEventListener('submit', async event=>{
       save(next=>saveKitchenSettings(next,{mode:data.get('kitchen-mode'),posting:data.get('posting'),language:data.get('language'),
         batches:data.has('batches'),production:data.has('production'),costing:data.has('costing'),
         minimumMargin:Number(data.get('minimum-margin')),countThreshold}));
-      stockView='overview'; modal.close(); navigate('Stock');
+      stockView='on-hand'; modal.close(); navigate('Stock');
     } else if (form.id==='count-approval-form') {
       await api('/api/owner',undefined,{server:state.sync?.server,key:data.get('key').trim()});
       save(next=>resolveStockCount(next,data.get('request'),data.get('decision')));
@@ -2472,13 +2458,13 @@ const settingsWorkspace=createSettingsWorkspace({getState:()=>state,commit:save,
   onSync:syncOwner,onLegacyAction:handleAction,
   getInstallInfo:()=>({available:Boolean(installEvent),installed:matchMedia('(display-mode: standalone)').matches,android:window.eromartAndroid}),
   onInstall:async()=>{if(!installEvent)return false;const prompt=installEvent;installEvent=null;await prompt.prompt();await prompt.userChoice;render();return true;},
-  onStock:()=>{stockView='overview';navigate('Stock');},
+  onStock:()=>{stockView='on-hand';navigate('Stock');},
   quickBill:quickBill&&{demo:quickBill.account.id==='demo',signOut:quickBill.signOut}
 });
 if(location.hash==='#settings')page='Settings';
 const quickRoutes=new Map(Object.entries({
   dashboard:'Overview',billing:'Register',receipts:'Receipts',transactions:'Receipts',reports:'Reports',
-  customers:'Customers',stock:'Stock',menu:'Menu',settings:'Settings','receipt-printing':'ReceiptPrinting'
+  customers:'Customers',stock:'Stock',purchases:'Purchases',menu:'Menu',settings:'Settings','receipt-printing':'ReceiptPrinting'
 }));
 function quickRoute() {
   if(!quickBill)return;
@@ -2520,11 +2506,11 @@ document.addEventListener('keydown',event=>{
   }
 });
 const receiptWorkspace=createReceiptWorkspace({getState:()=>state,save,status,quickBill:Boolean(quickBill),
-  onBackToBilling:()=>navigate('Register'),
+  onBackToBilling:()=>navigate('Register',{returnFromHistory:true}),
   openBill:id=>{
   const order=state.orders.find(row=>row.id===id);if(!order)return;selectedId=id;mode=order.mode;navigate('Register');
 }});
-render(page==='Register');
+render();
 if (isLocked()) showLock();
 document.addEventListener('input',event=>counter.input(event.target));
 listPhotoIds().then(ids=>{

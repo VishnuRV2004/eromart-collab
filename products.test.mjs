@@ -11,6 +11,21 @@ import {saveProduct,productsSnapshot,setProductAvailability,renameProductCategor
 function fixture(){const state=initialState([]);createCategory(state,'Breads');return state;}
 const fields=(overrides={})=>({name:'Bread',print:'Bread print',cat:'Breads',price:'65.50',pack:'1',unit:'pcs',barcode:'9900001',mode:'stock',stock:'8',location:'main',tax:'5',hsn:'190590',diet:'Vegetarian',station:'Bakery counter',active:true,...overrides});
 
+test('purchase price and MRP persist as exact paise and remain available in the product editor',()=>{
+ const state=fixture(),product=saveProduct(state,fields({purchasePrice:'40.25',mrp:'75.50'}));
+ assert.equal(product.purchasePrice,4025);assert.equal(product.mrp,7550);assert.equal(product.inventoryDefaultCost,4025);
+ assert.equal(stockPosition(product).value,32200);
+ let snapshot=productsSnapshot(state).products[0];assert.equal(snapshot.purchasePrice,40.25);assert.equal(snapshot.mrp,75.5);
+ const stock=structuredClone(stockPosition(product));
+ saveProduct(state,fields({purchasePrice:'42.50',mrp:'80.00'}),product.id);
+ assert.equal(product.purchasePrice,4250);assert.equal(product.mrp,8000);assert.deepEqual(stockPosition(product),stock);
+ saveProduct(state,fields(),product.id);assert.equal(product.purchasePrice,4250);assert.equal(product.mrp,8000);
+ for(const override of [{purchasePrice:'-1'},{purchasePrice:'NaN'},{purchasePrice:'1.001'},{mrp:'-2'},{mrp:'1.001'}]){
+  const before=structuredClone(state);assert.throws(()=>saveProduct(state,fields(override),product.id));assert.deepEqual(state,before);
+ }
+ saveProduct(state,fields({purchasePrice:'',mrp:''}),product.id);snapshot=productsSnapshot(state).products[0];assert.equal(snapshot.purchasePrice,'');assert.equal(snapshot.mrp,'');
+});
+
 test('product fields map into billing money, tax, barcode, print names and one opening inventory entry',()=>{
  const state=fixture(),product=saveProduct(state,fields());
  assert.equal(product.price,6550);assert.equal(product.taxBasisPoints,500);assert.equal(product.stock,8);assert.equal(state.stockMovements.length,1);

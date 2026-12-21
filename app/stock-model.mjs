@@ -1,10 +1,12 @@
 import {stockItems,stockPosition,mainKitchen,receiveStock,issueStock,saveKitchenSettings,addLocation,setReorderPoint,requestStockCount,resolveStockCount,prepareBatch,recipeDemand,kitchenProfit,recordExpense,transferInventory,finishTransfer,validExpiry} from './kitchen.mjs';
 import {saveIngredient,saveRecipe,saveSupplier,savePurchase,changePurchase,receivePurchase,openOrder,addLine,settle,amount,isTracked,portionInventory} from './pos.mjs';
+import {checkGstin} from './gst.mjs';
+import {purchaseOrderNumbers,manualPurchaseKey} from './purchase-numbers.mjs';
 
 export const stockDay=(value=new Date())=>{const d=new Date(value);return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');};
 const total=(a,fn)=>a.reduce((n,x)=>n+fn(x),0);
-export const stockScale=item=>['g','ml'].includes(item.unit)?1000:1;
-export const stockUnit=item=>({g:'kg',ml:'L'})[item.unit]??'pcs';
+export const stockScale=item=>item.unit?(['g','ml'].includes(item.unit)?1000:1):(['kg','L'].includes(item.saleUnit)?1000:1);
+export const stockUnit=item=>item.unit?(({g:'kg',ml:'L'})[item.unit]??'pcs'):(item.saleUnit||'pcs');
 const real=(state,id)=>stockItems(state).find(x=>x.id===id);
 const money=value=>{const n=Number(value);if(!Number.isFinite(n)||n<0||!Number.isSafeInteger(Math.round(n*100)))throw new Error('Enter a valid amount.');return Math.round(n*100);};
 export function stockQuantity(item,value){const n=Number(value),scaled=n*stockScale(item);if(!Number.isFinite(n)||n<0||!Number.isSafeInteger(Math.round(scaled))||Math.abs(scaled-Math.round(scaled))>1e-6)throw new Error('Use whole pieces or up to three decimal places for kg / L.');return Math.round(scaled);}
@@ -18,6 +20,7 @@ function uniqueBatch(state,item,batch){if(batch&&Object.values(item.buckets??{ma
 function allocatedExpense(row,from,to){const start=Math.max(Date.parse(row.from),Date.parse(from)),end=Math.min(Date.parse(row.to),Date.parse(to));if(start>end)return 0;return Math.round(row.value*((end-start)/86400000+1)/((Date.parse(row.to)-Date.parse(row.from))/86400000+1));}
 
 export function projectStock(state,{locationId=mainKitchen,from=stockDay(),to=stockDay()}={}){
+  const purchaseNumbers=purchaseOrderNumbers(state);
   const locations=state.kitchen.locations,locName=id=>locations.find(l=>l.id===id)?.name??id;
   const items=stockItems(state).filter(x=>x.unit||isTracked(x)).map(x=>{
     const scale=stockScale(x),position=stockPosition(x,locationId),assigned=new Set([...(x.stockLocations??[]),...Object.keys(x.buckets??{main:{}})]);
@@ -25,8 +28,10 @@ export function projectStock(state,{locationId=mainKitchen,from=stockDay(),to=st
       price:(x.price??0)/100,min:(x.reorder?.[locationId]?.minimum??(x.unit?0:5))/scale,locations:[...assigned].map(locName),lots:lotRows(x,locationId).map(l=>({...l,location:locName(locationId)}))};
   });
   const moves=state.stockMovements.filter(x=>real(state,x.productId)).map(x=>{const i=real(state,x.productId);return {id:x.id,date:stockDay(x.createdAt),item:x.productId,type:x.reason==='Stock count'?'Count adjustment':x.reason==='Waste'?'Wastage':x.reason,qty:x.quantity/stockScale(i),value:x.valueDelta/100,ref:x.reference??'',location:locName(x.location??mainKitchen)};});
-  const po=state.purchases.map(p=>({...p,supplier:p.supplierId,date:stockDay(p.createdAt),due:p.expectedAt??stockDay(p.createdAt),location:locName(p.location??mainKitchen),lines:p.lines.map(l=>{const i=real(state,l.id);return {...l,qty:l.qty/stockScale(i),received:l.received/stockScale(i),cost:l.cost*stockScale(i)/100};})}));
-  const receiving=state.purchases.flatMap(p=>p.deliveries.map((d,index)=>({id:d.reference||p.id+'-'+index,createdAt:d.createdAt,po:p.id,supplier:p.supplierId,date:stockDay(d.createdAt),location:locName(p.location??mainKitchen),lines:d.lines.map(l=>{const i=real(state,l.id),line=p.lines.find(x=>x.id===l.id);return {...l,qty:l.qty/stockScale(i),cost:(l.cost??line.cost)*stockScale(i)/100,lot:l.batch};})}))).concat((state.kitchen.manualPurchases??[]).map(d=>{const i=real(state,d.productId);return {id:d.reference||d.id,createdAt:d.createdAt,po:'',supplier:d.supplierId,date:stockDay(d.createdAt),location:locName(d.location??mainKitchen),lines:[{id:d.productId,qty:d.qty/stockScale(i),cost:d.qty?d.value/d.qty*stockScale(i)/100:0,lot:d.batch??'',expiry:d.expiry??''}]};})).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  const po=state.purchases.map(p=>({...p,orderNumber:purchaseNumbers.orders.get(p.id),supplier:p.supplierId,date:stockDay(p.createdAt),due:p.expectedAt??stockDay(p.createdAt),location:locName(p.location??mainKitchen),lines:p.lines.map(l=>{const i=real(state,l.id);return {...l,qty:l.qty/stockScale(i),received:l.received/stockScale(i),cost:l.cost*stockScale(i)/100};})}));
+  const manual=new Map();
+  for(const d of state.kitchen.manualPurchases??[]){const i=real(state,d.productId),id=d.reference||d.id,key=manualPurchaseKey(d);const record=manual.get(key)??{id,orderNumber:purchaseNumbers.receipts.get(key),createdAt:d.createdAt,po:'',supplier:d.supplierId,date:stockDay(d.createdAt),location:locName(d.location??mainKitchen),lines:[]};record.lines.push({id:d.productId,qty:d.qty/stockScale(i),cost:d.qty?d.value/d.qty*stockScale(i)/100:0,lot:d.batch??'',expiry:d.expiry??''});manual.set(key,record);}
+  const receiving=state.purchases.flatMap(p=>p.deliveries.map((d,index)=>({id:d.reference||p.id+'-'+index,createdAt:d.createdAt,po:p.id,supplier:p.supplierId,date:stockDay(d.createdAt),location:locName(p.location??mainKitchen),lines:d.lines.map(l=>{const i=real(state,l.id),line=p.lines.find(x=>x.id===l.id);return {...l,qty:l.qty/stockScale(i),cost:(l.cost??line.cost)*stockScale(i)/100,lot:l.batch};})}))).concat([...manual.values()]).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   const waste=state.stockMovements.filter(x=>x.reason==='Waste'&&real(state,x.productId)).map(x=>{const i=real(state,x.productId),qty=-x.quantity/stockScale(i);return {id:x.id,date:stockDay(x.createdAt),item:x.productId,lot:x.lots?.map(l=>l.batch||'Opening batch').join(', ')||'—',qty,cost:qty?-x.valueDelta/100/qty:0,reason:x.wasteReason??x.reference??'Other',notes:x.notes??'',location:locName(x.location??mainKitchen)};});
   const counts=state.stockMovements.filter(x=>x.reason==='Stock count'&&real(state,x.productId)).map(x=>{const i=real(state,x.productId),scale=stockScale(i);return {id:x.id,date:stockDay(x.createdAt),item:x.productId,lot:x.selectedLot?.batch??'',before:x.before/scale,actual:x.stock/scale,cost:x.quantity?x.valueDelta/x.quantity*scale/100:0,reason:x.reference,location:locName(x.location??mainKitchen)};});
   const sales=[];
@@ -69,7 +74,12 @@ function apply(state,kind,d,op){
     const min=stockQuantity(saved,d.min);setReorderPoint({...state,kitchen:{...state.kitchen,mode:'advanced'}},saved.id,loc,min,Math.max(min,saved.reorder?.[loc]?.target??min*2));return {id:saved.id};
   }
   if(kind==='supplier'){
-    if(!text(d.name,80))throw new Error('Enter a supplier name.');saveSupplier(state,{name:text(d.name,80),contact:text(d.phone,100)},d.id||undefined);return {};
+    const existing=state.suppliers.find(s=>s.id===d.id),name=text(d.name,80),phone=text(d.phone??existing?.contact,100),email=text(d.email??existing?.email,120),address=text(d.address??existing?.address,300),gstin=checkGstin(d.gstin??existing?.gstin);
+    if(!name)throw new Error('Enter a supplier name.');
+    if(phone&&(!/^[+\d\s().-]+$/.test(phone)||phone.replace(/\D/g,'').length<7||phone.replace(/\D/g,'').length>15))throw new Error('Enter a valid supplier phone number.');
+    if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Enter a valid supplier email address.');
+    saveSupplier(state,{name,contact:phone},d.id||undefined);
+    const saved=existing??state.suppliers.at(-1);Object.assign(saved,{email,address,gstin});return {id:saved.id};
   }
   if(kind==='purchase'){
     if(!d.lines.length||new Set(d.lines.map(x=>x.id)).size!==d.lines.length)throw new Error('Choose each item once.');
@@ -84,13 +94,27 @@ function apply(state,kind,d,op){
     for(const row of d.lines){const i=real(state,row.id),line=p.lines.find(x=>x.id===row.id);if(!i||!line)throw new Error('This item is not on the purchase order.');const qty=stockQuantity(i,row.qty);if(qty>line.qty-line.received)throw new Error('Received quantity exceeds the order balance.');if(!qty)continue;quantities.set(i.id,qty);details.set(i.id,{cost:cost(i,row.cost),batch:uniqueBatch(state,i,text(row.lot,80)),expiry:expiry(row.expiry)});}
     receivePurchase(state,p.id,'GRN-'+op.slice(0,12),quantities,details);return {id:p.id};
   }
+  if(kind==='simplePurchase'){
+    if(!Array.isArray(d.lines)||!d.lines.length||new Set(d.lines.map(l=>l.id)).size!==d.lines.length)throw new Error('Add each item once.');
+    const name=text(d.supplierName,80),lines=d.lines.map(l=>{const i=real(state,l.id);if(!i||(!i.unit&&!isTracked(i)))throw new Error('Select a valid stock item.');const qty=stockQuantity(i,l.qty);if(!qty)throw new Error('Quantity must be greater than zero.');return {i,qty,value:Math.round(qty*cost(i,l.cost))};});
+    let supplier=state.suppliers.find(s=>s.name.toLowerCase()===name.toLowerCase());
+    if(name&&!supplier){saveSupplier(state,{name,contact:''});supplier=state.suppliers.at(-1);}
+    const reference='PUR-'+op,createdAt=new Date().toISOString(),orderNumber=purchaseOrderNumbers(state,{persist:true}).next;
+    for(const [index,{i,qty,value}] of lines.entries()){
+      const batch=uniqueBatch(state,i,'');
+      receiveStock(state,i,loc,qty,value,'Purchase receipt',reference,[{qty,batch,expiry:'',createdAt}]);
+      state.kitchen.manualPurchases.unshift({id:op+'-'+index,productId:i.id,location:loc,qty,value,batch,expiry:'',reference,orderNumber,supplierId:supplier?.id??'',createdAt});
+    }
+    return {id:reference};
+  }
   if(kind==='direct'){
     const i=real(state,d.item);if(!i||(!i.unit&&!isTracked(i)))throw new Error('Select a valid stock item.');
     if(!state.suppliers.some(s=>s.id===d.supplier))throw new Error('Choose a supplier.');
     const qty=stockQuantity(i,d.qty);if(!qty)throw new Error('Quantity must be greater than zero.');
     const value=Math.round(qty*cost(i,d.cost)),batch=uniqueBatch(state,i,text(d.lot,80)),exp=expiry(d.expiry),reference='GRN-'+op.slice(0,12);
     receiveStock(state,i,loc,qty,value,'Purchase receipt',reference,[{qty,batch,expiry:exp,createdAt:new Date().toISOString()}]);
-    state.kitchen.manualPurchases.unshift({id:op,productId:i.id,location:loc,qty,value,batch,expiry:exp,reference,supplierId:d.supplier,createdAt:new Date().toISOString()});return {id:reference};
+    const orderNumber=purchaseOrderNumbers(state,{persist:true}).next;
+    state.kitchen.manualPurchases.unshift({id:op,productId:i.id,location:loc,qty,value,batch,expiry:exp,reference,orderNumber,supplierId:d.supplier,createdAt:new Date().toISOString()});return {id:reference};
   }
   if(kind==='count'||kind==='waste'){
     const i=real(state,d.item);if(!i)throw new Error('Select a valid item.');

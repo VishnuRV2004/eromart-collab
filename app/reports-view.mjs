@@ -14,9 +14,6 @@ import {
   reportDrawer,
   changeReportShift,
   moneyInput,
-  reportExportRows,
-  reportGstRows,
-  reportCsv,
 } from "./reports-model.mjs";
 
 const esc = (value) =>
@@ -97,11 +94,10 @@ export function mountSalesReports(
   };
   let report, modalFocus, toastTimer, printFrame;
   const $ = (id) => root.getElementById(id);
-  root.innerHTML = `<style>${theme}</style><main class="main${quickBill ? " quick-reports" : ""}"><header class="header"><div><h1>Sales reports</h1><p class="sub">Review sales, payments and register performance.</p></div><div class="header-right"><div class="register-label"><span class="dot" style="color:#3973a3"></span> Local register · Counter 01</div><div class="header-actions">${btn(icon("receipt") + " Print report", "print", "", 'id="print"')}${btn(icon("download") + " Export CSV", "export", "primary", 'id="export"')}</div></div></header><div class="toolbar"><div class="filters"><div class="quick" id="presets" role="group" aria-label="Date presets"></div><label class="field">From <input type="date" id="from" aria-label="From date" data-change="range" value="${esc(ui.from)}"></label><label class="field">To <input type="date" id="to" aria-label="To date" data-change="range" value="${esc(ui.to)}"></label></div><div class="right"><select id="orderType" aria-label="Order type" data-change="type">${["All order types", "Quick bill", "Dine-in", "Takeaway", "Delivery"].map((type) => `<option ${type === ui.type ? "selected" : ""}>${type}</option>`).join("")}</select>${btn(icon("refresh") + " Reset", "reset", "", 'title="Reset filters"')}</div></div><div id="period" class="period" aria-live="polite"></div><div class="metrics" id="metrics" aria-label="Sales totals"></div><div class="tabs" id="tabs" role="tablist" aria-label="Sales report views"></div><div id="report" role="tabpanel"></div><div class="foot">Local register · Sales amounts in INR · Drawer and credit balances are separate from sales filters.</div></main><div class="overlay" id="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="mt" tabindex="-1"><div class="modalhead"><div><h2 id="mt"></h2><p class="muted" id="ms"></p></div>${btn("✕", "close", "", 'aria-label="Close dialog"')}</div><div class="modalbody" id="mb"></div><div class="modalfoot" id="mf"></div></section></div><div class="toast" id="toast" role="status" hidden></div>`;
+  root.innerHTML = `<style>${theme}</style><main class="main${quickBill ? " quick-reports" : ""}"><header class="header"><div><h1>Sales reports</h1></div><div class="header-right"><div class="register-label"><span class="dot" style="color:#3973a3"></span> Local register · Counter 01</div><div class="header-actions">${btn(icon("receipt") + " Print report", "print", "", 'id="print"')}</div></div></header><div class="toolbar"><div class="filters"><div class="quick" id="presets" role="group" aria-label="Date presets"></div><label class="field">From <input type="date" id="from" aria-label="From date" data-change="range" value="${esc(ui.from)}"></label><label class="field">To <input type="date" id="to" aria-label="To date" data-change="range" value="${esc(ui.to)}"></label></div><div class="right"><select id="orderType" aria-label="Order type" data-change="type">${["All order types", "Quick bill", "Dine-in", "Takeaway", "Delivery"].map((type) => `<option ${type === ui.type ? "selected" : ""}>${type}</option>`).join("")}</select>${btn(icon("refresh") + " Reset", "reset", "", 'title="Reset filters"')}</div></div><div id="period" class="period" aria-live="polite"></div><div class="tabs" id="tabs" role="tablist" aria-label="Sales report views"></div><div id="report" role="tabpanel"></div><div class="foot">Local register · Sales amounts in INR · Drawer and credit balances are separate from sales filters.</div></main><div class="overlay" id="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="mt" tabindex="-1"><div class="modalhead"><div><h2 id="mt"></h2><p class="muted" id="ms"></p></div>${btn("✕", "close", "", 'aria-label="Close dialog"')}</div><div class="modalbody" id="mb"></div><div class="modalfoot" id="mf"></div></section></div><div class="toast" id="toast" role="status" hidden></div>`;
 
   function render() {
     report = buildSalesReport(getState(), ui);
-    const s = report.stats;
     $("presets").innerHTML = ["Today", "Yesterday", "7 days", "This month"]
       .map((preset) =>
         btn(
@@ -115,22 +111,6 @@ export function mountSalesReports(
     $("period").innerHTML = report.valid
       ? ""
       : '<span class="error">Choose a valid date range.</span>';
-    $("metrics").innerHTML = [
-      ["Net receipt sales", money(s.total), "After discounts, tax and refunds"],
-      ["Gross item sales", money(s.gross), "Before discounts and tax"],
-      ["Orders", s.count, `${s.qty} items sold before refunds`],
-      [
-        "Average order value",
-        money(s.average),
-        "Net sales / non-refunded orders",
-      ],
-      ["Refunds", money(s.refund), `${s.refundCount} refunded receipts`],
-    ]
-      .map(
-        ([label, value, hint]) =>
-          `<div class="metric"><span class="label">${label}</span><strong title="${esc(value)}">${value}</strong><span class="hint">${hint}</span></div>`,
-      )
-      .join("");
     $("tabs").innerHTML = reportTabs
       .map((name, i) =>
         btn(
@@ -146,7 +126,7 @@ export function mountSalesReports(
       !report.valid && ui.tab < 4
         ? '<div class="callout">Select a valid date range to view reports.</div>'
         : [overview, ledger, products, payments, credit, drawer][ui.tab]();
-    $("print").disabled = $("export").disabled = !report.valid && ui.tab < 4;
+    $("print").disabled = !report.valid && ui.tab < 4;
     Object.assign(preferences, ui);
   }
   function trend() {
@@ -384,7 +364,7 @@ export function mountSalesReports(
           ),
           "GST by HSN",
         ),
-      btn("Export GST CSV", "gst-export", "no-print"),
+      "",
     );
   }
   function payments() {
@@ -400,15 +380,7 @@ export function mountSalesReports(
         "Difference",
         `<span class="${r.difference ? "error" : ""}">${money(r.difference)}</span>`,
       );
-    return `<div class="mini">${report.payments
-      .slice(0, 3)
-      .map(
-        (row) =>
-          `<div><span class="payname"><span class="dot" style="color:${row.color}"></span>${row.name}</span><strong>${money(row.amount)}</strong><span class="muted">${row.count} movements</span></div>`,
-      )
-      .join(
-        "",
-      )}</div><div class="overviewgrid">${panel("Payment mix", "Actual collections and refunds by payment method", body(payChart()))}${panel("Payment reconciliation", "Credit and previously paid advances are reconciled separately", body(report.payments.map((row) => lineRow(row.name, money(row.amount))).join("") + lineRow("Total collected", money(r.collected), "total") + bridge))}</div>${panel(
+    return `<div class="overviewgrid">${panel("Payment mix", "Actual collections and refunds by payment method", body(payChart()))}${panel("Payment reconciliation", "Credit and previously paid advances are reconciled separately", body(report.payments.map((row) => lineRow(row.name, money(row.amount))).join("") + lineRow("Total collected", money(r.collected), "total") + bridge))}</div>${panel(
       "Payment transactions",
       "One row per tender, collection, advance or refund",
       table(
@@ -433,9 +405,8 @@ export function mountSalesReports(
     )}${report.showGst ? `<div style="margin-top:14px">${gstPanel()}</div>` : ""}`;
   }
   function credit() {
-    const c = report.credit;
     const bills = reportCreditBills(report, ui.search);
-    return `<div class="mini"><div><span class="muted">Current outstanding</span><strong>${money(c.outstanding)}</strong></div><div><span class="muted">Collected in selected period</span><strong>${money(c.collected)}</strong></div><div><span class="muted">Open accounts</span><strong>${c.accounts}</strong></div></div>${panel(
+    return `${panel(
       "Customer credit",
       "Bills in the selected period with current balances",
       `<div class="panelbody row no-print"><input type="search" id="creditSearch" aria-label="Search customer or receipt" placeholder="Search customer or receipt" data-input="search" value="${esc(ui.search)}"></div>` + table(
@@ -475,7 +446,7 @@ export function mountSalesReports(
             onClosing ? btn("Daily closing", "daily-closing") : "",
             btn("Close shift", "cash", "primary", 'data-value="close"'),
           ].join("");
-    return `<div class="callout">Cash drawer operations apply to the current register shift, independently of the sales report filters.</div><div class="mini"><div><span class="muted">Expected cash</span><strong>${money(d.expected)}</strong></div><div><span class="muted">Opening float</span><strong>${money(d.opening)}</strong></div><div><span class="muted">Shift status</span><strong>${!shift ? "No shift" : closed ? "Closed" : "Open"}</strong>${closed ? `<span class="muted">${esc(dateTime(shift.closedAt))}</span>` : ""}</div></div><div class="overviewgrid">${panel("Cash reconciliation", "Counter 01 · current register", body(lineRow("Opening cash", money(d.opening)) + lineRow("Cash sales", money(d.sales)) + lineRow("Credit collections", money(d.collections)) + lineRow("Cake advances / advance refunds", money(d.advances)) + (d.corrections ? lineRow("Payment corrections", money(d.corrections)) : "") + lineRow("Cash refunds", "− " + money(d.refunds)) + lineRow("Cash in", money(d.cashIn)) + lineRow("Cash out", "− " + money(d.cashOut)) + lineRow("Expected cash", money(d.expected), "total") + (closed ? lineRow("Counted cash", money(shift.counted)) + lineRow("Variance", money(shift.counted - d.expected)) : "")))}${panel("Shift actions", "Record drawer movements or reconcile counted cash", body(`<div class="row">${actions}</div><p class="muted" style="margin-top:12px">Cash movements require an amount and reason. Closing preserves the reconciled shift.</p>`))}</div>${panel(
+    return `<div class="callout">Cash drawer operations apply to the current register shift, independently of the sales report filters.</div><div class="overviewgrid">${panel("Cash reconciliation", "Counter 01 · current register", body(lineRow("Opening cash", money(d.opening)) + lineRow("Cash sales", money(d.sales)) + lineRow("Credit collections", money(d.collections)) + lineRow("Cake advances / advance refunds", money(d.advances)) + (d.corrections ? lineRow("Payment corrections", money(d.corrections)) : "") + lineRow("Cash refunds", "− " + money(d.refunds)) + lineRow("Cash in", money(d.cashIn)) + lineRow("Cash out", "− " + money(d.cashOut)) + lineRow("Expected cash", money(d.expected), "total") + (closed ? lineRow("Counted cash", money(shift.counted)) + lineRow("Variance", money(shift.counted - d.expected)) : "")))}${panel("Shift actions", "Record drawer movements or reconcile counted cash", body(`<div class="row">${actions}</div><p class="muted" style="margin-top:12px">Cash movements require an amount and reason. Closing preserves the reconciled shift.</p>`))}</div>${panel(
       "Cash movement history",
       "Current shift · opening float and payments shown in reconciliation",
       table(
@@ -625,17 +596,6 @@ export function mountSalesReports(
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => ($("toast").hidden = true), 3000);
   }
-  function download(rows, name) {
-    const url = URL.createObjectURL(
-        new Blob([reportCsv(rows)], { type: "text/csv;charset=utf-8" }),
-      ),
-      anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = name;
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast("Report exported");
-  }
   function printReport() {
     if (!report.valid && ui.tab < 4)
       throw new Error("Select a valid date range.");
@@ -707,17 +667,6 @@ export function mountSalesReports(
     }
     if (key === "daily-closing") {
       onClosing?.();
-      return;
-    }
-    if (key === "export") {
-      download(
-        reportExportRows(getState(), ui, ui.tab, ui),
-        `Eromart_${reportTabs[ui.tab].replace(/[^a-z0-9]+/gi, "_")}_${ui.from || "current"}.csv`,
-      );
-      return;
-    }
-    if (key === "gst-export") {
-      download(reportGstRows(report), `Eromart_GST_${ui.from}_${ui.to}.csv`);
       return;
     }
     if (key === "preset") {

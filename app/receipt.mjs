@@ -7,6 +7,13 @@ const date = value => new Date(value).toLocaleString('en-IN', {dateStyle:'medium
 const text = value => '<bdi dir="auto">' + escape(value) + '</bdi>';
 const row = (label, value, className='') => '<div class="receipt-row '+className+'"><span>'+escape(label)+'</span><strong>'+value+'</strong></div>';
 
+export function receiptPrintConfig(state) {
+  const config=state.receiptSettings??{};
+  const quick=state.subscription?.plan==='quick-bill';
+  return {...config,gstin:state.gst?.gstin??config.gstin,fssai:config.fssai??state.gst?.fssai,
+    showPayments:config.showPayments??!quick,showFssai:config.showFssai??!quick};
+}
+
 export function receiptLogoMarkup(value) {
   const valid=typeof value==='string'&&value.length<=360000&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(value);
   return valid?'<img class="receipt-logo" src="'+value+'" alt="Business logo">':'';
@@ -35,7 +42,8 @@ export async function readReceiptLogo(file) {
 function header(config, title, id, createdAt, copy=false, referenceLabel='Receipt') {
   return '<article class="print-body receipt-sheet"><header class="receipt-business">'+receiptLogoMarkup(config.logo)+'<h2>'+text(config.name ?? 'Eromart POS')+'</h2>'+
     (config.address?'<p>'+text(config.address)+'</p>':'')+(config.gstin?'<p>GSTIN '+escape(config.gstin)+'</p>':'')+
-    (config.fssai?'<p>FSSAI '+escape(config.fssai)+'</p>':'')+'</header><div class="receipt-document"><h3>'+title+'</h3>'+
+    (config.showMobile&&config.mobile?'<p>Mobile '+text(config.mobile)+'</p>':'')+
+    (config.showFssai!==false&&config.fssai?'<p>FSSAI '+escape(config.fssai)+'</p>':'')+'</header><div class="receipt-document"><h3>'+title+'</h3>'+
     (copy?'<span>Copy</span>':'')+'</div><dl class="receipt-meta"><div><dt>'+referenceLabel+'</dt><dd>'+text(id)+'</dd></div>'+
     '<div><dt>Date</dt><dd>'+escape(date(createdAt))+'</dd></div>';
 }
@@ -81,11 +89,11 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
     '<p class="receipt-item-count">'+receipt.lines.length+(receipt.lines.length===1?' item':' items')+' · '+units+(units===1?' unit':' units')+'</p><section class="receipt-totals" aria-label="Bill totals">'+
     row('Subtotal',money(receipt.subtotal))+(receipt.discount?row('Discount','−'+money(receipt.discount)):'')+
     taxRows(receipt)+row('Total',money(receipt.total),'receipt-grand-total')+'</section>'+
-    '<section class="receipt-payments" aria-label="Payment"><h3>Payment</h3>'+payments.map(payment=>
+    (config.showPayments!==false?'<section class="receipt-payments" aria-label="Payment"><h3>Payment</h3>'+payments.map(payment=>
       row({Credit:'Charged to account',Advance:'Advance paid'}[payment.method] ?? payment.method,money(payment.amount))).join('')+
     (cash?row('Cash received',money(cash.amount+(receipt.change ?? 0)))+row('Change',money(receipt.change ?? 0)):'')+
     (receipt.method==='Credit'?row('Current outstanding',money(due)):'')+
-    (receipt.gateway?'<p class="receipt-reference">Payment reference '+text(receipt.gateway.paymentId)+'</p>':'')+'</section>'+
+    (receipt.gateway?'<p class="receipt-reference">Payment reference '+text(receipt.gateway.paymentId)+'</p>':'')+'</section>':'')+
     (refunded?'<p class="receipt-refunds">Refunds recorded '+money(refunded)+'<span>Original sale totals shown above</span></p>':'')+
     footer(config);
 }

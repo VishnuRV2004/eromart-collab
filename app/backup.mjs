@@ -1,6 +1,7 @@
 import {initialState} from './pos.mjs';
 import {defaultKitchen} from './kitchen.mjs';
 import {ensureDining} from './tables-model.mjs';
+import {purchaseOrderNumbers} from './purchase-numbers.mjs';
 
 const format='eromart-backup';
 
@@ -15,6 +16,7 @@ export function normalizeState(state) {
   state.kitchen ??= defaultKitchen();
   ensureDining(state);
   state.orders.forEach((order,index)=>{ order.number ??= index+1; });
+  purchaseOrderNumbers(state,{persist:true});
   return state;
 }
 

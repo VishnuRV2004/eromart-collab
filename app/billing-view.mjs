@@ -1,13 +1,14 @@
 import theme from "./billing-theme.mjs";
 import {receiptWhatsapp,whatsappPhone} from "./sharing.mjs";
-import { amount, modes, tenders, customerDue, confirmPreparation, updateShift } from "./pos.mjs";
-import { billingSessionSummary } from "./closing.mjs";
+import { amount, modes, tenders, customerDue, confirmPreparation } from "./pos.mjs";
 import { categoryNames } from "./categories.mjs";
 import { listPhotoIds, loadVisiblePhotos, starterPhoto } from "./photos.mjs";
 import { mainKitchen, stockedDish } from "./kitchen.mjs";
 import { removeCombo } from "./combos.mjs";
 import {
   billingMoney,
+  billingPaymentRows,
+  billingSplit,
   billingProducts,
   billingOrder,
   newBillingOrder,
@@ -110,14 +111,12 @@ export function mountBilling(host, ctx) {
     toastTimer,
     dialogReturn,
     submitAction,
-    priceClickFocus,
+    amountClickFocus,
     priceScrollFrame,
     paymentMethod = "Cash",
-    creditCustomerId = "",
     paymentTotal;
   const $ = (id) => root.getElementById(id),
     state = () => ctx.getState(),
-    activeShift = (source = state()) => source.shifts.find((shift) => !shift.closedAt),
     order = () => availableOrders().find((row) => row.id === selected);
   root.innerHTML = `<style>${theme}</style><div class="cashier${quick ? " quick-billing" : ""}"><main class="main" aria-label="Billing workspace" id="billing-main"></main></div><dialog id="billing-dialog" class="dialog-shell" aria-labelledby="billing-dialog-title"></dialog><div id="billing-toast" class="toast hidden" role="status"></div>`;
   const dialog = $("billing-dialog");
@@ -158,13 +157,11 @@ export function mountBilling(host, ctx) {
     );
   }
   function title(text, actions = "", layout = "") {
-    return `<header class="header ${layout}"><div class="grow"><h1>${E(text)}</h1></div><div class="header-actions">${actions}</div></header>`;
+    return `<header class="header ${layout}">${quick ? backButton() : ""}<div class="grow"><h1>${E(text)}</h1></div><div class="header-actions">${actions}</div></header>`;
   }
   const navigationButton = () =>
     B(I("menu"), "navigation", "navlaunch", "", 'aria-label="Open navigation" aria-haspopup="dialog"');
-  const closeSessionButton = () => quick
-    ? B("Close session", "close-session", "", "", 'aria-haspopup="dialog"')
-    : "";
+  const backButton = () => B(I("back"), "back", "quick-back", "", 'aria-label="Back" title="Back"');
   const historyButton = () => quick ? B("History", "history") : "";
   function resetOrderScreen() {
     Object.assign(ui, {
@@ -205,8 +202,7 @@ export function mountBilling(host, ctx) {
       ui.screen !== "receipt"
     )
       ui.screen = "bill";
-    if (quick && !activeShift()) $("billing-main").innerHTML = title("Billing");
-    else if (ui.screen === "receipt" && currentReceipt()) renderReceipt();
+    if (ui.screen === "receipt" && currentReceipt()) renderReceipt();
     else if (ui.screen === "bill" && order()) renderBill();
     else {
       ui.screen = "order";
@@ -254,7 +250,7 @@ export function mountBilling(host, ctx) {
     const location = o?.location ?? ctx.getLocation?.() ?? mainKitchen;
     const newBill = B(I("plus") + " New bill", "new", "primary");
     const navigation = quick
-      ? navigationButton() + `<div class="quick-header-controls">${historyButton()}${closeSessionButton()}${newBill}</div>`
+      ? navigationButton() + `<div class="quick-header-controls">${historyButton()}${newBill}</div>`
       : navigationButton() +
         B(I("tables") + " Tables", "navigate", "wide", "Floor") +
         B(I("kitchen") + " Kitchen", "navigate", "wide", "Kitchen") + newBill;
@@ -288,7 +284,7 @@ export function mountBilling(host, ctx) {
         )
         .join("")}</div></div>` +
       `<div class="workspace ${ui.mobileCart ? "cartopen" : ""}"><section class="menu" aria-label="Product catalogue"><div class="menutop"><div class="row"><div class="search">${I("search")}<input id="billing-search" type="search" aria-label="Search menu" placeholder="${quick ? "Search products" : "Name, code or barcode"}" value="${E(ui.query)}"></div>${B(ui.view === "grid" ? "List" : "Photos", "view", "", "", 'aria-label="Toggle menu view"')}<label class="row vegfilter"><input id="billing-veg" type="checkbox" style="width:16px;min-height:16px;accent-color:#193a6a" ${ui.vegOnly ? "checked" : ""}> Veg only</label></div><div class="cats" aria-label="Product categories">${categories.map((category) => B(E(category), "category", category === ui.category ? "active" : "", category, `aria-pressed="${category === ui.category}"`)).join("")}${!quick && s.combos?.some((row) => row.active) ? B("Meal combos", "category", ui.category === "Meal combos" ? "active" : "", "Meal combos") : ""}</div>${!quick && s.kitchen.locations.length > 1 ? `<label class="row note">Kitchen<select id="billing-location" aria-label="Kitchen" class="location" ${o?.lines.length || !canEdit ? "disabled" : ""}>${s.kitchen.locations.map((row) => `<option value="${E(row.id)}" ${row.id === location ? "selected" : ""}>${E(row.name)}</option>`).join("")}</select></label>` : ""}</div><div class="menu-scroll" id="menuScroll"><div id="billing-products" class="products ${ui.view === "list" ? "list" : ""}"></div></div></section>` +
-      `<section class="cart" aria-label="Current order"><div class="cart-head"><div class="row spread"><h2>Current order <span class="itemcount">${count(o)} items</span></h2>${badge(o?.table ? "Table " + tableName(o.table) : "Bill " + (o?.number ?? 1))}</div><div class="row spread cartmeta"><small>${E(activeMode)}${o?.mode === "Dine-in" ? " · " + (o.billingEntry === "order" ? "Take order" : "Direct billing") : ""}${o?.table ? " · " + (o.guests ?? 1) + " guests · " + E(o.server || "Counter staff") : ""}${o?.external ? " · " + E(o.external.reference || o.external.source) : ""}</small>${o?.table ? B("Change", "change-table", "textbtn", "", "" + (!canEdit ? "disabled" : "")) : ""}</div><div class="customer row spread"><div class="grow"><strong>${E(customer?.name || "Walk-in customer")}</strong>${customer?.phone ? " <small>" + E(customer.phone) + "</small>" : ""}</div>${B(customer ? "Edit" : "Add customer", "customer", "", "", canEdit ? "" : "disabled")}</div></div><div class="cart-columns"><span>Item</span><span>Qty</span><span>Amount</span></div><div class="cart-items" id="cartItems">${o?.lines.length ? o.lines.map(lineHTML).join("") : `<div class="empty">${I("cart")}<strong>No items yet</strong></div>`}</div><div class="cart-foot"><div class="row spread carttools">${B(o?.note ? "Edit note" : "+ Note", "note", "textbtn", "", "" + (!canEdit ? "disabled" : ""))}${B(o?.discount ? "Edit discount" : "+ Discount", "discount", "textbtn", "", "" + (!canEdit || !o?.lines.length ? "disabled" : ""))}${B(quick ? "Clear items" : "Clear unsent", "clear", "textbtn danger", "", "" + (!canEdit || !o?.lines.some((line) => line.qty > protectedBillingQty(line)) ? "disabled" : ""))}</div>${o?.note ? `<div class="note-preview">${E(o.note)}</div>` : ""}<div class="row spread subtotals"><span>Subtotal <strong id="billing-subtotal">${M(t.subtotal)}</strong></span><span>${B("Tax (" + E(rate) + (rate === "Item rates" ? "" : "%") + ")", "tax", "textbtn", "", "" + (!canEdit || !o?.lines.length ? "disabled" : ""))} <strong id="billing-tax">${M(t.tax)}</strong></span></div><div class="row spread" id="billing-discount-line" ${t.discount?"":"hidden"}><span>Discount</span><strong id="billing-discount-value">−${M(t.discount??0)}</strong></div><div class="total row spread"><span>Total</span><strong id="billing-total">${M(t.total)}</strong></div>${o?.external ? `<p class="note">${o.external.prepaid ? "Prepaid order · record marketplace settlement." : "Customer order · prices and items are reserved."}</p>` : ""}${o?.gateway ? '<p class="note">Online payment pending · stock is reserved.</p>' : ""}<div class="actions billing-actions">${quick ? '' : B("Send KOT", "send", "kot-action", "", !pending || !canSend ? "disabled" : "") + B("Send &amp; print KOT", "send-print", "kot-action", "", !pending || !canSend ? "disabled" : "")}${B(o?.gateway ? "Resume payment" : o?.external?.prepaid ? "Record settlement" : o?.mode === "Dine-in" ? I("print") + " Print bill" : quick ? "Complete bill" : "Take payment", o?.gateway || o?.external?.prepaid ? "legacy-payment" : o?.mode === "Dine-in" ? "issue" : "payment", "primary", "", "" + (!o?.lines.length ? "disabled" : ""))}</div>${!quick && needsPreparation(o) ? B("Confirm preparation", "prepare", "textbtn") : ""}</div></section><div class="mobilebar">${mobileActions}</div></div>`;
+      `<section class="cart" aria-label="Current order"><div class="cart-head"><div class="row spread"><h2>Current order <span class="itemcount">${count(o)} items</span></h2>${badge(o?.table ? "Table " + tableName(o.table) : "Bill " + (o?.number ?? 1))}</div><div class="row spread cartmeta"><small>${E(activeMode)}${o?.mode === "Dine-in" ? " · " + (o.billingEntry === "order" ? "Take order" : "Direct billing") : ""}${o?.table ? " · " + (o.guests ?? 1) + " guests · " + E(o.server || "Counter staff") : ""}${o?.external ? " · " + E(o.external.reference || o.external.source) : ""}</small>${o?.table ? B("Change", "change-table", "textbtn", "", "" + (!canEdit ? "disabled" : "")) : ""}</div><div class="customer row spread"><div class="grow"><strong>${E(customer?.name || "Walk-in customer")}</strong>${customer?.phone ? " <small>" + E(customer.phone) + "</small>" : ""}</div>${B(customer ? "Edit" : "Add customer", "customer", "", "", canEdit ? "" : "disabled")}</div></div><div class="cart-columns"><span>${quick ? 'Product' : 'Item'}</span><span>Qty</span>${quick ? '<span>Rate</span>' : ''}<span>Amount</span></div><div class="cart-items" id="cartItems">${o?.lines.length ? o.lines.map(lineHTML).join("") : `<div class="empty">${I("cart")}<strong>No items yet</strong></div>`}</div><div class="cart-foot"><div class="row spread carttools">${B(o?.note ? "Edit note" : "+ Note", "note", "textbtn", "", "" + (!canEdit ? "disabled" : ""))}${B(o?.discount ? "Edit discount" : "+ Discount", "discount", "textbtn", "", "" + (!canEdit || !o?.lines.length ? "disabled" : ""))}${B(quick ? "Clear items" : "Clear unsent", "clear", "textbtn danger", "", "" + (!canEdit || !o?.lines.some((line) => line.qty > protectedBillingQty(line)) ? "disabled" : ""))}</div>${o?.note ? `<div class="note-preview">${E(o.note)}</div>` : ""}<div class="row spread subtotals"><span>Subtotal <strong id="billing-subtotal">${M(t.subtotal)}</strong></span><span>${B("Tax (" + E(rate) + (rate === "Item rates" ? "" : "%") + ")", "tax", "textbtn", "", "" + (!canEdit || !o?.lines.length ? "disabled" : ""))} <strong id="billing-tax">${M(t.tax)}</strong></span></div><div class="row spread" id="billing-discount-line" ${t.discount?"":"hidden"}><span>Discount</span><strong id="billing-discount-value">−${M(t.discount??0)}</strong></div><div class="total row spread"><span>Total</span><strong id="billing-total">${M(t.total)}</strong></div>${o?.external ? `<p class="note">${o.external.prepaid ? "Prepaid order · record marketplace settlement." : "Customer order · prices and items are reserved."}</p>` : ""}${o?.gateway ? '<p class="note">Online payment pending · stock is reserved.</p>' : ""}<div class="actions billing-actions">${quick ? '' : B("Send KOT", "send", "kot-action", "", !pending || !canSend ? "disabled" : "") + B("Send &amp; print KOT", "send-print", "kot-action", "", !pending || !canSend ? "disabled" : "")}${B(o?.gateway ? "Resume payment" : o?.external?.prepaid ? "Record settlement" : o?.mode === "Dine-in" ? I("print") + " Print bill" : quick ? "Complete bill" : "Take payment", o?.gateway || o?.external?.prepaid ? "legacy-payment" : o?.mode === "Dine-in" ? "issue" : "payment", "primary", "", "" + (!o?.lines.length ? "disabled" : ""))}</div>${!quick && needsPreparation(o) ? B("Confirm preparation", "prepare", "textbtn") : ""}</div></section><div class="mobilebar">${mobileActions}</div></div>`;
     renderProducts();
   }
   function tableName(id) {
@@ -363,28 +359,28 @@ export function mountBilling(host, ctx) {
     loadPhotos();
   }
   function lineHTML(line) {
-    const o = order(),
-      product = state().menu.find(
-        (row) => row.id === (line.productId ?? line.id),
-      ),
-      available = product ? billingAvailability(state(), product, o) : 0;
-    const canEdit = editable(o),
-      status = [
-        line.sent ? line.sent + " sent" : "",
-        line.qty > line.sent ? line.qty - line.sent + " new" : "",
-      ]
-        .filter(Boolean)
-        .join(" · ");
-    const priceEditable = quick && canEdit && !line.comboGroup && !protectedBillingQty(line);
-    const lineAmount = priceEditable
-      ? `<div class="amount"><label class="price-edit"><span aria-hidden="true">₹</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" data-price="${E(line.id)}" value="${(line.price/100).toFixed(2)}" aria-label="Unit price for ${E(line.name)} (₹)"></label>${line.qty>1?`<small data-line-amount aria-label="Line total">${M(line.qty*line.price)}</small>`:""}</div>`
-      : `<span class="amount">${M(line.qty*line.price)}</span>`;
-    return `<div class="line orderline"><div class="grow"><div class="name">${E(line.name)}</div><div class="line-meta"><small>${priceEditable ? E(status) : M(line.price) + (status ? " · " + E(status) : "")}</small>${B(line.note ? "Edit note" : "+ Note", "item-note", "link", line.id, `aria-label="Note for ${E(line.name)}" ${canEdit ? "" : "disabled"}`)}${line.sent ? B("Cancel sent", "cancel-sent", "link danger", line.id, canEdit ? "" : "disabled") : line.comboGroup && o.lines.find((row) => row.comboGroup === line.comboGroup) === line ? B("Remove meal", "remove-combo", "link danger", line.comboGroup, canEdit ? "" : "disabled") : ""}</div>${line.note || line.comboName ? `<div class="note-preview muted">${E(line.note || line.comboName)}</div>` : ""}</div>${line.comboGroup ? `<div class="qty locked">Qty ${line.qty}</div>` : `<div class="qty">${B("−", "decrease", "", line.id, `aria-label="Decrease ${E(line.name)}" ${!canEdit || line.qty <= protectedBillingQty(line) ? "disabled" : ""}`)}<span>${line.qty}</span>${B("+", "increase", "", line.id, `aria-label="Increase ${E(line.name)}" ${!canEdit || !product?.active || available === 0 ? "disabled" : ""}`)}</div>`}${lineAmount}</div>`;
+    const o = order();
+    const product = state().menu.find(row => row.id === (line.productId ?? line.id));
+    const available = product ? billingAvailability(state(), product, o) : 0;
+    const canEdit = editable(o);
+    const quantity = line.comboGroup ? `<div class="qty locked">Qty ${line.qty}</div>` : `<div class="qty">${B("−", "decrease", "", line.id, `aria-label="Decrease ${E(line.name)}" ${!canEdit || line.qty <= protectedBillingQty(line) ? "disabled" : ""}`)}<span>${line.qty}</span>${B("+", "increase", "", line.id, `aria-label="Increase ${E(line.name)}" ${!canEdit || !product?.active || available === 0 ? "disabled" : ""}`)}</div>`;
+    if (quick) {
+      const priceEditable = canEdit && !line.comboGroup && !protectedBillingQty(line);
+      const rate = priceEditable
+        ? `<label class="price-edit"><span aria-hidden="true">₹</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" data-price="${E(line.id)}" value="${(line.price / 100).toFixed(2)}" aria-label="Unit price for ${E(line.name)} (₹)"></label>`
+        : `<span>${M(line.price)}</span>`;
+      return `<div class="line orderline"><div class="name">${E(line.name)}</div>${quantity}<div class="rate">${rate}</div><span class="amount" data-line-amount>${M(line.qty * line.price)}</span></div>`;
+    }
+    const status = [
+      line.sent ? line.sent + " sent" : "",
+      line.qty > line.sent ? line.qty - line.sent + " new" : "",
+    ].filter(Boolean).join(" · ");
+    return `<div class="line orderline"><div class="grow"><div class="name">${E(line.name)}</div><div class="line-meta"><small>${M(line.price) + (status ? " · " + E(status) : "")}</small>${B(line.note ? "Edit note" : "+ Note", "item-note", "link", line.id, `aria-label="Note for ${E(line.name)}" ${canEdit ? "" : "disabled"}`)}${line.sent ? B("Cancel sent", "cancel-sent", "link danger", line.id, canEdit ? "" : "disabled") : line.comboGroup && o.lines.find((row) => row.comboGroup === line.comboGroup) === line ? B("Remove meal", "remove-combo", "link danger", line.comboGroup, canEdit ? "" : "disabled") : ""}</div>${line.note || line.comboName ? `<div class="note-preview muted">${E(line.note || line.comboName)}</div>` : ""}</div>${quantity}<span class="amount">${M(line.qty * line.price)}</span></div>`;
   }
   function refreshPriceTotals(bill, control) {
     const line = bill.lines.find(row => row.id === control.dataset.price);
     const totals = amount(bill, state().taxBasisPoints);
-    const lineAmount = control.closest(".amount").querySelector("[data-line-amount]");
+    const lineAmount = control.closest(".orderline").querySelector("[data-line-amount]");
     if (lineAmount) lineAmount.textContent = M(line.qty * line.price);
     $("billing-subtotal").textContent = M(totals.subtotal);
     $("billing-tax").textContent = M(totals.tax);
@@ -440,7 +436,7 @@ export function mountBilling(host, ctx) {
     $("billing-main").innerHTML =
       title(
         r.method === "Credit" ? "Credit recorded" : "Payment complete",
-        (quick ? navigationButton() + historyButton() : B("Receipts", "navigate", "", "Receipts")) + closeSessionButton(),
+        quick ? navigationButton() + historyButton() : B("Receipts", "navigate", "", "Receipts"),
       ) +
       `<div class="page"><div class="billlayout"><article class="billpaper">${billBody(r, true)}</article><aside class="panel stack">${badge(r.method === "Credit" ? "Customer account charged" : "Payment recorded", "green")}<h2>${M(r.total)}</h2>${r.table ? "<p>Table " + E(tableName(r.table)) + " is now marked Cleaning.</p>" : ""}${B(I("print") + " Print " + (r.method === "Credit" ? "credit" : "paid") + " receipt", "print-paid", "primary")}${B(r.table ? "Back to tables" : "New bill", r.table ? "navigate" : "new", "", r.table ? "Floor" : "")}${B(quick ? "View transactions" : "View receipts", "navigate", "", "Receipts")}${quick && ui.whatsappLink ? `<a class="link" href="${E(ui.whatsappLink)}" target="_blank" rel="noopener noreferrer">Open WhatsApp draft</a>` : ''}</aside></div></div>`;
   }
@@ -464,73 +460,6 @@ export function mountBilling(host, ctx) {
       (!checkout && dialog.querySelector("input,select,textarea")) ||
       dialog.querySelector("button")
     )?.focus();
-  }
-  function openSession() {
-    const shift = activeShift();
-    if (shift) {
-      modal(
-        "Opening cash",
-        `<p>Session started ${E(date(shift.openedAt))}</p><div class="total row spread"><span>Opening cash float</span><strong>${M(shift.opening)}</strong></div>`,
-        null,
-        undefined,
-        B("Resume billing", "close", "primary"),
-      );
-      return;
-    }
-    modal(
-      "Opening cash",
-      '<p>Enter the starting cash float for this register.</p>' +
-        field("Opening cash (₹)", input("opening", "", "number", 'min="0" step="0.01" inputmode="decimal" required placeholder="0.00"')),
-      (data) => commit((next) => updateShift(next, "open", billingMoney(data.get("opening")))),
-      "Start session",
-    );
-  }
-  function reviewSession() {
-    const shift = activeShift();
-    if (!shift) return;
-    const summary = billingSessionSummary(state(), shift);
-    const row = (label, value) => `<div class="row spread"><span>${label}</span><strong>${M(value)}</strong></div>`;
-    const cashCount = summary.openBills
-      ? '<p>Complete or clear all open bills before closing the register.</p>'
-      : field("Actual cash count (₹)", input("counted", "", "number", 'id="billing-counted" min="0" step="0.01" inputmode="decimal" required')) +
-        '<small id="billing-cash-difference" role="status">Enter the total cash physically in the drawer.</small>';
-    modal(
-      "Register closeout",
-      `<p>Session started ${E(date(shift.openedAt))}</p><div class="stack">` +
-        row("Opening cash float", summary.opening) +
-        row("Cash payments received", summary.cashCollected) +
-        (summary.cashReturned ? row("Cash refunds and reversals", -summary.cashReturned) : "") +
-        (summary.cashMovements ? row("Cash drawer adjustments", summary.cashMovements) : "") +
-        row("Net UPI receipts", summary.upi) +
-        row("Net card receipts", summary.card) +
-        row("Net payments received", summary.totalPayments) +
-        '</div><div class="total">' + row("Expected drawer balance", summary.expected) + '</div>' + cashCount,
-      (data) => {
-        const counted = billingMoney(data.get("counted"));
-        commit((next) => {
-          const current = activeShift(next);
-          if (!current || JSON.stringify(billingSessionSummary(next, current)) !== JSON.stringify(summary))
-            throw new Error("Session totals changed. Open the closing summary again.");
-          updateShift(next, "close", counted);
-        });
-        select(null);
-        resetOrderScreen();
-        return () => ctx.onSessionClosed?.();
-      },
-      "Confirm closeout",
-      summary.openBills ? B("Back to billing", "close") : undefined,
-    );
-    const counted = $("billing-counted");
-    if (counted) counted.oninput = () => {
-      const message = $("billing-cash-difference");
-      try {
-        const difference = billingMoney(counted.value) - summary.expected;
-        message.textContent = difference === 0 ? "Cash count matches the expected balance."
-          : difference < 0 ? "Cash shortage of " + M(-difference) : "Cash overage of " + M(difference);
-      } catch {
-        message.textContent = "Enter the total cash physically in the drawer.";
-      }
-    };
   }
   function confirm(title, text, handler) {
     modal(
@@ -617,8 +546,6 @@ export function mountBilling(host, ctx) {
       invalidPrice.focus();
       throw new Error("Enter a valid unit price before completing the bill.");
     }
-    const shiftId = quick ? activeShift()?.id : undefined;
-    if (quick && !shiftId) throw new Error("Start a billing session before taking payment.");
     if (o.gateway || o.external?.prepaid) {
       ctx.onLegacyAction?.("payment");
       return;
@@ -634,31 +561,31 @@ export function mountBilling(host, ctx) {
       customerForm();
       return;
     }
-    paymentMethod = "Cash";
-    creditCustomerId = customer?.id ?? "";
+    paymentMethod = quick ? "" : "Cash";
     paymentTotal = totals(o).total;
-    const methods = [...tenders, "Split", ...(!o.external && (quick || customer) ? ["Credit"] : [])];
+    const methods = [...tenders, "Split", ...(!o.external && customer ? ["Credit"] : [])];
+    const controls = quick
+      ? quickPaymentFields(customer, o.customerPhone)
+      : `<label>Payment method</label><div class="methods">${methods.map(name => B(E(name), "method", "", name)).join("")}</div><div id="billing-payfields"></div>${state().sync?.paymentMode && paymentTotal >= 100 ? B("Online payment link", "online-payment", "textbtn") : ""}`;
     modal(
       quick ? "Complete bill" : o.mode === "Dine-in" ? "Record payment" : "Take payment",
-      `<div class="total row spread"><span>Amount due</span><strong>${M(paymentTotal)}</strong></div><label>Payment method</label><div class="methods">${methods.map((name) => B(quick && name === "Split" ? "Split payment" : E(name), "method", name === paymentMethod ? "active" : "", name, `aria-pressed="${name === paymentMethod}"`)).join("")}</div><div id="billing-payfields"></div>${quick ? field("WhatsApp number (optional)", input("whatsapp",o.customerPhone??customer?.phone??"","tel",'maxlength="30" autocomplete="off"')) : ''}${!quick && state().sync?.paymentMode && paymentTotal >= 100 ? B("Online payment link", "online-payment", "textbtn") : ""}`,
+      `<div class="total row spread"><span>Amount due</span><strong>${M(paymentTotal)}</strong></div>${controls}`,
       (data, delivery) => {
+        if (quick && !paymentMethod) throw new Error("Choose a payment method.");
         const phone = delivery === 'whatsapp' ? whatsappPhone(data.get('whatsapp')) : undefined;
-        const receipt = commit((next) => {
-          if (quick && activeShift(next)?.id !== shiftId)
-            throw new Error("This billing session changed. Open a new payment review.");
-          return payBillingOrder(next, o.id, {
-            method: paymentMethod,
-            creditCustomerId: quick && paymentMethod === "Credit" ? data.get("creditCustomer") : undefined,
-            received: data.get("received"),
-            split: {
-              Cash: data.get("split-Cash"),
-              UPI: data.get("split-UPI"),
-              Card: data.get("split-Card"),
-            },
-            reference: data.get("reference"),
-            expectedTotal: paymentTotal,
-          });
-        });
+        const receipt = commit(next => payBillingOrder(next, o.id, {
+          method: paymentMethod,
+          creditCustomerId: quick && paymentMethod === "Credit" ? data.get("creditCustomer") : undefined,
+          paymentAmounts: quick ? Object.fromEntries([...tenders, "Credit"].map(name => [name, data.get("payment-" + name)])) : undefined,
+          received: data.get("received"),
+          split: {
+            Cash: data.get("split-Cash"),
+            UPI: data.get("split-UPI"),
+            Card: data.get("split-Card"),
+          },
+          reference: data.get("reference"),
+          expectedTotal: paymentTotal,
+        }));
         select(null);
         if (quick && delivery !== 'whatsapp') resetOrderScreen();
         else {
@@ -686,10 +613,100 @@ export function mountBilling(host, ctx) {
       </div>` : undefined,
       quick,
     );
-    paymentFields();
+    if (quick) updateQuickPayment();
+    else paymentFields();
   }
   function enablePayment(enabled) {
     for(const button of dialog.querySelectorAll('#billing-submit, [data-payment-submit]'))button.disabled=!enabled;
+  }
+  function quickPaymentFields(customer, phone) {
+    const rows = [...tenders, "Credit"].map(name => `
+      <div class="payment-row">
+        <label class="payment-choice" for="quick-payment-${name}">${name}</label>
+        <label class="payment-entry"><span aria-hidden="true">₹</span>
+          ${input("payment-" + name, "", "text", `id="quick-payment-${name}" data-quick-amount="${name}" aria-label="${name} amount (₹)" inputmode="decimal" autocomplete="off"`)}
+        </label>
+      </div>`).join("");
+    const accounts = state().customers.map(row =>
+      `<option value="${E(row.id)}" ${row.id === customer?.id ? "selected" : ""}>${E(row.name + (row.phone ? " · " + row.phone : ""))}</option>`
+    ).join("");
+    return `<fieldset class="payment-rows" id="quick-payment-rows"><legend>Payment method</legend>${rows}</fieldset>
+      <div id="quick-payment-status" class="payment-feedback" aria-live="polite" hidden></div>
+      <div id="quick-credit-fields" class="quick-credit-fields" hidden>
+        ${field("Registered customer", `<select name="creditCustomer" id="credit-customer" disabled required><option value="">Choose a registered customer</option>${accounts}</select>`)}
+        <small id="credit-summary" aria-live="polite"></small>
+      </div>
+      ${field("WhatsApp number (optional)", input("whatsapp", phone ?? customer?.phone ?? "", "tel", 'maxlength="30" autocomplete="off"'))}`;
+  }
+  function selectQuickPayment(method) {
+    const entry = dialog.querySelector(`[data-quick-amount="${method}"]`);
+    if (entry.dataset.entered && paymentMethod) return;
+    const account = $("credit-customer");
+    if (paymentMethod === "Credit" || method === "Credit") {
+      const customerId = method === "Credit" ? account.value : order()?.customerId;
+      const phone = state().customers.find(row => row.id === customerId)?.phone;
+      dialog.querySelector("[name=whatsapp]").value = phone ?? "";
+    }
+    const exclusive = !paymentMethod || method === "Credit" || paymentMethod === "Credit";
+    let remaining = paymentTotal;
+    if (!exclusive) {
+      try {
+        remaining -= billingSplit(quickPaymentAmounts()).reduce((sum, row) => sum + row.amount, 0);
+      } catch { remaining = 0; }
+    }
+    if (exclusive) {
+      for (const field of dialog.querySelectorAll("[data-quick-amount]")) {
+        field.value = "";
+        delete field.dataset.entered;
+      }
+    }
+    paymentMethod = method;
+    entry.dataset.entered = "true";
+    entry.value = (Math.max(0, remaining) / 100).toFixed(2);
+    $("quick-credit-fields").hidden = account.disabled = method !== "Credit";
+    $("billing-error").textContent = "";
+    updateQuickPayment();
+  }
+  function quickPaymentAmounts() {
+    return Object.fromEntries([...dialog.querySelectorAll("[data-quick-amount]")].map(entry => [entry.dataset.quickAmount, entry.value]));
+  }
+  function updateQuickPayment() {
+    if (!paymentMethod) {
+      enablePayment(false);
+      return;
+    }
+    const feedback = $("quick-payment-status");
+    let paid, validAmount = false, isCash = false;
+    try {
+      const amounts = quickPaymentAmounts();
+      const payments = billingSplit(amounts);
+      paid = payments.reduce((sum, row) => sum + row.amount, 0) + billingMoney(amounts.Credit || "0");
+      isCash = payments.length === 1 && payments[0].method === "Cash";
+      billingPaymentRows(amounts, paymentTotal);
+      validAmount = true;
+    } catch {}
+    const difference = paid === undefined ? undefined : paid - paymentTotal;
+    feedback.hidden = false;
+    feedback.classList.toggle("error", !validAmount);
+    feedback.textContent = difference === undefined
+      ? "Enter an amount with up to two decimal places."
+      : difference < 0 ? "Remaining " + M(-difference)
+      : difference === 0 ? "Payments match the total."
+      : isCash ? "Change to return " + M(difference)
+      : "Payments exceed the total by " + M(difference) + ".";
+
+    if (paymentMethod !== "Credit") {
+      enablePayment(validAmount);
+      return;
+    }
+    const customer = state().customers.find(row => row.id === $("credit-customer").value);
+    const available = customer ? Math.max(0, customer.limit - customerDue(state(), customer.id)) : 0;
+    const approved = Boolean(customer && paymentTotal > 0 && paymentTotal <= available);
+    $("credit-summary").textContent = !customer ? "Choose a registered customer."
+      : !customer.limit ? "Set a credit limit in Customers before charging this account."
+      : paymentTotal <= 0 ? "The bill must have a balance to charge."
+      : (approved ? "Available credit " : "This bill exceeds the available credit of ") + M(available);
+    enablePayment(validAmount && approved);
   }
   function paymentFields() {
     const due = paymentTotal;
@@ -699,7 +716,7 @@ export function mountBilling(host, ctx) {
             "Amount received (₹)",
             input(
               "received",
-              quick ? (due/100).toFixed(2) : "",
+              "",
               "number",
               'id="cash" min="0" step="0.01" inputmode="decimal" required placeholder="Enter amount"',
             ),
@@ -719,10 +736,7 @@ export function mountBilling(host, ctx) {
         : paymentMethod === "Split"
           ? `<div class="stack">${tenders.map((name) => field(name + " (₹)", input("split-" + name, "0", "number", 'min="0" step="0.01" inputmode="decimal"'))).join("")}<div class="row spread"><span>Remaining</span><strong id="split-remaining">${M(due)}</strong></div><small id="split-status" role="status"></small></div>`
           : paymentMethod === "Credit"
-            ? quick
-              ? field("Registered customer", `<select name="creditCustomer" id="credit-customer" required><option value="">Choose a registered customer</option>${state().customers.map(row=>`<option value="${E(row.id)}" ${row.id===creditCustomerId?"selected":""}>${E(row.name+(row.phone?" · "+row.phone:""))}</option>`).join("")}</select>`) +
-                '<div class="cash-summary" id="credit-summary" role="status"></div>'
-              : `<p>${E(state().customers.find((row) => row.id === order()?.customerId)?.name)} · Available credit ${M(Math.max(0, (state().customers.find((row) => row.id === order()?.customerId)?.limit ?? 0) - customerDue(state(), order()?.customerId)))}</p>`
+            ? `<p>${E(state().customers.find((row) => row.id === order()?.customerId)?.name)} · Available credit ${M(Math.max(0, (state().customers.find((row) => row.id === order()?.customerId)?.limit ?? 0) - customerDue(state(), order()?.customerId)))}</p>`
             : field(
                 "Transaction reference (optional)",
                 input(
@@ -743,8 +757,7 @@ export function mountBilling(host, ctx) {
       },
     );
     $("billing-error").textContent = "";
-    if(quick)paymentInput();
-    if (!quick) dialog.querySelector("#billing-payfields input")?.focus();
+    dialog.querySelector("#billing-payfields input")?.focus();
   }
   function paymentInput() {
     if (!dialog.open || !$("billing-payfields")) return;
@@ -769,15 +782,6 @@ export function mountBilling(host, ctx) {
       $("cashstatus").className =
         valid && diff < 0 ? "error" : valid ? "cash-ok" : "";
       enablePayment(valid && diff >= 0);
-    } else if (quick && paymentMethod === "Credit") {
-      const customer = state().customers.find(row => row.id === $("credit-customer").value);
-      const outstanding = customer ? customerDue(state(), customer.id) : 0;
-      const available = Math.max(0, (customer?.limit ?? 0) - outstanding);
-      const allowed = Boolean(customer && paymentTotal > 0 && paymentTotal <= available);
-      $("credit-summary").innerHTML = customer
-        ? `<div class="row spread"><span>Available credit</span><strong>${M(available)}</strong></div><small>${allowed ? "The bill will be added to this account." : !customer.limit ? "Set a credit limit in Customers before charging this account." : paymentTotal <= 0 ? "The bill must have a balance to charge." : "This bill exceeds the available credit."}</small>`
-        : "Choose a registered customer. Credit limits are managed in Customers.";
-      enablePayment(allowed);
     } else if (paymentMethod === "Split") {
       const remainingOutput = $("split-remaining");
       const status = $("split-status");
@@ -805,11 +809,11 @@ export function mountBilling(host, ctx) {
       case "close":
         closeModal();
         return;
-      case "close-session":
-        reviewSession();
-        return;
       case "history":
         ctx.onHistory?.();
+        return;
+      case "back":
+        ctx.onBack?.();
         return;
       case "new": {
         const created = commit((next) =>
@@ -1028,10 +1032,6 @@ export function mountBilling(host, ctx) {
         payment();
         return;
       case "method":
-        if (quick && (id === "Credit" || paymentMethod === "Credit")) {
-          const customer = state().customers.find(row=>row.id===(id==="Credit"?creditCustomerId:order()?.customerId));
-          dialog.querySelector("[name=whatsapp]").value = customer?.phone ?? "";
-        }
         paymentMethod = id;
         paymentFields();
         return;
@@ -1120,16 +1120,20 @@ export function mountBilling(host, ctx) {
       event.target.select();
       keepPriceVisible();
     }
+    if (event.target.matches("[data-quick-amount]")) {
+      selectQuickPayment(event.target.dataset.quickAmount);
+      event.target.select();
+    }
   });
   window.addEventListener("resize", keepPriceVisible);
   window.visualViewport?.addEventListener("resize", keepPriceVisible);
   root.addEventListener("pointerdown", (event) => {
-    priceClickFocus = event.target.matches("[data-price]") && root.activeElement !== event.target
+    amountClickFocus = event.target.matches("[data-price], [data-quick-amount]") && root.activeElement !== event.target
       ? event.target : null;
   });
   root.addEventListener("click", (event) => {
-    if (event.target === priceClickFocus) event.target.select();
-    priceClickFocus = null;
+    if (event.target === amountClickFocus) event.target.select();
+    amountClickFocus = null;
     const button = event.target.closest("[data-billing]");
     if (!button || button.disabled) return;
     event.preventDefault();
@@ -1172,13 +1176,13 @@ export function mountBilling(host, ctx) {
       renderProducts();
     }
     if (event.target.closest("#billing-payfields")) paymentInput();
+    if (event.target.matches("[data-quick-amount]")) updateQuickPayment();
   });
   root.addEventListener("change", (event) => {
     if (event.target.matches("[data-price]")) updatePrice(event.target, true);
     if (event.target.id === "credit-customer") {
-      creditCustomerId = event.target.value;
-      dialog.querySelector("[name=whatsapp]").value = state().customers.find(row=>row.id===creditCustomerId)?.phone ?? "";
-      paymentInput();
+      dialog.querySelector("[name=whatsapp]").value = state().customers.find(row=>row.id===event.target.value)?.phone ?? "";
+      updateQuickPayment();
     }
     if (event.target.id === "billing-veg") {
       ui.vegOnly = event.target.checked;
@@ -1204,7 +1208,6 @@ export function mountBilling(host, ctx) {
     if (disposed || dialog.open) return;
     submitAction = undefined;
     dialogReturn?.isConnected && dialogReturn.focus({ preventScroll: true });
-    if (quick && !activeShift()) ctx.onNavigate?.("Overview");
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) {
@@ -1306,7 +1309,6 @@ export function mountBilling(host, ctx) {
   }
   if (order()) ctx.onSelect?.(selected);
   render();
-  if (quick && (ctx.showOpeningCash || !activeShift())) openSession();
   listPhotoIds()
     .then((ids) => {
       if (!disposed) {
