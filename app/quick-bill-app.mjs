@@ -1,5 +1,5 @@
 import {createQuickStore} from './quick-bill-store.mjs';
-import {createQuickRegister,escapeHtml} from './quick-bill-model.mjs';
+import {createQuickRegister,createSampleRegister,escapeHtml} from './quick-bill-model.mjs';
 import {authScreen,planCards,brand,button,iconButton} from './quick-bill-ui.mjs';
 
 const sessionKey='eromart.quick-bill.session';
@@ -32,7 +32,7 @@ export async function quickBillLogin(loadRegister) {
     const error=app.querySelector('.qb-form-error');
     if(error){error.hidden=false;error.textContent=message;}
   }
-  async function menu() {
+  async function sampleMenu() {
     const response=await fetch('/menu.json');
     if(!response.ok)throw Error('The product catalogue could not be loaded.');
     return response.json();
@@ -85,7 +85,7 @@ export async function quickBillLogin(loadRegister) {
         dialog.showModal();break;
       case 'choose-plan':dialog.close();authMode='create';showLogin();break;
       case 'close':dialog.close();break;
-      case 'demo':run(async()=>{const seed=createQuickRegister(await menu(),'The Daily Bake',{demo:true});await enter(await store.demo(seed));},control);break;
+      case 'demo':run(async()=>{const seed=createSampleRegister(await sampleMenu());await enter(await store.demo(seed));},control);break;
     }
   },{signal:events.signal});
   app.addEventListener('submit',event=>{
@@ -96,7 +96,7 @@ export async function quickBillLogin(loadRegister) {
       const data=new FormData(form);
       if(form.dataset.form==='signup') {
         const fields=Object.fromEntries(data);
-        const result=await store.createAccount(fields,createQuickRegister(await menu(),fields.business));
+        const result=await store.createAccount(fields,createQuickRegister(fields.business));
         await enter(result,true);
       }else{
         const result=await store.signIn(data.get('email'),data.get('password'));

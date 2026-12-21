@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {availablePlan,subscriptionPlans} from './app/plans.mjs';
-import {createQuickRegister} from './app/quick-bill-model.mjs';
+import {createQuickRegister,createSampleRegister} from './app/quick-bill-model.mjs';
 import {receiptLogoMarkup,saleReceipt} from './app/receipt.mjs';
 import {receiptWhatsapp,whatsappPhone} from './app/sharing.mjs';
 import {addBillingItem,newBillingOrder,payBillingOrder,setBillingPrice} from './app/billing-model.mjs';
@@ -10,12 +10,32 @@ import {collectCredit,paymentBalances,refundBill,saveCustomer,updateShift} from 
 import {editReceipt,receiptCsv} from './app/receipts-model.mjs';
 import {customerCreditRows,customerDirectory} from './app/customers-model.mjs';
 import {reportDay,reportExportRows} from './app/reports-model.mjs';
+import {productsSnapshot} from './app/products-model.mjs';
+import {projectStock} from './app/stock-model.mjs';
 
 const product={id:'p1',name:'Filter coffee',category:'Drinks',price:3500,active:true,stock:5};
 const logo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
 
+function registerWithProduct(){
+  const state=createQuickRegister('Test shop');
+  state.menu.push({...product});
+  return state;
+}
+
+test('new accounts have no products, categories, stock, customers, or sales',()=>{
+  const state=createQuickRegister('My shop');
+  const catalog=productsSnapshot(state);
+  assert.deepEqual(catalog.products,[]);
+  assert.deepEqual(catalog.categories,[]);
+  assert.deepEqual(catalog.combos,[]);
+  assert.deepEqual(projectStock(state).items,[]);
+  assert.deepEqual(customerDirectory(state),[]);
+  assert.deepEqual(state.receipts,[]);
+  assert.equal(state.receiptSettings.name,'My shop');
+});
+
 test('Quick bill credit requires an approved registered customer and reconciles across exports',()=>{
-  const state=createQuickRegister([product],'Test shop');
+  const state=registerWithProduct();
   const customer=saveCustomer(state,{name:'Arun Kumar',phone:'9876500199',limit:5000});
   const smaller=saveCustomer(state,{name:'Meena R',phone:'9876500200',limit:3400});
   const order=newBillingOrder(state);
@@ -51,7 +71,9 @@ test('Quick bill credit requires an approved registered customer and reconciles 
 });
 
 test('the sample shop opens with completed sales',()=>{
-  const state=createQuickRegister([product],'Sample shop',{demo:true});
+  const state=createSampleRegister([product]);
+  assert.equal(state.demoSeeded,true);
+  assert.equal(productsSnapshot(state).products.length,1);
   assert.equal(state.receipts.length,18);
   assert.equal(state.orders.length,0);
   assert.equal(product.stock,5);
@@ -65,7 +87,7 @@ test('only Quick bill enables the register workspaces and dedicated receipt prin
 });
 
 test('the original receipt renderer prints the saved logo and WhatsApp uses the saved receipt',()=>{
-  const state=createQuickRegister([product],'Test shop');
+  const state=registerWithProduct();
   state.receiptSettings.logo=logo;
   const order=newBillingOrder(state);
   addBillingItem(state,order.id,product.id);
@@ -81,7 +103,7 @@ test('the original receipt renderer prints the saved logo and WhatsApp uses the 
 });
 
 test('a billing session reconciles only its transactions and keeps digital payments out of the drawer',()=>{
-  const state=createQuickRegister([product],'Test shop');
+  const state=registerWithProduct();
   const sell=payment=>{
     const order=newBillingOrder(state);
     addBillingItem(state,order.id,product.id);
@@ -108,7 +130,7 @@ test('a billing session reconciles only its transactions and keeps digital payme
 });
 
 test('bill prices stay local to the sale and historical corrections keep the original record',()=>{
-  const state=createQuickRegister([product],'Test shop');
+  const state=registerWithProduct();
   updateShift(state,'open',10000);
   const order=newBillingOrder(state);
   addBillingItem(state,order.id,product.id);
