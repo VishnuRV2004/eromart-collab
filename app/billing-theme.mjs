@@ -87,7 +87,7 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
   .quick-billing .mobilebar {
     position: static;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     flex: none;
     gap: 8px;
   }
