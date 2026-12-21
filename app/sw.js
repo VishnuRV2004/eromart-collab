@@ -4,7 +4,7 @@ const files = ["/","/style.css","/app.mjs","/stock-view.mjs","/stock-theme.mjs",
 files.push('/receipts-view.mjs','/receipts-model.mjs','/receipts.css');
 files.push('/closing.mjs','/sharing.mjs','/combos.mjs','/counter-ui.mjs');
 files.push('/bakery.mjs','/bakery-ui.mjs','/online.mjs','/online-ui.mjs');
-const payrollCacheVersion=cacheName+'-payroll-v3-settings-v4-quick-bill-credit-v10';
+const payrollCacheVersion=cacheName+'-payroll-v3-settings-v4-quick-bill-credit-v11';
 files.push('/entry.mjs','/plans.mjs','/quick-bill-app.mjs','/quick-bill-model.mjs','/quick-bill-store.mjs','/quick-bill-ui.mjs','/quick-bill.css','/quick-bill-register.css','/eromart-official-logo.png');
 files.push('/settings-view.mjs','/settings-model.mjs','/settings.css');
 files.push('/payroll-view.mjs','/payroll-model.mjs','/payroll-ledger.mjs','/payroll.css');

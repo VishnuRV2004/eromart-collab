@@ -335,7 +335,7 @@ dialog:has(#rr-edit-form){width:min(680px,calc(100vw - 24px));max-width:680px}
 @container(max-width:500px){
   .receipts-workspace .rtitle{flex:1 1 100%}
   .receipts-workspace .rhead .rangebar{flex:1 1 100%}
-  .receipts-workspace .rhead .rangebar .filters{display:grid;width:100%;gap:8px}
+  .receipts-workspace .rhead .rangebar .filters{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:8px}
   .receipts-workspace .rhead .rangebar .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .receipts-workspace .rangebar .seg button{min-height:36px;padding-inline:4px}
   .receipts-workspace .datepair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}

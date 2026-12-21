@@ -7,6 +7,15 @@
   }
 }
 
+@media screen and (min-width:601px) {
+  body.quick-bill-register #app:not(.sidebar-retracted) .sidebar button[data-page="ReceiptPrinting"] .nav-text {
+    min-width:0;
+    text-align:start;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+}
+
 /* On phones, reuse the register navigation as a full-width dock. */
 @media screen and (max-width:600px) {
   body.quick-bill-register #app { display:block; }
