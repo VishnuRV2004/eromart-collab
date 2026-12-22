@@ -1,4 +1,5 @@
 const classic=new URL(location.href).searchParams.get('workspace')==='classic';
+let mobileStyles;
 
 function stylesheet(href) {
   return new Promise((resolve,reject)=>{
@@ -12,21 +13,36 @@ function stylesheet(href) {
 }
 
 async function openRegister(quickBill) {
-  await Promise.all(['/style.css','/products.css','/receipts.css','/dashboard.css'].map(stylesheet));
-  if(quickBill) {
-    await stylesheet('/quick-bill-register.css');
-    window.eromartQuickBill=quickBill;
-    quickBill.finish();
+  const loading=quickBill?document.createElement('div'):null;
+  if(loading){
+    loading.className='qb-register-loading';
+    loading.setAttribute('role','status');
+    loading.textContent='Opening your shop…';
+    document.body.append(loading);
+    document.querySelector('#app').setAttribute('aria-busy','true');
   }
-  await import('./app.mjs');
+  try{
+    await Promise.all(['/style.css','/products.css','/receipts.css','/dashboard.css'].map(stylesheet));
+    if(quickBill) {
+      await stylesheet('/quick-bill-register.css');
+      if(mobileStyles)document.head.append(mobileStyles);
+      window.eromartQuickBill=quickBill;
+    }
+    await import('./app.mjs');
+    quickBill?.finish();
+  }finally{
+    loading?.remove();
+    document.querySelector('#app').removeAttribute('aria-busy');
+  }
 }
 
 if(classic)await openRegister();
 else {
   const authStyles=await stylesheet('/quick-bill.css');
+  mobileStyles=await stylesheet('/quickbill-mobile.css');
   const {quickBillLogin}=await import('./quick-bill-app.mjs');
   await quickBillLogin(async context=>{
-    authStyles.remove();
     await openRegister(context);
+    authStyles.remove();
   });
 }

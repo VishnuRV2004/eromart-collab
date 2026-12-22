@@ -26,7 +26,7 @@ class WebAssets(private val assets: AssetManager) {
 
     private fun response(status: Int, type: String, body: ByteArray) = WebResourceResponse(
         type,
-        if (type.startsWith("image/")) null else "utf-8",
+        if (type.startsWith("image/") || type.startsWith("font/")) null else "utf-8",
         status,
         if (status == 200) "OK" else "Not Found",
         mapOf(
@@ -45,6 +45,7 @@ class WebAssets(private val assets: AssetManager) {
         "png" -> "image/png"
         "jpg" -> "image/jpeg"
         "svg" -> "image/svg+xml"
+        "woff2" -> "font/woff2"
         else -> "text/plain"
     }
 

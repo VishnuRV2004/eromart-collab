@@ -64,6 +64,9 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
 .payment-feedback { color: var(--muted); }
 .payment-feedback.error { color: #a92c36; }
 .quick-credit-fields small { display: block; margin-top: 6px; color: var(--muted); }
+.quick-credit-fields .credit-override{display:flex;flex-direction:row;align-items:flex-start;gap:8px;margin-top:9px;font-size:12px;line-height:1.35;color:var(--ink)}
+.quick-credit-fields .credit-override[hidden]{display:none}
+.credit-override input{width:18px;min-width:18px;height:18px;min-height:18px;margin:0;accent-color:var(--brand)}
 
 .quick-checkout .dialog {
   display: flex;
@@ -144,14 +147,15 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
     grid-template-columns: repeat(2, minmax(0, 1fr));
     flex: none;
     gap: 8px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
   }
   .quick-billing .mobilebar button {
     width: 100%;
     min-width: 0;
-    min-height: 52px;
+    min-height: 56px;
     justify-content: center;
     gap: 2px;
-    padding: 6px;
+    padding: 7px 8px;
     font-size: 12px;
     line-height: 1.25;
     text-align: center;
@@ -181,6 +185,8 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
   .quick-billing .products:not(.list) .add { width: 26px; min-height: 26px; font-size: 17px; }
   .quick-billing .list .product .photo { width: clamp(52px, 20vw, 76px); height: 70px; flex: none; }
   .quick-billing .list .quick-list-body { padding: 6px 7px; }
+  .quick-billing .list .quick-list-details { gap: 2px; }
+  .quick-billing .list .quick-list-body .pname { min-height: 0; line-height: 1.25; }
   .quick-billing .list .quick-list-price .price { font-size: 13px; }
   .quick-billing .cart {
     --order-columns: minmax(0, 1fr) 82px minmax(54px, 17%) minmax(62px, 19%);

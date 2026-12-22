@@ -190,3 +190,21 @@ body:has(.settings-workspace) #notice{background:#18365f;color:#fff;font:14px/1.
     grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
   }
 }
+
+/* Each optional receipt detail carries its print control beside its own label. */
+.settings-workspace .receipt-field-heading,.settings-workspace .receipt-setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.settings-workspace .receipt-field-heading>label{min-width:0;font-weight:600}
+.settings-workspace .receipt-print-choice{display:inline-flex;align-items:center;gap:7px;min-height:36px;font-size:12px;font-weight:500;white-space:nowrap;color:#52627a;cursor:pointer;flex:none}
+.settings-workspace .receipt-print-choice input{width:17px;height:17px;min-height:0;padding:0;margin:0;accent-color:var(--navy)}
+.settings-workspace .receipt-inline-print-settings{grid-column:1/-1;display:grid;gap:0;border-block:1px solid var(--line)}
+.settings-workspace .receipt-setting-row{min-height:44px;font-size:12px;font-weight:600}
+.settings-workspace .receipt-setting-row+.receipt-setting-row{border-top:1px solid var(--line)}
+.settings-workspace .qb-navigation-list{border:1px solid #e5e5e5;border-radius:12px;overflow:hidden}
+.settings-workspace .qb-navigation-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:9px 14px;border-bottom:1px solid #e5e5e5;cursor:pointer}
+.settings-workspace .qb-navigation-row:last-child{border-bottom:0}
+.settings-workspace .qb-navigation-row>span:first-child{display:flex;align-items:center;gap:10px;min-width:0;font-weight:600}
+.settings-workspace .qb-navigation-row svg{width:18px;height:18px;flex:none}
+.settings-workspace .qb-navigation-row small{font-size:11px;color:#62656b;text-align:right}
+.settings-workspace .qb-navigation-choice{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:11px;color:#52627a}
+.settings-workspace .qb-navigation-choice input{width:18px;height:18px;accent-color:#18365f}
+.settings-workspace .qb-navigation-note{font-size:11px;color:#62656b;margin:10px 0 0}

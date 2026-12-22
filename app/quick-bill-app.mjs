@@ -8,7 +8,7 @@ const app=document.querySelector('#app');
 
 export async function quickBillLogin(loadRegister) {
   document.body.classList.add('quick-app');
-  document.title='Eromart · Quick bill';
+  document.title='Eromart Quickbill';
   const skip=document.querySelector('.skip');
   skip.className='qb-skip';
   const dialog=document.createElement('dialog');
@@ -57,7 +57,7 @@ export async function quickBillLogin(loadRegister) {
       events.abort();dialog.remove();
       document.body.classList.remove('quick-app');
       skip.className='skip';
-      document.title='Eromart · Quick bill';
+      document.title='Eromart Quickbill';
     }});
   }
   async function run(task,submit) {

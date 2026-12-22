@@ -1,28 +1,15 @@
+import {modernIcon} from './ui-icons.mjs';
 import {subscriptionPlans} from './plans.mjs';
 import {escapeHtml as E} from './quick-bill-model.mjs';
 
-const paths={
-  dashboard:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-  billing:'<path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM8 7h8M8 11h5M8 15h8"/>',
-  receipts:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/>',
-  reports:'<path d="M4 3v17h17M9 15V9m5 6V5m5 10v-4"/>',
-  customers:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 4a6 6 0 0 1 3 6"/>',
-  stock:'<path d="m12 3 9 5-9 5-9-5zm-9 5v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5"/>',
-  menu:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
-  settings:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
-  plus:'<path d="M12 5v14M5 12h14"/>',arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',chevron:'<path d="m9 6 6 6-6 6"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',minus:'<path d="M5 12h14"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>',
-  check:'<path d="m5 12 4 4L19 6"/>',cash:'<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 9h1m12 6h1"/>',upi:'<path d="M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h2v2h3v3h-5zM15 12h5M12 4v5m0 4v7"/>',card:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 10h20M6 15h4"/>',
-  print:'<path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6z"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/>',logout:'<path d="M9 3H4v18h5M10 12h11m-4-4 4 4-4 4"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/>',
-  spark:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5zM20 2v4m-2-2h4"/>',bag:'<path d="M4 7h16l1 14H3zM8 7V5a4 4 0 0 1 8 0v2"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',whatsapp:'<path d="M21 11.5a9 9 0 0 1-13.5 7.8L3 21l1.7-4.5A9 9 0 1 1 21 11.5z"/><path d="M8 7c0 5 4 9 9 9l1-3-3-1-1 1-3-3 1-1-1-3z"/>',edit:'<path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><path d="m3 17 6-6 4 4 4-5 4 5"/>',alert:'<path d="m12 3 10 18H2zM12 9v5m0 3h.01"/>',store:'<path d="M3 8 5 3h14l2 5v4a3 3 0 0 1-4 0 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-4 0zM5 14v7h14v-7M9 21v-6h6v6"/>',wifi:'<path d="M4 9a12 12 0 0 1 16 0M7 12a8 8 0 0 1 10 0m-7 3a3 3 0 0 1 4 0m-2 3h.01"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
-};
-export const icon=(name,cls='')=>`<svg class="qb-icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]??paths.bag}</svg>`;
+export const icon=(name,cls='')=>modernIcon(name,'qb-icon '+cls);
 export const button=(label,action,{kind='',id='',icon:ic='',disabled=false,extra=''}={})=>`<button type="button" class="qb-btn ${kind}" data-qb="${action}" ${id?`data-id="${E(id)}"`:''} ${disabled?'disabled':''} ${extra}>${ic?icon(ic):''}<span>${E(label)}</span></button>`;
 export const iconButton=(name,action,label,id='')=>`<button type="button" class="qb-icon-btn" data-qb="${action}" data-id="${E(id)}" aria-label="${E(label)}" title="${E(label)}">${icon(name)}</button>`;
 export const badge=(label,color='')=>`<span class="qb-badge ${color}">${E(label)}</span>`;
 export const field=(label,content,full=false)=>`<label class="qb-field ${full?'full':''}"><span>${E(label)}</span>${content}</label>`;
 export const input=(name,value='',attrs='')=>`<input name="${name}" id="qb-${name}" value="${E(value)}" ${attrs}>`;
 export const formError='<p class="qb-form-error" role="alert" hidden></p>';
-export const brand=(compact=false)=>`<div class="qb-brand"><img src="/eromart-official-logo.png" alt="Eromart">${compact?'':`<span class="qb-brand-divider"></span><span class="qb-brand-plan">Quick bill<span>Simply good business.</span></span>`}</div>`;
+export const brand=(compact=false)=>`<div class="qb-brand"><img src="/eromart-official-logo.png" alt="Eromart">${compact?'':`<span class="qb-brand-divider"></span><span class="qb-brand-plan">Quickbill<span>Simple billing. Every day.</span></span>`}</div>`;
 
 export function planCards(){return `<div class="qb-plan-grid">${subscriptionPlans.map((p,i)=>`<article class="qb-plan ${i===0?'selected':''}"><div class="qb-plan-symbol">${icon(['billing','spark','store'][i])}</div><div>${badge(i===0?'Available now':'Coming soon',i===0?'green':'')}<h3>${p.name}</h3><strong>${p.tagline}</strong><p>${p.description}</p></div>${i===0?button('Choose Quick bill','choose-plan',{kind:'primary',icon:'arrow'}):'<span class="qb-plan-coming">In the works</span>'}</article>`).join('')}</div><p class="qb-note">Plan names are ready. Paid subscriptions and pricing are not enabled in this version.</p>`;}
 

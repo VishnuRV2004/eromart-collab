@@ -1,3 +1,4 @@
+import {modernIcon} from './ui-icons.mjs';
 import {modes,tables,tenders,receiptTenders,returnableLines,quoteReturn,collectCredit} from './pos.mjs';
 import {collectionReceipt,kitchenReceipt,receiptLogoMarkup,receiptPrintConfig} from './receipt.mjs';
 import {receiptDay,shiftReceiptDay,receiptCashier,receiptRegister,receiptCustomer,receiptInfo,receiptRange,receiptRows,recordReceiptReturn,returnReasons,receiptEditVersion,quoteReceiptEdit,editReceipt} from './receipts-model.mjs';
@@ -7,9 +8,7 @@ const money=value=>'₹'+(value/100).toLocaleString('en-IN',{minimumFractionDigi
 const date=value=>new Date(value).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
 const time=value=>new Date(value).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true});
 const stamp=value=>date(value)+', '+time(value);
-const paths={receipt:'<path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM9 9h6m-6 4h6"/>',chart:'<path d="M4 4v16h16M8 15v-4m5 4V7m5 8V4"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 4h6v4h-6z"/>',undo:'<path d="M9 5 4 10l5 5M4 10h11a5 5 0 0 1 0 10"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',print:'<path d="M6 9V3h12v6M6 17H3v-7h18v7h-3M6 14h12v7H6z"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>'};
-paths.edit='<path d="m16 3 5 5-12 12H4v-5zM14 5l5 5"/>';paths.plus='<path d="M12 5v14M5 12h14"/>';
-const icon=name=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${paths[name]||paths.receipt}</svg>`;
+const icon=name=>modernIcon(name);
 const badge=(label,color='')=>`<span class="badge ${color}">${esc(label)}</span>`;
 const payColors={Cash:'green',UPI:'blue',Card:'purple',Split:'purple',Credit:'amber',Online:'blue'};
 const statusColors={Paid:'green','Credit due':'amber','Partially refunded':'amber',Refunded:'red'};
@@ -45,6 +44,12 @@ export function createReceiptWorkspace({getState,save,status,openBill,onBackToBi
     }
     return {from,to};
   }
+  function setRange({from,to,period}) {
+    if(!receiptRange(state(),from,to).valid)return false;
+    setHistory(false);
+    Object.assign(registerFilters,{from,to,period:({'Today':'today','Yesterday':'yesterday','7 days':'week'}[period]||''),tab:'all',query:'',type:'',payment:'',cashier:''});
+    filters=registerFilters;page=1;return true;
+  }
   function setHistory(enabled) {
     if(!enabled&&!history) return;
     history=enabled;
@@ -60,7 +65,7 @@ export function createReceiptWorkspace({getState,save,status,openBill,onBackToBi
     const cashiers=[...new Set(state().receipts.map(receiptCashier))].sort();
     const periods=[['today','Today'],['yesterday','Yesterday'],['week','Last 7 days']];
     if(history) periods.unshift(['all','All dates']);
-    return `<div class="receipts-workspace"><header class="rhead"><div class="rtitle"><div><h1>${history?'Billing history':quickBill?'Transactions':'Receipts'}</h1></div></div><div class="rstatus">${history?button('Back to Billing','back-billing'): ''}<div class="rangebar"><div class="filters"><div class="seg" aria-label="Receipt period">${periods.map(([key,label])=>`<button class="${filters.period===key?'active':''}" data-rperiod="${key}" aria-pressed="${filters.period===key}">${label}</button>`).join('')}</div><div class="datepair"><input type="date" class="datefield" id="rr-from" value="${filters.from}" aria-label="From date"><span class="label">to</span><input type="date" class="datefield" id="rr-to" value="${filters.to}" aria-label="To date"></div></div><span class="visually-hidden" id="rr-range" aria-live="polite"></span></div><span class="datecaption">${new Date().toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span><span class="regstatus"><i class="dot"></i>Counter 01 · Local register</span></div></header><section class="card rtable"><div class="panelhead"><div><h2>${quickBill?'Transaction register':'Receipt register'}</h2><p class="sub">Completed bills and linked returns</p></div></div><nav class="tabs" aria-label="Receipt views" id="rr-tabs">${tabs()}</nav><div class="rtools"><div class="rsearch"><span>${icon('search')}</span><input id="rr-query" class="search" value="${esc(filters.query)}" placeholder="Search receipt, customer or item" aria-label="Search receipts"></div>${field('type','Order type',[['','All order types'],...modes.map(x=>[x,x])],filters.type)}${field('payment','Payment method',[['','All payments'],...[...new Set(['Cash','UPI','Card','Split','Credit','Online',...state().receipts.map(r=>receiptInfo(state(),r).payment)])].map(x=>[x,x])],filters.payment)}${field('cashier','Cashier',[['','All cashiers'],...cashiers.map(x=>[x,x])],filters.cashier)}${button('Clear filters','reset','ghost reset')}</div><p id="rr-range-error" class="rangeerror" role="alert" hidden></p><div class="tablewrap" id="rr-table" tabindex="0" role="region" aria-label="Receipt register table">${table()}</div><div class="tablefooter"><span id="rr-rowcount">${rowCount()}</span><div class="inline"><label for="rr-pagesize">Rows</label>${field('pagesize','Rows per page',[8,15,30].map(x=>[String(x),String(x)]),String(size))}<button class="btn small" data-ract="prev" aria-label="Previous page" ${page<=1?'disabled':''}>‹</button><span id="rr-pageinfo">${page} / ${pages()}</span><button class="btn small" data-ract="next" aria-label="Next page" ${page>=pages()?'disabled':''}>›</button></div></div></section><div class="rfoot">Eromart POS · Completed receipts and linked returns saved on this register.</div></div>`;
+    return `<div class="receipts-workspace"><header class="rhead"><div class="rtitle"><div><h1>${history?'Billing history':quickBill?'Transactions':'Receipts'}</h1></div></div><div class="rstatus">${history?button('Back to Billing','back-billing'): ''}<div class="rangebar"><div class="filters"><div class="seg" aria-label="Receipt period">${periods.map(([key,label])=>`<button class="${filters.period===key?'active':''}" data-rperiod="${key}" aria-pressed="${filters.period===key}">${label}</button>`).join('')}</div><div class="datepair"><input type="date" class="datefield" id="rr-from" value="${filters.from}" aria-label="From date"><span class="label">to</span><input type="date" class="datefield" id="rr-to" value="${filters.to}" aria-label="To date"></div></div><span class="visually-hidden" id="rr-range" aria-live="polite"></span></div><span class="datecaption">${new Date().toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span><span class="regstatus"><i class="dot"></i>Counter 01 · Local register</span></div></header><section class="card rtable"><div class="panelhead"><div><h2>${quickBill?'Transaction register':'Receipt register'}</h2><p class="sub">Completed bills and linked returns</p></div></div><nav class="tabs" aria-label="Receipt views" id="rr-tabs">${tabs()}</nav><div class="rtools"><div class="rsearch"><span>${icon('search')}</span><input id="rr-query" class="search" value="${esc(filters.query)}" placeholder="Search receipt, customer or item" aria-label="Search receipts"></div>${quickBill?'<input type="hidden" id="rr-type" value="">':field('type','Order type',[['','All order types'],...modes.map(x=>[x,x])],filters.type)}${field('payment','Payment method',[['','All payments'],...[...new Set(['Cash','UPI','Card','Split','Credit','Online',...state().receipts.map(r=>receiptInfo(state(),r).payment)])].map(x=>[x,x])],filters.payment)}${quickBill?'<input type="hidden" id="rr-cashier" value="">':field('cashier','Cashier',[['','All cashiers'],...cashiers.map(x=>[x,x])],filters.cashier)}${button('Clear filters','reset','ghost reset')}</div><p id="rr-range-error" class="rangeerror" role="alert" hidden></p><div class="tablewrap" id="rr-table" tabindex="0" role="region" aria-label="Receipt register table">${table()}</div><div class="tablefooter"><span id="rr-rowcount">${rowCount()}</span><div class="inline"><label for="rr-pagesize">Rows</label>${field('pagesize','Rows per page',[8,15,30].map(x=>[String(x),String(x)]),String(size))}<button class="btn small" data-ract="prev" aria-label="Previous page" ${page<=1?'disabled':''}>‹</button><span id="rr-pageinfo">${page} / ${pages()}</span><button class="btn small" data-ract="next" aria-label="Next page" ${page>=pages()?'disabled':''}>›</button></div></div></section><div class="rfoot">Eromart POS · Completed receipts and linked returns saved on this register.</div></div>`;
   }
   const rows=()=>receiptRows(state(),filters);
   const pages=()=>Math.max(1,Math.ceil(rows().length/size));
@@ -71,6 +76,13 @@ export function createReceiptWorkspace({getState,save,status,openBill,onBackToBi
   function table() {
     const all=rows();page=Math.min(page,Math.max(1,Math.ceil(all.length/size)));
     const returns=filters.tab==='returns';
+    if(quickBill){
+      const visible=all.slice((page-1)*size,page*size);
+      return '<div class="qb-bill-list">'+(visible.map(({receipt:r,refund:returned})=>{
+        const info=receiptInfo(state(),r),document=returned||r,id=document.id,action=returned?'return':'receipt';
+        return '<article class="qb-bill-entry"><button type="button" class="qb-bill-main" data-ract="'+action+'" data-rid="'+esc(id)+'"><span><b>'+esc(id)+'</b><small>'+esc(receiptCustomer(r))+'</small><small>'+esc(stamp(document.createdAt))+'</small></span><span class="qb-bill-values"><strong>'+money(document.total)+'</strong></span><span class="qb-bill-view-icon">'+icon('eye')+'</span></button><div class="qb-bill-actions"><span>'+badge(returned?'Refund':info.payment,payColors[info.payment])+badge(returned?'Returned':info.status,statusColors[info.status])+'</span><div>'+(returned?button('Print','print-return','','print',id):button('Edit','edit','','edit',id)+button('Print','print','','print',id))+'</div></div></article>';
+      }).join('')||'<div class="empty">No bills match these filters.</div>')+'</div>';
+    }
     const head=returns?`${sortable('Return no.','id')}<th>Original receipt</th>${sortable('Date & time','date')}<th>Reason</th><th>Refund method</th>${sortable('Refund amount','amount','right')}<th class="right">Actions</th>`:`${sortable('Receipt no.','id')}<th>Customer</th><th>Order type</th>${sortable('Date & time','date')}<th>Payment</th><th>Status</th>${sortable('Total','amount','right')}<th class="right">Actions</th>`;
     const visible=all.slice((page-1)*size,page*size).map(({receipt:r,refund:t})=>{
       const info=receiptInfo(state(),r);
@@ -316,5 +328,5 @@ export function createReceiptWorkspace({getState,save,status,openBill,onBackToBi
     }catch(error){const message=form.querySelector('.form-error');message.textContent=error.message;message.hidden=false;}
   });
   dialog.addEventListener('click',event=>{if(event.target===dialog&&dialog.querySelector('.receipts-modal')){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom) close();}});
-  return {render,refresh,showReceipt,setHistory};
+  return {render,refresh,showReceipt,setHistory,setRange};
 }

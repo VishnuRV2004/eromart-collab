@@ -1,3 +1,4 @@
+import {modernIcon} from './ui-icons.mjs';
 import theme from "./billing-theme.mjs";
 import {receiptWhatsapp,whatsappPhone} from "./sharing.mjs";
 import { amount, modes, tenders, customerDue, confirmPreparation } from "./pos.mjs";
@@ -46,33 +47,7 @@ const M = (value) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-const paths = {
-  home: '<path d="M3 10 12 3l9 7v10H5V10"/><path d="M9 20v-7h6v7"/>',
-  billing:
-    '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2m4 0h2m-8 4h2m4 0h2m-8 3h2m4 0h2"/>',
-  tables:
-    '<rect x="4" y="7" width="16" height="10" rx="1"/><path d="M8 3v4m8-4v4M8 17v4m8-4v4"/>',
-  kitchen:
-    '<path d="M5 15a5 5 0 1 1 3-9 5 5 0 0 1 8 0 5 5 0 1 1 3 9v6H5zM5 17h14"/>',
-  receipts:
-    '<path d="M6 3l3 2 3-2 3 2 3-2v18l-3-2-3 2-3-2-3 2zM9 9h6m-6 4h6"/>',
-  reports: '<path d="M4 20v-6m5 6V9m5 11V5m5 15V2"/>',
-  customers:
-    '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
-  stock:
-    '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-11 4h4"/>',
-  menu: '<path d="M4 4h7v16H4zM13 4h7v16h-7z"/>',
-  search: '<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
-  cart: '<path d="M3 4h2l3 12h11l2-9H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>',
-  food: '<path d="M5 3v7m3-7v7m3-7v7M5 8q3 5 6 0m-3 3v10M19 3q-5 6-4 11h4m0-11v18"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  back: '<path d="m12 5-7 7 7 7M5 12h15"/>',
-  print:
-    '<rect x="6" y="3" width="12" height="5"/><rect x="4" y="8" width="16" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
-  close: '<path d="m6 6 12 12M18 6 6 18"/>',
-};
-const I = (name) =>
-  `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.menu}</svg>`;
+const I = name => modernIcon(name);
 const B = (label, action, cls = "", id = "", extra = "") =>
   `<button type="button" class="${cls}" data-billing="${action}" data-id="${E(id)}" ${extra}>${label}</button>`;
 const field = (label, content) => `<label>${label}${content}</label>`;
@@ -576,6 +551,7 @@ export function mountBilling(host, ctx) {
         const receipt = commit(next => payBillingOrder(next, o.id, {
           method: paymentMethod,
           creditCustomerId: quick && paymentMethod === "Credit" ? data.get("creditCustomer") : undefined,
+          allowCreditOverLimit: quick && data.get("creditOverride") === "on",
           paymentAmounts: quick ? Object.fromEntries([...tenders, "Credit"].map(name => [name, data.get("payment-" + name)])) : undefined,
           received: data.get("received"),
           split: {
@@ -635,6 +611,7 @@ export function mountBilling(host, ctx) {
       <div id="quick-credit-fields" class="quick-credit-fields" hidden>
         ${field("Registered customer", `<select name="creditCustomer" id="credit-customer" disabled required><option value="">Choose a registered customer</option>${accounts}</select>`)}
         <small id="credit-summary" aria-live="polite"></small>
+        <label id="credit-override-row" class="credit-override" hidden><input type="checkbox" id="credit-override" name="creditOverride"> Charge above this customer's credit limit</label>
       </div>
       ${field("WhatsApp number (optional)", input("whatsapp", phone ?? customer?.phone ?? "", "tel", 'maxlength="30" autocomplete="off"'))}`;
   }
@@ -659,6 +636,7 @@ export function mountBilling(host, ctx) {
         field.value = "";
         delete field.dataset.entered;
       }
+      $("credit-override").checked = false;
     }
     paymentMethod = method;
     entry.dataset.entered = "true";
@@ -701,11 +679,13 @@ export function mountBilling(host, ctx) {
     }
     const customer = state().customers.find(row => row.id === $("credit-customer").value);
     const available = customer ? Math.max(0, customer.limit - customerDue(state(), customer.id)) : 0;
-    const approved = Boolean(customer && paymentTotal > 0 && paymentTotal <= available);
+    const exceedsLimit = Boolean(customer && paymentTotal > available);
+    $("credit-override-row").hidden = !exceedsLimit;
+    const approved = Boolean(customer && paymentTotal > 0 && (!exceedsLimit || $("credit-override").checked));
     $("credit-summary").textContent = !customer ? "Choose a registered customer."
-      : !customer.limit ? "Set a credit limit in Customers before charging this account."
       : paymentTotal <= 0 ? "The bill must have a balance to charge."
-      : (approved ? "Available credit " : "This bill exceeds the available credit of ") + M(available);
+      : exceedsLimit ? "Available " + M(available) + " · Above limit by " + M(paymentTotal - available) + ". Confirm below to continue."
+      : "Available credit " + M(available);
     enablePayment(validAmount && approved);
   }
   function paymentFields() {
@@ -1181,9 +1161,11 @@ export function mountBilling(host, ctx) {
   root.addEventListener("change", (event) => {
     if (event.target.matches("[data-price]")) updatePrice(event.target, true);
     if (event.target.id === "credit-customer") {
+      $("credit-override").checked = false;
       dialog.querySelector("[name=whatsapp]").value = state().customers.find(row=>row.id===event.target.value)?.phone ?? "";
       updateQuickPayment();
     }
+    if (event.target.id === "credit-override") updateQuickPayment();
     if (event.target.id === "billing-veg") {
       ui.vegOnly = event.target.checked;
       remember();
