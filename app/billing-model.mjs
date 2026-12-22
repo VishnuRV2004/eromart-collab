@@ -15,6 +15,7 @@ import {
 import { categoryMatches } from "./categories.mjs";
 import { mainKitchen } from "./kitchen.mjs";
 import { checkGstin } from "./gst.mjs";
+import {productSearchNames} from './locale.mjs';
 
 export function billingMoney(value) {
   const text = String(value ?? "").trim();
@@ -79,13 +80,7 @@ export function billingProducts(
       item.active &&
       (category === "All" || categoryMatches(item.category, category)) &&
       (!vegOnly || !item.diet || ["veg", "vegan"].includes(item.diet)) &&
-      [
-        item.name,
-        item.id,
-        item.barcode,
-        item.printName,
-        ...Object.values(item.names ?? {}),
-      ].some((value) =>
+      productSearchNames(item).some((value) =>
         String(value ?? "")
           .toLocaleLowerCase()
           .includes(q),

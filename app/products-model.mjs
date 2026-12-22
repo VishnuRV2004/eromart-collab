@@ -3,6 +3,7 @@ import {checkRate} from './gst.mjs';
 import {saveRecipe,isTracked} from './pos.mjs';
 import {stockPosition,kitchenSettings,countInventory} from './kitchen.mjs';
 import {saveCombo} from './combos.mjs';
+import {productSearchNames} from './locale.mjs';
 
 export const productUnits=['pcs','portion','plate','cup','kg','g','L','ml','pack','box'];
 export const productDiets=['Vegetarian','Non-vegetarian','Egg','Vegan'];
@@ -115,7 +116,7 @@ export function saveProductCombo(state,fields,id){return saveCombo(state,{name:f
 
 export function productRows(snapshot,{query='',cat='',status='',diet='',sort='code',direction=1}={}){
   const term=folded(query);
-  return snapshot.products.filter(product=>(!term||[product.name,product.print,product.id,product.barcode].some(value=>folded(value).includes(term)))&&(!cat||product.cat===cat)&&(!status||(status==='active'?product.active:!product.active))&&(!diet||product.diet===diet))
+  return snapshot.products.filter(product=>(!term||productSearchNames(product).some(value=>folded(value).includes(term)))&&(!cat||product.cat===cat)&&(!status||(status==='active'?product.active:!product.active))&&(!diet||product.diet===diet))
     .sort((a,b)=>direction*(sort==='price'?a.price-b.price:(sort==='code'?a.id:a.name).localeCompare(sort==='code'?b.id:b.name,undefined,{numeric:true})));
 }
 export function productsCsv(snapshot,filters){
