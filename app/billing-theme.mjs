@@ -224,4 +224,9 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
     }
   }
 }
+.quick-billing .pname,
+.quick-billing .orderline .name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 `;

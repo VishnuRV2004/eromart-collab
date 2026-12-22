@@ -124,6 +124,14 @@ const reviewed=new Map([
   ['Unit price for',['ஒன்றின் விலை','ఒక్కో వస్తువు ధర','ഒന്നിന്റെ വില','प्रति इकाई मूल्य','ಪ್ರತಿ ಘಟಕದ ಬೆಲೆ','প্রতি এককের দাম','એકમની કિંમત']],
   ['Note for',['குறிப்பு:','గమనిక:','കുറിപ്പ്:','नोट:','ಟಿಪ್ಪಣಿ:','নোট:','નોંધ:']],
   ['Register',['பதிவகம்','రిజిస్టర్','രജിസ്റ്റർ','रजिस्टर','ರಿಜಿಸ್ಟರ್','রেজিস্টার','રજિસ્ટર']],
+  ['Qty',['அளவு','పరిమాణం','എണ്ണം','मात्रा','ಪ್ರಮಾಣ','পরিমাণ','જથ્થો']],
+  ['Milk bread loaf',['மில்க் பிரெட் லோஃப்','మిల్క్ బ్రెడ్ లోఫ్','മിൽക്ക് ബ്രെഡ് ലോഫ്','मिल्क ब्रेड लोफ','ಮಿಲ್ಕ್ ಬ್ರೆಡ್ ಲೋಫ್','মিল্ক ব্রেড লোফ','મિલ્ક બ્રેડ લોફ']],
+  ['Multigrain loaf',[undefined,undefined,undefined,undefined,undefined,undefined,'મલ્ટિગ્રેન લોફ']],
+  ['Filter coffee',[undefined,undefined,undefined,'फ़िल्टर कॉफ़ी',undefined,undefined,undefined]],
+  ['Mint lime soda',[undefined,undefined,undefined,undefined,undefined,'পুদিনা লাইম সোডা','ફુદીનો લાઈમ સોડા']],
+  ['Medu vada',[undefined,'మెదు వడ','മെദു വട',undefined,undefined,undefined,undefined]],
+  ['Onion uttapam',[undefined,undefined,'ഉള്ളി ഉത്തപ്പം',undefined,undefined,undefined,undefined]],
+  ['Masala fries',['மசாலா ஃப்ரைஸ்','మసాలా ఫ్రైస్','മസാല ഫ്രൈസ്',undefined,undefined,'মসলা ফ্রাইস',undefined]],
   ['Register language',['கவுண்டர் மொழி','కౌంటర్ భాష','കൗണ്ടർ ഭാഷ','काउंटर भाषा','ರಿಜಿಸ್ಟರ್ ಭಾಷೆ','রেজিস্টারের ভাষা','રજિસ્ટરની ભાષા']]
 ]);
 const brandNames=new Set(['Eromart','EROMART','Eromart POS','Eromart Quickbill','Quickbill','Quick bill','UPI','GST','GSTIN','FSSAI','MRP','POS','WhatsApp']);
@@ -134,11 +142,15 @@ export function registerLanguage() {
   return locales.has(saved)?saved:'en';
 }
 export const translate=(text,language)=>brandNames.has(text)?text:(reviewed.has(text)?reviewed.get(text)[localeKeys.indexOf(language)]:undefined) ?? messages.get(text)?.get(language) ?? catalog[language]?.[text] ?? text;
+export const productSearchNames=(product)=>[product.name,product.printName,product.print,product.id,product.barcode,...Object.values(product.names??{}),...localeKeys.map(language=>translate(product.name,language))];
 
 export function translateDisplay(text,language) {
   if(!language||language==='en'||!text?.trim())return text;
   const match=/^(\s*)([\s\S]*?)(\s*)$/.exec(text);
-  const source=match[2], direct=translate(source,language);
+  const source=match[2];
+  const namedQuantity=/^(.+?)(\s*×\s*\d+)$/.exec(source);
+  if(namedQuantity){const name=translate(namedQuantity[1],language);if(name!==namedQuantity[1])return match[1]+name+' × '+namedQuantity[2].split('×')[1].trim()+match[3];}
+  const direct=translate(source,language);
   if(direct!==source)return match[1]+direct+match[3];
   const showing=/^Showing (\d+[–-]\d+) of (\d+)(?: (\w+))?$/.exec(source);
   if(showing)return match[1]+[translate('Showing',language),showing[1],translate('of',language),showing[2],showing[3]?translate(showing[3],language):''].filter(Boolean).join(' ')+match[3];
@@ -149,7 +161,7 @@ export function translateDisplay(text,language) {
   const average=/^Average (₹[\d,.]+)$/.exec(source);
   if(average)return match[1]+translate('Average',language)+' '+average[1]+match[3];
   const action=/^(Add|Decrease|Increase|Unit price for|Note for) (.+?)( \(₹\))?$/.exec(source);
-  if(action)return match[1]+translate(action[1],language)+' '+action[2]+(action[3]||'')+match[3];
+  if(action)return match[1]+translate(action[1],language)+' '+translate(action[2],language)+(action[3]||'')+match[3];
   const arrow=/^(.+) ([↑↕])$/.exec(source);
   if(arrow){const label=translate(arrow[1],language);if(label!==arrow[1])return match[1]+label+' '+arrow[2]+match[3];}
   const count=/^(\d+) (open bills?|low-stock items?)$/.exec(source);
@@ -168,7 +180,7 @@ let observer,languageSource=registerLanguage;
 const attributeNames=['aria-label','title','placeholder','alt'];
 function localizeNode(node,language) {
   if(node.nodeType===Node.TEXT_NODE){
-    if(node.parentElement?.closest('[translate="no"], [data-l10n-skip], .pname, .orderline .name, .productname, .receipt-table tbody td:first-child'))return;
+    if(node.parentElement?.closest('[translate="no"], [data-l10n-skip]'))return;
     const current=node.nodeValue,previous=originalText.get(node);
     const source=previous&&current===previous.translation?previous.source:current;
     const translation=translateDisplay(source,language);
@@ -178,7 +190,7 @@ function localizeNode(node,language) {
   }
   if(node.nodeType!==Node.ELEMENT_NODE&&node.nodeType!==Node.DOCUMENT_FRAGMENT_NODE)return;
   if(node.nodeType===Node.ELEMENT_NODE){
-    if(node.closest('[translate="no"], [data-l10n-skip], .pname, .orderline .name, .productname, .receipt-table tbody td:first-child')||['SCRIPT','STYLE','NOSCRIPT','CODE','PRE','TEXTAREA'].includes(node.tagName))return;
+    if(node.closest('[translate="no"], [data-l10n-skip]')||['SCRIPT','STYLE','NOSCRIPT','CODE','PRE','TEXTAREA'].includes(node.tagName))return;
     if(node.tagName==='OPTION'&&node.parentElement?.id==='ss-language')return;
     // Options without a value attribute use their displayed text as the submitted value.
     // Keep the original key stable when the visible label changes language.
