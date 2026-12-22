@@ -1,6 +1,7 @@
 import {createQuickStore} from './quick-bill-store.mjs';
 import {createQuickRegister,createSampleRegister,escapeHtml} from './quick-bill-model.mjs';
 import {authScreen,planCards,brand,button,iconButton} from './quick-bill-ui.mjs';
+import {observeInterface} from './locale.mjs';
 
 const sessionKey='eromart.quick-bill.session';
 const store=createQuickStore();
@@ -8,6 +9,7 @@ const app=document.querySelector('#app');
 
 export async function quickBillLogin(loadRegister) {
   document.body.classList.add('quick-app');
+  observeInterface();
   document.title='Eromart Quickbill';
   const skip=document.querySelector('.skip');
   skip.className='qb-skip';

@@ -7,7 +7,7 @@ test('cached app files and versioned icons return without waiting for a stalled 
   const handlers=new Map();
   let requests=0;
   const cached={status:200,body:'cached app'};
-  const offlinePaths=['/app.mjs','/icons/app-192.png','/quickbill-mobile.css','/ui-icons.mjs','/mobile-shell.mjs','/mobile-workspace.mjs','/fonts/Inter-latin.woff2','/fonts/Inter-latin-ext.woff2'];
+  const offlinePaths=['/app.mjs','/icons/app-192.png','/quickbill-mobile.css','/ui-icons.mjs','/mobile-shell.mjs','/mobile-workspace.mjs','/locale-catalog.mjs','/fonts/Inter-latin.woff2','/fonts/Inter-latin-ext.woff2'];
   const cache={match:async path=>offlinePaths.includes(path)?cached:undefined};
   runInNewContext(await readFile(new URL('./app/sw.js',import.meta.url),'utf8'),{
     URL,
@@ -41,6 +41,7 @@ test('every offline app asset exists so an update cannot fail on a missing bundl
   });
   let installation;handlers.get('install')({waitUntil:pending=>{installation=pending;}});await installation;
   assert.ok(assets.includes('/mobile-workspace.mjs'));
+  assert.ok(assets.includes('/locale-catalog.mjs'));
   assert.ok(assets.includes('/fonts/Inter-latin-ext.woff2'));
   await Promise.all(assets.map(path=>readFile(new URL('./app/'+(path==='/'?'index.html':path.slice(1)),import.meta.url))));
 });

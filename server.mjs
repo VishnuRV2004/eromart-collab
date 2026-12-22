@@ -63,6 +63,7 @@ const types = {
   '/accounts.mjs': 'text/javascript',
   '/photos.mjs': 'text/javascript',
   '/locale.mjs': 'text/javascript',
+  '/locale-catalog.mjs': 'text/javascript; charset=utf-8',
   '/kitchen.mjs': 'text/javascript',
   '/menu.json': 'application/json',
   '/eromart-logo.png': 'image/png',

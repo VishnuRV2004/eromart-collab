@@ -8,7 +8,7 @@ import { mainKitchen, kitchenSettings, kitchenName, stockedDish, stockPosition, 
   estimateRecipe, recipeDemand, prepareBatch, kitchenProfit, requestStockCount, resolveStockCount, ingredientVariance } from './kitchen.mjs';
 import { accountingJournal, kitchenWorkspaces, applyRegisterWork } from './accounts.mjs';
 import { usePhotoRegister,listPhotoIds, storeProductPhoto, deleteProductPhoto, loadVisiblePhotos, starterPhoto, exportPhotos, decodePhotos, replacePhotos } from './photos.mjs';
-import { locales, registerLanguage, translate } from './locale.mjs';
+import { locales, registerLanguage, translate, observeInterface, localizeInterface } from './locale.mjs';
 import {createPayrollWorkspace} from './payroll-view.mjs';
 import {createSettingsWorkspace} from './settings-view.mjs';
 import {registerServerOrigin,registerAccessKey} from './settings-model.mjs';
@@ -87,6 +87,7 @@ if(locales.has(state.registerPreferences?.language)) {
   language=state.registerPreferences.language;
   try {localStorage.setItem('eromart.register.language',language);} catch {/* The preference is already saved in the register. */}
 }
+if(quickBill)observeInterface(()=>language);
 
 const pages = ['Overview', 'Register', 'Floor', 'Kitchen', 'Cakes', 'Receipts', 'Reports', 'Customers', 'Stock', 'Menu', 'Settings', 'Closing','Bakery','Online'];
 const visiblePages=quickPages??pages;
@@ -160,7 +161,7 @@ const money = value => new Intl.NumberFormat('en-IN', {style:'currency', currenc
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const localDay = (date = new Date()) => [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n => String(n).padStart(2,'0')).join('-');
 const dayAgo = days => { const date = new Date(); date.setDate(date.getDate() - days); return date; };
-const time = iso => new Date(iso).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'});
+const time = iso => new Date(iso).toLocaleString((globalThis.document?.documentElement?.lang||"en-IN"), {dateStyle:'medium',timeStyle:'short'});
 const sum = (rows, field = 'total') => rows.reduce((acc, row) => acc + row[field], 0);
 let page = ['#billing','#register'].includes(location.hash)?'Register':['#products','#items','#menu'].includes(location.hash)?'Menu':location.hash==='#receipts'?'Receipts':location.hash==='#reports'?'Reports':location.hash==='#bakery'?'Bakery':location.hash==='#online'?'Online':location.hash==='#closing'?'Closing':location.hash==='#kitchen'?'Kitchen':location.hash==='#tables'?'Floor':'Overview', selectedId = null, category = 'All', mode = 'Quick bill', search = '';
 let stockSearch = '';
@@ -544,7 +545,7 @@ function overview() {
   const count=calendarDay(end)-calendarDay(start)+1, hourly=count===1, step=hourly?4:Math.max(1,Math.ceil(count/14));
   const groups=Array.from({length:hourly?6:Math.ceil(count/step)},(_,index)=>{
     const date=new Date(start); date.setDate(date.getDate()+index*step);
-    return {name:hourly?String(index*4).padStart(2,'0')+':00':date.toLocaleDateString('en-IN',{day:'numeric',month:'short'}),rows:[]};
+    return {name:hourly?String(index*4).padStart(2,'0')+':00':date.toLocaleDateString((globalThis.document?.documentElement?.lang||"en-IN"),{day:'numeric',month:'short'}),rows:[]};
   });
   for(const receipt of receipts) {
     const date=new Date(receipt.createdAt);
@@ -554,8 +555,8 @@ function overview() {
   const values=groups.map(group=>dashboardMetric==='count'?group.rows.length:sum(group.rows));
   const highest=Math.max(0,...values), axisStep=dashboardMetric==='count'?Math.max(1,Math.ceil(highest/4)):Math.max(5000,Math.ceil(highest/4/5000)*5000);
   const axisMax=axisStep*4, chartValue=value=>dashboardMetric==='count'?String(value):'₹'+(value/100).toLocaleString('en-IN');
-  const dateText=new Date(from+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})+
-    (from===to?'':' – '+new Date(to+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}));
+  const dateText=new Date(from+'T12:00:00').toLocaleDateString((globalThis.document?.documentElement?.lang||"en-IN"),{day:'numeric',month:'short',year:'numeric'})+
+    (from===to?'':' – '+new Date(to+'T12:00:00').toLocaleDateString((globalThis.document?.documentElement?.lang||"en-IN"),{day:'numeric',month:'short',year:'numeric'}));
   if(quickBill)return mobileHome({modules:quickPages.filter(id=>canOpenPage(state,currentStaff(),id)),business:state.receiptSettings?.name||'My shop',net,collected,outstanding,receipts,pending,lowStock,payments,groups,from,to,period});
   const kpis=[
     ['Net sales',money(net),money(sum(monthReceipts)-sum(monthRefunds)),'chart','green'],
@@ -1478,6 +1479,7 @@ function render() {
       const host=app.querySelector(selector);if(host)disposeMobile.push(polishWorkspace(host,kind));
     }
   }
+  if(quickBill)localizeInterface();
 }
 function navigate(destination,{history=false,returnFromHistory=false}={}) {
   if(quickBill&&!quickPages.includes(destination))return;

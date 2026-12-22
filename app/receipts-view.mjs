@@ -5,8 +5,8 @@ import {receiptDay,shiftReceiptDay,receiptCashier,receiptRegister,receiptCustome
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=value=>'₹'+(value/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-const date=value=>new Date(value).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
-const time=value=>new Date(value).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true});
+const date=value=>new Date(value).toLocaleDateString((globalThis.document?.documentElement?.lang||"en-IN"),{day:'numeric',month:'short',year:'numeric'});
+const time=value=>new Date(value).toLocaleTimeString((globalThis.document?.documentElement?.lang||"en-IN"),{hour:'numeric',minute:'2-digit',hour12:true});
 const stamp=value=>date(value)+', '+time(value);
 const icon=name=>modernIcon(name);
 const badge=(label,color='')=>`<span class="badge ${color}">${esc(label)}</span>`;

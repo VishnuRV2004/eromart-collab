@@ -32,7 +32,7 @@ const money = (value) =>
     maximumFractionDigits: 2,
   });
 const dateLabel = (day) =>
-  new Date(day + "T12:00:00").toLocaleDateString("en-IN", {
+  new Date(day + "T12:00:00").toLocaleDateString((globalThis.document?.documentElement?.lang||"en-IN"), {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -48,7 +48,7 @@ const compactMoney = (value) => {
 };
 const dateTime = value => {
   const date=new Date(value);
-  return Number.isFinite(date.getTime())?dateLabel(reportDay(date))+' · '+date.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false}):'—';
+  return Number.isFinite(date.getTime())?dateLabel(reportDay(date))+' · '+date.toLocaleTimeString((globalThis.document?.documentElement?.lang||"en-IN"),{hour:'2-digit',minute:'2-digit',hour12:false}):'—';
 };
 const sum = (rows, key) =>
   rows.reduce(

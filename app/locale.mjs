@@ -1,3 +1,5 @@
+import {catalog} from './locale-catalog.mjs';
+
 export const locales=new Map([['en','English'],['ta','தமிழ்'],['te','తెలుగు'],['ml','മലയാളം'],['hi','हिन्दी'],['kn','ಕನ್ನಡ'],['bn','বাংলা'],['gu','ગુજરાતી']]);
 
 const labels=[
@@ -111,9 +113,113 @@ const labels=[
   ['Regional item names','வட்டார மொழிப் பெயர்கள்','ప్రాంతీయ భాషా పేర్లు','പ്രാദേശിക ഭാഷാ പേരുകൾ','क्षेत्रीय नाम']
 ];
 const messages=new Map(labels.map(([key,...rest])=>[key,new Map([...locales.keys()].slice(1).map((language,index)=>[language,rest[index]]))]));
+const reviewed=new Map([
+  ['Outstanding',['நிலுவை','బకాయి','കുടിശ്ശിക','बकाया','ಬಾಕಿ','বকেয়া','બાકી']],
+  ['Payment breakdown',['கட்டண விவரம்','చెల్లింపు వివరాలు','പേയ്‌മെന്റ് വിശദാംശങ്ങൾ','भुगतान विवरण','ಪಾವತಿ ವಿವರ','পেমেন্টের বিবরণ','ચુકવણી વિગતો']],
+  ['Complete bill',['பில்லை முடிக்கவும்','బిల్లును పూర్తి చేయండి','ബിൽ പൂർത്തിയാക്കുക','बिल पूरा करें','ಬಿಲ್ ಪೂರ್ಣಗೊಳಿಸಿ','বিল সম্পূর্ণ করুন','બિલ પૂર્ણ કરો']],
+  ['Stock on hand',['கையிருப்பு','అందుబాటులో ఉన్న నిల్వ','ലഭ്യമായ സ്റ്റോക്ക്','उपलब्ध स्टॉक','ಲಭ್ಯವಿರುವ ದಾಸ್ತಾನು','উপলব্ধ স্টক','ઉપલબ્ધ સ્ટોક']],
+  ['Add',['சேர்','జోడించండి','ചേർക്കുക','जोड़ें','ಸೇರಿಸಿ','যোগ করুন','ઉમેરો']],
+  ['Decrease',['குறை','తగ్గించండి','കുറയ്ക്കുക','घटाएँ','ಕಡಿಮೆ ಮಾಡಿ','কমান','ઘટાડો']],
+  ['Increase',['கூட்டு','పెంచండి','കൂട്ടുക','बढ़ाएँ','ಹೆಚ್ಚಿಸಿ','বাড়ান','વધારો']],
+  ['Unit price for',['ஒன்றின் விலை','ఒక్కో వస్తువు ధర','ഒന്നിന്റെ വില','प्रति इकाई मूल्य','ಪ್ರತಿ ಘಟಕದ ಬೆಲೆ','প্রতি এককের দাম','એકમની કિંમત']],
+  ['Note for',['குறிப்பு:','గమనిక:','കുറിപ്പ്:','नोट:','ಟಿಪ್ಪಣಿ:','নোট:','નોંધ:']],
+  ['Register',['பதிவகம்','రిజిస్టర్','രജിസ്റ്റർ','रजिस्टर','ರಿಜಿಸ್ಟರ್','রেজিস্টার','રજિસ્ટર']],
+  ['Register language',['கவுண்டர் மொழி','కౌంటర్ భాష','കൗണ്ടർ ഭാഷ','काउंटर भाषा','ರಿಜಿಸ್ಟರ್ ಭಾಷೆ','রেজিস্টারের ভাষা','રજિસ્ટરની ભાષા']]
+]);
+const brandNames=new Set(['Eromart','EROMART','Eromart POS','Eromart Quickbill','Quickbill','Quick bill','UPI','GST','GSTIN','FSSAI','MRP','POS','WhatsApp']);
+const localeKeys=[...locales.keys()].slice(1);
 
 export function registerLanguage() {
   const saved=localStorage.getItem('eromart.register.language');
   return locales.has(saved)?saved:'en';
 }
-export const translate=(text,language)=>messages.get(text)?.get(language) ?? text;
+export const translate=(text,language)=>brandNames.has(text)?text:(reviewed.has(text)?reviewed.get(text)[localeKeys.indexOf(language)]:undefined) ?? messages.get(text)?.get(language) ?? catalog[language]?.[text] ?? text;
+
+export function translateDisplay(text,language) {
+  if(!language||language==='en'||!text?.trim())return text;
+  const match=/^(\s*)([\s\S]*?)(\s*)$/.exec(text);
+  const source=match[2], direct=translate(source,language);
+  if(direct!==source)return match[1]+direct+match[3];
+  const showing=/^Showing (\d+[–-]\d+) of (\d+)(?: (\w+))?$/.exec(source);
+  if(showing)return match[1]+[translate('Showing',language),showing[1],translate('of',language),showing[2],showing[3]?translate(showing[3],language):''].filter(Boolean).join(' ')+match[3];
+  const page=/^Page (\d+) of (\d+)$/.exec(source);
+  if(page)return match[1]+[translate('Page',language),page[1],translate('of',language),page[2]].join(' ')+match[3];
+  const tax=/^Tax \(([^)]+)\)$/.exec(source);
+  if(tax)return match[1]+translate('Tax',language)+' ('+tax[1]+')'+match[3];
+  const average=/^Average (₹[\d,.]+)$/.exec(source);
+  if(average)return match[1]+translate('Average',language)+' '+average[1]+match[3];
+  const action=/^(Add|Decrease|Increase|Unit price for|Note for) (.+?)( \(₹\))?$/.exec(source);
+  if(action)return match[1]+translate(action[1],language)+' '+action[2]+(action[3]||'')+match[3];
+  const arrow=/^(.+) ([↑↕])$/.exec(source);
+  if(arrow){const label=translate(arrow[1],language);if(label!==arrow[1])return match[1]+label+' '+arrow[2]+match[3];}
+  const count=/^(\d+) (open bills?|low-stock items?)$/.exec(source);
+  if(count)return match[1]+count[1]+' '+translate(count[2],language)+match[3];
+  const quantity=/^(\d+)\s+(.+)$/.exec(source);
+  if(quantity){const part=translate(quantity[2],language);if(part!==quantity[2])return match[1]+quantity[1]+' '+part+match[3];}
+  const numbered=/^(.+?)\s+(\d+)$/.exec(source);
+  if(numbered){const part=translate(numbered[1],language);if(part!==numbered[1])return match[1]+part+' '+numbered[2]+match[3];}
+  const paired=source.split(/\s*·\s*/);
+  if(paired.length===2){const parts=paired.map(part=>translate(part,language));if(parts.some((part,index)=>part!==paired[index]))return match[1]+parts.join(' · ')+match[3];}
+  return text;
+}
+
+const originalText=new WeakMap(),originalAttributes=new WeakMap(),observedRoots=new WeakSet();
+let observer,languageSource=registerLanguage;
+const attributeNames=['aria-label','title','placeholder','alt'];
+function localizeNode(node,language) {
+  if(node.nodeType===Node.TEXT_NODE){
+    if(node.parentElement?.closest('[translate="no"], [data-l10n-skip], .pname, .orderline .name, .productname, .receipt-table tbody td:first-child'))return;
+    const current=node.nodeValue,previous=originalText.get(node);
+    const source=previous&&current===previous.translation?previous.source:current;
+    const translation=translateDisplay(source,language);
+    originalText.set(node,{source,translation});
+    if(translation!==current)node.nodeValue=translation;
+    return;
+  }
+  if(node.nodeType!==Node.ELEMENT_NODE&&node.nodeType!==Node.DOCUMENT_FRAGMENT_NODE)return;
+  if(node.nodeType===Node.ELEMENT_NODE){
+    if(node.closest('[translate="no"], [data-l10n-skip], .pname, .orderline .name, .productname, .receipt-table tbody td:first-child')||['SCRIPT','STYLE','NOSCRIPT','CODE','PRE','TEXTAREA'].includes(node.tagName))return;
+    if(node.tagName==='OPTION'&&node.parentElement?.id==='ss-language')return;
+    // Options without a value attribute use their displayed text as the submitted value.
+    // Keep the original key stable when the visible label changes language.
+    if(node.tagName==='OPTION'&&!node.hasAttribute('value'))node.value=node.textContent.trim();
+    let saved=originalAttributes.get(node);
+    if(!saved){saved=new Map();originalAttributes.set(node,saved);}
+    for(const name of attributeNames){
+      if(!node.hasAttribute(name))continue;
+      const current=node.getAttribute(name),previous=saved.get(name);
+      const source=previous&&current===previous.translation?previous.source:current;
+      const translation=translateDisplay(source,language);
+      saved.set(name,{source,translation});
+      if(translation!==current)node.setAttribute(name,translation);
+    }
+    if(node.shadowRoot){observeRoot(node.shadowRoot);localizeNode(node.shadowRoot,language);}
+  }
+  for(const child of node.childNodes)localizeNode(child,language);
+}
+function observeRoot(root){
+  if(observedRoots.has(root))return;
+  observedRoots.add(root);
+  observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:attributeNames});
+}
+export function localizeInterface(root=document.body,language=languageSource()) {
+  const selected=locales.has(language)?language:'en';
+  document.documentElement.lang=selected+'-IN';
+  localizeNode(root,selected);
+}
+export function observeInterface(getLanguage=registerLanguage) {
+  languageSource=getLanguage;
+  if(!observer){
+    observer=new MutationObserver(records=>{
+      const changed=new Set();
+      for(const record of records){
+        if(record.type==='childList')for(const child of record.addedNodes)changed.add(child);
+        else changed.add(record.target);
+      }
+      const language=languageSource();
+      for(const node of changed)localizeNode(node,language);
+    });
+  }
+  observeRoot(document.body);
+  localizeInterface();
+}
