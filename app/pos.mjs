@@ -377,13 +377,11 @@ export function receiptPaymentChanges(state) {
 
 export function paymentBalances(state,receipt) {
   const balances=new Map(),add=(method,value)=>balances.set(method,(balances.get(method) ?? 0)+value);
-  if(receipt.method==='Credit') {
-    add('Credit',receipt.total);
-    for(const row of state.collections ?? []) if(row.receiptId===receipt.id) {add('Credit',-row.total);add(row.method,row.total);}
-  } else for(const row of receiptTenders(receipt)) {
+  for(const row of receiptTenders(receipt)) {
     if(row.method==='Advance'&&receipt.advances) receipt.advances.forEach(part=>add(part.method,part.amount));
     else add(row.method,row.amount);
   }
+  for(const row of state.collections ?? []) if(row.receiptId===receipt.id) {add('Credit',-row.total);add(row.method,row.total);}
   for(const row of state.refunds ?? []) if(row.receiptId===receipt.id) receiptTenders(row).forEach(part=>add(part.method,-part.amount));
   for(const edit of receipt.edits ?? []) if(edit.paymentChange) {
     edit.paymentChange.returned.forEach(row=>add(row.method,-row.amount));
@@ -404,7 +402,7 @@ export function saveCustomer(state, fields, id) {
   const phone=fields.phone.trim();
   const gstin=fields.gstin ?? '';
   const digits=phone.replace(/\D/g,'');
-  if (!name || !Number.isSafeInteger(fields.limit) || fields.limit<0 || (phone && !digits)) {
+  if (!name || (fields.limit!==null&&(!Number.isSafeInteger(fields.limit)||fields.limit<0)) || (phone && !digits)) {
     throw new Error('Enter a customer name, valid phone if provided, and credit limit.');
   }
   if (digits && state.customers.some(customer=>customer.id!==id && customer.phone.replace(/\D/g,'')===digits)) {
@@ -421,12 +419,13 @@ export function saveCustomer(state, fields, id) {
 }
 
 export function creditDue(state, receipt) {
-  if (receipt.method!=='Credit') return 0;
+  const credit=receiptTenders(receipt).filter(item=>item.method==='Credit').reduce((total,item)=>total+item.amount,0);
+  if (!credit) return 0;
   const collected=(state.collections ?? []).filter(item=>item.receiptId===receipt.id)
     .reduce((total,item)=>total+item.total,0);
   const credited=state.refunds.filter(item=>item.receiptId===receipt.id).flatMap(receiptTenders)
     .filter(item=>item.method==='Credit').reduce((total,item)=>total+item.amount,0);
-  return receipt.total-collected-credited;
+  return Math.max(0,credit-collected-credited);
 }
 
 export function customerDue(state, customerId) {
@@ -437,7 +436,7 @@ export function customerDue(state, customerId) {
 export function collectCredit(state, receiptId, method, value, operationId) {
   const existing=state.collections.find(item=>operationId && item.operationId===operationId);
   if (existing) return existing;
-  const receipt=state.receipts.find(item=>item.id===receiptId && item.method==='Credit');
+  const receipt=state.receipts.find(item=>item.id===receiptId && creditDue(state,item)>0);
   if (!receipt || !collectionMethods.includes(method) || !Number.isSafeInteger(value) || value<1 || value>creditDue(state,receipt)) {
     throw new Error('Choose a payment method and enter an amount within the outstanding balance.');
   }
@@ -451,7 +450,7 @@ export function collectCredit(state, receiptId, method, value, operationId) {
 export function settle(state, order, method, received, split = [], customerId, gateway, creditOverride = false) {
   if (!order?.lines.length) throw new Error('Add items before taking payment.');
   const marketplace=method==='Marketplace'&&order.external?.prepaid&&['Swiggy','Zomato'].includes(order.external.source);
-  if(order.external&&method==='Credit')throw new Error('Customer website orders must be paid at collection. Use cash, card, UPI or a verified online payment.');
+  if(order.external&&(method==='Credit'||split.some(row=>row.method==='Credit')))throw new Error('Customer website orders must be paid at collection. Use cash, card, UPI or a verified online payment.');
   if(order.external?.prepaid&&!marketplace)throw new Error('This marketplace order is already prepaid. Record its marketplace settlement without collecting again.');
   if (!tenders.includes(method) && method !== 'Split' && method !== 'Credit' && !(gateway&&method==='Online')&&!marketplace) throw new Error('Choose a payment method.');
   if (state.receipts.some(receipt => receipt.orderId === order.id)) throw new Error('This order has already been paid.');
@@ -466,9 +465,10 @@ export function settle(state, order, method, received, split = [], customerId, g
   const selectedCustomerId=customerId || order.customerId;
   const customer=state.customers?.find(item=>item.id===selectedCustomerId);
   if (selectedCustomerId && !customer) throw new Error('Choose an existing customer.');
-  if (method==='Credit') {
+  const creditAmount=method==='Credit'?totals.total:split.find(row=>row.method==='Credit')?.amount??0;
+  if (creditAmount) {
     if (!customer) throw new Error('Choose a customer for the credit bill.');
-    if (totals.total<=0 || (!creditOverride && totals.total>customer.limit-customerDue(state,customer.id))) {
+    if (totals.total<=0 || (customer.limit!==null && !creditOverride && creditAmount>customer.limit-customerDue(state,customer.id))) {
       throw new Error('The bill exceeds the customer’s available credit or has no balance to charge.');
     }
   }
@@ -479,7 +479,7 @@ export function settle(state, order, method, received, split = [], customerId, g
   if (advance && !due) method='Advance';
   const payments = method === 'Split' ? split : method === 'Advance' ? [] : [{ method, amount:due }];
   if (method === 'Split' && (payments.length < 2 || new Set(payments.map(p => p.method)).size !== payments.length ||
-    payments.some(p => !tenders.includes(p.method) || !Number.isSafeInteger(p.amount) || p.amount <= 0) ||
+    payments.some(p => !(tenders.includes(p.method)||p.method==='Credit') || !Number.isSafeInteger(p.amount) || p.amount <= 0) ||
     payments.reduce((sum, p) => sum + p.amount, 0) !== totals.total)) throw new Error('Enter at least two payments that add up to the bill total.');
   const cash = payments.find(p => p.method === 'Cash');
   if (cash && (!Number.isSafeInteger(received) || received < cash.amount)) {
@@ -494,12 +494,12 @@ export function settle(state, order, method, received, split = [], customerId, g
     mode: order.mode, table: order.table, lines, method, tenders:[...structuredClone(payments),...(advance?[{method:'Advance',amount:advance}]:[])],
     ...(advance?{advances:structuredClone(order.advances)}:{}),...(order.external?{external:structuredClone(order.external)}:{}),
     taxes:taxGroups(order,state.taxBasisPoints), ...(order.gst&&state.gst?.gstin?{gstin:state.gst.gstin,...(customer?.gstin?{customerGstin:customer.gstin}:{})}:{}),
-    customerId:customer?.id, customerName:method==='Credit'?customer.name:order.customerName ?? customer?.name,
-    customerPhone:method==='Credit'?customer.phone:order.customerPhone ?? customer?.phone,
+    customerId:customer?.id, customerName:creditAmount?customer.name:order.customerName ?? customer?.name,
+    customerPhone:creditAmount?customer.phone:order.customerPhone ?? customer?.phone,
     ...(order.sourceReceiptId?{sourceReceiptId:order.sourceReceiptId,note:order.note}:{}), ...(gateway?{gateway:{id:gateway.id,paymentId:gateway.paymentId}}:{}),
     shiftId:state.shifts?.find(shift => !shift.closedAt)?.id, change: cash ? received - cash.amount : 0,
-    createdAt: new Date().toISOString(), status: method==='Credit'?'Credit':'Paid',
-    ...(method==='Credit'&&creditOverride&&totals.total>customer.limit-customerDue(state,customer.id)?{creditLimitOverride:true}:{}) };
+    createdAt: new Date().toISOString(), status: creditAmount?'Credit':'Paid',
+    ...(creditAmount&&creditOverride&&customer.limit!==null&&creditAmount>customer.limit-customerDue(state,customer.id)?{creditLimitOverride:true}:{}) };
   state.nextNumber++;
   state.receipts.unshift(receipt);
   state.orders = state.orders.filter(item => item.id !== order.id);

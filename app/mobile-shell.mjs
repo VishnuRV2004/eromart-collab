@@ -30,7 +30,7 @@ export function mobileHome({business,net,collected,outstanding,receipts,pending,
  const max=Math.max(1,...chartGroups.map(g=>g.rows.reduce((n,r)=>n+r.total,0)));
  const chart=chartGroups.map(g=>{
   const total=g.rows.reduce((n,r)=>n+r.total,0);
-  return '<div><span class="qb-bar-value">'+(total?'₹'+Intl.NumberFormat('en-IN',{notation:total>=100000?'compact':'standard',maximumFractionDigits:total>=100000?1:0}).format(total/100):'')+'</span><i style="height:'+Math.max(2,total/max*70)+'px" title="'+E(g.name)+': '+money(total)+'"></i><small>'+E(g.name)+'</small></div>';
+  return '<div><span class="qb-bar-value">'+(total?'₹'+Intl.NumberFormat('en-IN',{notation:total>=100000?'compact':'standard',maximumFractionDigits:total>=100000?1:0}).format(total/100):'')+'</span><i style="height:'+Math.max(2,total/max*70)+'px;background:'+(total===max?'#18365f':'#3b8b76')+'" title="'+E(g.name)+': '+money(total)+'"></i><small>'+E(g.name)+'</small></div>';
  }).join('');
  const recent=receipts.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,4);
  const dateLabel=value=>new Date(value+'T12:00:00').toLocaleDateString((globalThis.document?.documentElement?.lang||"en-IN"),{day:'numeric',month:'short'});

@@ -71,6 +71,7 @@ const types = {
   '/icons/app-192.png': 'image/png',
   '/icons/app-512.png': 'image/png',
   '/icons/eromart-mark.svg': 'image/svg+xml',
+  '/images/product-placeholder.svg': 'image/svg+xml',
   '/images/milk-bread.jpg': 'image/jpeg',
   '/images/multigrain-loaf.jpg': 'image/jpeg',
   '/images/butter-bun.jpg': 'image/jpeg',

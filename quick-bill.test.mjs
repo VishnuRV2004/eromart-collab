@@ -100,6 +100,24 @@ test('Quick bill accepts a single checkout amount without an open shift',()=>{
   assert.throws(()=>payBillingOrder(state,orderId,{method:'Split',paymentAmount:'35'}),/choose one payment method/i);
 });
 
+test('part cash and part credit create the exact customer balance and bill number',()=>{
+  const state=registerWithProduct();
+  const customer=saveCustomer(state,{name:'New shopper',phone:'9876500471',limit:null});
+  const order=newBillingOrder(state);
+  addBillingItem(state,order.id,product.id);
+  setBillingPrice(state,order.id,order.lines[0].id,'500');
+  const receipt=payBillingOrder(state,order.id,{paymentAmounts:{Cash:'200',Credit:'300'},creditCustomerId:customer.id,expectedTotal:50000});
+  assert.equal(receipt.method,'Split');
+  assert.deepEqual(receipt.tenders,[{method:'Cash',amount:20000},{method:'Credit',amount:30000}]);
+  assert.equal(customerDirectory(state)[0].outstanding,30000);
+  assert.match(saleReceipt(receipt,receiptPrintConfig(state)),/Bill number/);
+  saveReceiptSettings(state,{business:'Test shop',address:'',footer:'Thanks',paper:'80 mm',showHsn:false,showBillNumber:false});
+  assert.doesNotMatch(saleReceipt(receipt,receiptPrintConfig(state)),/Bill number/);
+  const collection=collectCredit(state,receipt.id,'UPI',10000,'partial-credit-test');
+  assert.equal(collection.total,10000);
+  assert.equal(customerDirectory(state)[0].outstanding,20000);
+});
+
 test('payment rows combine Cash, UPI and Card and reject mismatched totals before saving',()=>{
   const state=registerWithProduct();
   const order=newBillingOrder(state);

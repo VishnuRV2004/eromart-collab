@@ -243,7 +243,11 @@ export function mountSalesReports(
   function overview() {
     if(quickBill){
       const s=report.stats;
-      return '<section class="mobile-report-total"><span>Net sales</span><strong>'+money(s.total)+'</strong><div><span>'+s.count+' '+(s.count===1?'bill':'bills')+'</span><span>Average '+money(s.average)+'</span></div></section>'+(report.documents.length?panel('Sales trend','',body(trend()))+panel('Payment breakdown','',body(payChart()),jump(3,'Payment details →')):'<p class="callout">No sales in this period. Choose another date range to review past bills.</p>')+panel('Sales summary','',body(lineRow('Gross item sales',money(s.gross))+lineRow('Discounts','− '+money(s.discount))+lineRow('Tax',money(s.tax))+lineRow('Refunds','− '+money(s.refund))+lineRow('Net sales',money(s.total),'total')))+(report.receipts.length?panel('Top products','',body(columnChart(reportProducts(report.receipts,{mode:'Products'}).slice(0,5))),jump(2,'View products →')):'');
+      const top=reportProducts(report.receipts,{mode:'Products'}).slice(0,8);
+      return '<section class="mobile-report-total"><span>Net sales</span><strong>'+money(s.total)+'</strong><div><span>'+s.count+' '+(s.count===1?'bill':'bills')+'</span><span>Average '+money(s.average)+'</span></div></section>'+
+        panel('Sales summary','',body(lineRow('Gross item sales',money(s.gross))+lineRow('Discounts','− '+money(s.discount))+lineRow('Tax',money(s.tax))+lineRow('Refunds','− '+money(s.refund))+lineRow('Net sales',money(s.total),'total')))+
+        panel('Product sales','',table(['Product','#Qty','#Sales'],top.map(row=>tr(td(esc(row.name)),td(row.qty,true),td(money(row.sales),true))), 'Product sales'),jump(2,'View all products →'))+
+        panel('Recent bills','',table(['Bill','Date','#Total'],report.documents.slice(0,6).map(row=>tr(td(esc(row.id)),td(esc(dateLabel(row.date))),td(money(row.total),true))), 'Recent bills'),jump(1,'View all bills →'));
     }
     const categories = reportProducts(report.receipts, { mode: "Categories" }),
       types = ["Quick bill", "Dine-in", "Takeaway", "Delivery"].map((name) => ({
@@ -301,7 +305,7 @@ export function mountSalesReports(
   function products() {
     const category = ui.mode === "Categories",
       rows = reportProducts(report.receipts, ui);
-    return `<div class="overviewgrid">${panel("Best sellers", "Top five products by gross sales", body(columnChart(reportProducts(report.receipts).slice(0, 5))))}${panel("Category performance", "Gross sales by category", body(columnChart(reportProducts(report.receipts, { mode: "Categories" }).slice(0, 5))))}</div>${panel(
+    return `${quickBill?'':`<div class="overviewgrid">${panel("Best sellers", "Top five products by gross sales", body(columnChart(reportProducts(report.receipts).slice(0, 5))))}${panel("Category performance", "Gross sales by category", body(columnChart(reportProducts(report.receipts, { mode: "Categories" }).slice(0, 5))))}</div>`}${panel(
       "Product & category sales",
       "Items sold before discounts, tax and refunds",
       `<div class="panelbody row no-print"><div class="quick" role="group" aria-label="Product grouping">${["Products", "Categories"].map((mode) => btn(mode, "product-mode", mode === ui.mode ? "active" : "", `data-value="${mode}" aria-pressed="${mode === ui.mode}"`)).join("")}</div><input type="search" id="productSearch" aria-label="Search ${category ? "categories" : "products"}" placeholder="Search ${category ? "categories" : "products"}" data-input="search" value="${esc(ui.search)}"><select aria-label="Sort products" data-change="sort"><option value="sales" ${ui.sort === "sales" ? "selected" : ""}>Highest sales</option><option value="qty" ${ui.sort === "qty" ? "selected" : ""}>Highest quantity</option></select></div>${table(
@@ -385,7 +389,7 @@ export function mountSalesReports(
         "Difference",
         `<span class="${r.difference ? "error" : ""}">${money(r.difference)}</span>`,
       );
-    return `<div class="overviewgrid">${panel("Payment mix", "Actual collections and refunds by payment method", body(payChart()))}${panel("Payment reconciliation", "Credit and previously paid advances are reconciled separately", body(report.payments.map((row) => lineRow(row.name, money(row.amount))).join("") + lineRow("Total collected", money(r.collected), "total") + bridge))}</div>${panel(
+    return `<div class="overviewgrid">${quickBill?'':panel("Payment mix", "Actual collections and refunds by payment method", body(payChart()))}${panel("Payment reconciliation", "Credit and previously paid advances are reconciled separately", body(report.payments.map((row) => lineRow(row.name, money(row.amount))).join("") + lineRow("Total collected", money(r.collected), "total") + bridge))}</div>${panel(
       "Payment transactions",
       "One row per tender, collection, advance or refund",
       table(
@@ -416,7 +420,7 @@ export function mountSalesReports(
       "Bills in the selected period with current balances",
       `<div class="panelbody row no-print"><input type="search" id="creditSearch" aria-label="Search customer or receipt" placeholder="Search customer or receipt" data-input="search" value="${esc(ui.search)}"></div>` + table(
         ["Bill date", "Receipt", "Customer", "#Billed", "#Collected", "#Credit returned", "#Outstanding"],
-        bills.map(({ receipt, due, paid, returned }) =>
+        bills.map(({ receipt, billed, due, paid, returned }) =>
           tr(
             td(esc(dateLabel(reportDay(receipt.createdAt)))),
             td(
@@ -428,7 +432,7 @@ export function mountSalesReports(
               ),
             ),
             td(esc(receipt.customerName || "Customer account")),
-            td(money(receipt.total), true),
+            td(money(billed), true),
             td(money(paid), true),
             td(money(returned), true),
             td(money(due), true),

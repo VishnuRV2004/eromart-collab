@@ -343,3 +343,8 @@ dialog:has(#rr-edit-form){width:min(680px,calc(100vw - 24px));max-width:680px}
   .receipts-workspace .rhead .regstatus{margin-left:0;white-space:normal}
   .receipts-workspace .tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
 }
+
+.receipts-workspace .filter-disclosure{border-block:1px solid #e5e9ef;padding:8px 12px;margin-bottom:8px}
+.receipts-workspace .filter-disclosure summary{cursor:pointer;color:#18365f;font-weight:650;list-style:none;padding:7px 3px}
+.receipts-workspace .filter-disclosure summary::before{content:"☷";margin-right:8px}
+.receipts-workspace .filter-disclosure[open] summary{margin-bottom:8px}

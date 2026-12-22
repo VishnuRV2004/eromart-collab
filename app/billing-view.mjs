@@ -1,7 +1,7 @@
 import {modernIcon} from './ui-icons.mjs';
 import theme from "./billing-theme.mjs";
 import {receiptWhatsapp,whatsappPhone} from "./sharing.mjs";
-import { amount, modes, tenders, customerDue, confirmPreparation } from "./pos.mjs";
+import { amount, modes, tenders, customerDue, confirmPreparation, saveCustomer } from "./pos.mjs";
 import { categoryNames } from "./categories.mjs";
 import { listPhotoIds, loadVisiblePhotos, starterPhoto } from "./photos.mjs";
 import { mainKitchen, stockedDish } from "./kitchen.mjs";
@@ -170,6 +170,7 @@ export function mountBilling(host, ctx) {
       focusAction = active?.dataset?.billing,
       focusId = active?.dataset?.id;
     const menuScroll = $("menuScroll")?.scrollTop ?? 0,
+      categoryScroll = root.querySelector('.cats')?.scrollLeft ?? 0,
       cartScroll = $("cartItems")?.scrollTop ?? 0;
     if (
       order()?.billRequested &&
@@ -184,6 +185,7 @@ export function mountBilling(host, ctx) {
       renderOrder();
     }
     if ($("menuScroll")) $("menuScroll").scrollTop = menuScroll;
+    if (root.querySelector('.cats')) root.querySelector('.cats').scrollLeft = categoryScroll;
     if ($("cartItems")) $("cartItems").scrollTop = cartScroll;
     if (focusAction) {
       [...root.querySelectorAll("[data-billing]")]
@@ -313,7 +315,7 @@ export function mountBilling(host, ctx) {
             ? `<img class="photo" data-item-photo="${E(product.id)}" alt="" decoding="async">`
             : starterPhoto(product)
               ? `<img class="photo" src="${E(starterPhoto(product))}" alt="" decoding="async" loading="lazy">`
-              : `<div class="photo placeholder">${I("food")}<span>No photo</span></div>`;
+              : `<img class="photo" src="/images/product-placeholder.svg" alt="" loading="lazy">`;
           const diet = `<span class="veg ${product.diet === "nonveg" ? "non" : product.diet === "egg" ? "diet-egg" : product.diet === "vegan" ? "diet-vegan" : ""}" aria-label="${{ nonveg: "Non vegetarian", egg: "Egg", vegan: "Vegan" }[product.diet] || "Vegetarian"}"></span>`;
           const code = `<span class="code">${E(product.id)}</span>`;
           const price = `<span class="price">${M(product.price)}</span>`;
@@ -322,13 +324,13 @@ export function mountBilling(host, ctx) {
           const details = quick && ui.view === "list"
             ? `<div class="pbody quick-list-body"><div class="quick-list-details"><div class="row">${diet}${code}</div><div class="pname">${E(product.name)}</div><div class="row quick-list-price">${price}${stock}</div></div>${add}</div>`
             : `<div class="pbody"><div class="row spread">${diet}${code}</div><div class="pname">${E(product.name)}</div><div class="row spread">${price}${add}</div>${stock}</div>`;
-          return B(
+          return `<div class="catalog-item">${B(
             image + details,
             "add",
             "product",
             product.id,
             `aria-label="Add ${E(product.name)}" ${available === 0 || !editable(o) ? "disabled" : ""}`,
-          );
+          )}${quick&&qty?B('−','remove-catalog','catalog-remove',product.id,`aria-label="Remove one ${E(product.name)}"`):''}</div>`;
         })
         .join("") || '<div class="empty">No matching products.</div>';
     loadPhotos();
@@ -548,9 +550,12 @@ export function mountBilling(host, ctx) {
       (data, delivery) => {
         if (quick && !paymentMethod) throw new Error("Choose a payment method.");
         const phone = delivery === 'whatsapp' ? whatsappPhone(data.get('whatsapp')) : undefined;
-        const receipt = commit(next => payBillingOrder(next, o.id, {
+        const receipt = commit(next => {
+          const newCredit=quick && data.get('credit-new')==='on' && billingMoney(data.get('payment-Credit')||'0')>0;
+          const added=newCredit?saveCustomer(next,{name:String(data.get('creditNewName')||'').trim(),phone:String(data.get('creditNewPhone')||'').trim(),limit:null}):null;
+          return payBillingOrder(next, o.id, {
           method: paymentMethod,
-          creditCustomerId: quick && paymentMethod === "Credit" ? data.get("creditCustomer") : undefined,
+          creditCustomerId: added?.id ?? (quick ? data.get("creditCustomer") : undefined),
           allowCreditOverLimit: quick && data.get("creditOverride") === "on",
           paymentAmounts: quick ? Object.fromEntries([...tenders, "Credit"].map(name => [name, data.get("payment-" + name)])) : undefined,
           received: data.get("received"),
@@ -561,7 +566,8 @@ export function mountBilling(host, ctx) {
           },
           reference: data.get("reference"),
           expectedTotal: paymentTotal,
-        }));
+          });
+        });
         select(null);
         if (quick && delivery !== 'whatsapp') resetOrderScreen();
         else {
@@ -609,7 +615,9 @@ export function mountBilling(host, ctx) {
     return `<fieldset class="payment-rows" id="quick-payment-rows"><legend>Payment method</legend>${rows}</fieldset>
       <div id="quick-payment-status" class="payment-feedback" aria-live="polite" hidden></div>
       <div id="quick-credit-fields" class="quick-credit-fields" hidden>
-        ${field("Registered customer", `<select name="creditCustomer" id="credit-customer" disabled required><option value="">Choose a registered customer</option>${accounts}</select>`)}
+        ${field("Customer for credit", `<select name="creditCustomer" id="credit-customer" disabled><option value="">Choose a registered customer</option>${accounts}</select>`)}
+        <label class="credit-new-choice"><input type="checkbox" id="credit-new" name="credit-new"> Add a new customer</label>
+        <div id="credit-new-fields" hidden>${field("Customer name",input("creditNewName","","text",'maxlength="100"'))}${field("Phone number",input("creditNewPhone","","tel",'maxlength="30"'))}</div>
         <small id="credit-summary" aria-live="polite"></small>
         <label id="credit-override-row" class="credit-override" hidden><input type="checkbox" id="credit-override" name="creditOverride"> Charge above this customer's credit limit</label>
       </div>
@@ -618,30 +626,14 @@ export function mountBilling(host, ctx) {
   function selectQuickPayment(method) {
     const entry = dialog.querySelector(`[data-quick-amount="${method}"]`);
     if (entry.dataset.entered && paymentMethod) return;
-    const account = $("credit-customer");
-    if (paymentMethod === "Credit" || method === "Credit") {
-      const customerId = method === "Credit" ? account.value : order()?.customerId;
-      const phone = state().customers.find(row => row.id === customerId)?.phone;
-      dialog.querySelector("[name=whatsapp]").value = phone ?? "";
-    }
-    const exclusive = !paymentMethod || method === "Credit" || paymentMethod === "Credit";
-    let remaining = paymentTotal;
-    if (!exclusive) {
-      try {
-        remaining -= billingSplit(quickPaymentAmounts()).reduce((sum, row) => sum + row.amount, 0);
-      } catch { remaining = 0; }
-    }
-    if (exclusive) {
-      for (const field of dialog.querySelectorAll("[data-quick-amount]")) {
-        field.value = "";
-        delete field.dataset.entered;
-      }
-      $("credit-override").checked = false;
-    }
     paymentMethod = method;
     entry.dataset.entered = "true";
-    entry.value = (Math.max(0, remaining) / 100).toFixed(2);
-    $("quick-credit-fields").hidden = account.disabled = method !== "Credit";
+    if (method === "Credit") entry.value = "0";
+    else if (!entry.value) {
+      const current=quickPaymentAmounts();
+      const used=Object.entries(current).filter(([name])=>name!==method).reduce((sum,[,value])=>sum+billingMoney(value||"0"),0);
+      entry.value=(Math.max(0,paymentTotal-used)/100).toFixed(2);
+    }
     $("billing-error").textContent = "";
     updateQuickPayment();
   }
@@ -673,19 +665,26 @@ export function mountBilling(host, ctx) {
       : isCash ? "Change to return " + M(difference)
       : "Payments exceed the total by " + M(difference) + ".";
 
-    if (paymentMethod !== "Credit") {
+    let creditAmount=0;
+    try { creditAmount=billingMoney(quickPaymentAmounts().Credit||"0"); } catch { validAmount=false; }
+    const account=$("credit-customer");
+    const newCustomer=$("credit-new").checked;
+    $("quick-credit-fields").hidden = !creditAmount;
+    $("credit-new-fields").hidden = !newCustomer;
+    account.disabled = !creditAmount || newCustomer;
+    if (!creditAmount) {
       enablePayment(validAmount);
       return;
     }
-    const customer = state().customers.find(row => row.id === $("credit-customer").value);
-    const available = customer ? Math.max(0, customer.limit - customerDue(state(), customer.id)) : 0;
-    const exceedsLimit = Boolean(customer && paymentTotal > available);
+    const customer = state().customers.find(row => row.id === account.value);
+    const available = customer?.limit===null ? null : customer ? Math.max(0, customer.limit - customerDue(state(), customer.id)) : null;
+    const exceedsLimit = Boolean(customer && available!==null && creditAmount > available);
     $("credit-override-row").hidden = !exceedsLimit;
-    const approved = Boolean(customer && paymentTotal > 0 && (!exceedsLimit || $("credit-override").checked));
-    $("credit-summary").textContent = !customer ? "Choose a registered customer."
-      : paymentTotal <= 0 ? "The bill must have a balance to charge."
-      : exceedsLimit ? "Available " + M(available) + " · Above limit by " + M(paymentTotal - available) + ". Confirm below to continue."
-      : "Available credit " + M(available);
+    const approved = Boolean((newCustomer?dialog.querySelector('[name=creditNewName]').value.trim():customer) && creditAmount>0 && (!exceedsLimit || $("credit-override").checked));
+    $("credit-summary").textContent = newCustomer ? "The new customer will be saved with this bill."
+      : !customer ? "Choose a customer or add a new one."
+      : exceedsLimit ? "Available " + M(available) + " · Above limit by " + M(creditAmount - available) + ". Confirm below to continue."
+      : available===null ? "No credit limit set." : "Available credit " + M(available);
     enablePayment(validAmount && approved);
   }
   function paymentFields() {
@@ -890,6 +889,12 @@ export function mountBilling(host, ctx) {
         commit((next) => decreaseBillingItem(next, selected, id));
         render();
         return;
+      case "remove-catalog": {
+        const line=order()?.lines.find(row=>(row.productId??row.id)===id);
+        if(line) commit(next=>decreaseBillingItem(next,selected,line.id));
+        render();
+        return;
+      }
       case "clear":
         confirm(
           "Clear unsent items?",
@@ -1157,6 +1162,7 @@ export function mountBilling(host, ctx) {
     }
     if (event.target.closest("#billing-payfields")) paymentInput();
     if (event.target.matches("[data-quick-amount]")) updateQuickPayment();
+    if (event.target.matches('#credit-new, [name=creditNewName], [name=creditNewPhone]')) updateQuickPayment();
   });
   root.addEventListener("change", (event) => {
     if (event.target.matches("[data-price]")) updatePrice(event.target, true);

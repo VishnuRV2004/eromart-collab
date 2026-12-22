@@ -33,10 +33,12 @@ export const billingSplit = (amounts) => tenders
 export function billingPaymentRows(amounts, total) {
   const payments = billingSplit(amounts);
   const credit = billingMoney(amounts.Credit || "0");
-  if (credit) {
-    if (payments.length) throw new Error("Choose Credit for the full bill or enter Cash, UPI and Card payments.");
-    if (credit !== total) throw new Error("Credit must cover the full bill amount.");
+  if (credit && !payments.length && credit === total)
     return {method: "Credit", paymentAmount: amounts.Credit};
+  if (credit) {
+    if (payments.reduce((sum, row) => sum + row.amount, credit) !== total)
+      throw new Error("Payments and credit must add up to the bill total.");
+    return {method: "Split", split: amounts};
   }
   if (!payments.length && total !== 0) throw new Error("Enter a payment amount.");
   const sum = payments.reduce((value, row) => value + row.amount, 0);
@@ -227,7 +229,7 @@ export function saveBillingCustomer(state, id, fields) {
     {
       name,
       phone,
-      limit: existing?.limit ?? 0,
+      limit: existing ? existing.limit : null,
       gstin: checkGstin(fields.gstin ?? existing?.gstin ?? ""),
     },
     existing?.id,
@@ -310,7 +312,8 @@ export function payBillingOrder(
     throw new Error(
       "Send pending KOT items before settling this take-order bill.",
     );
-  const customerId = method === "Credit" ? creditCustomerId ?? order.customerId : order.customerId;
+  const hasCredit = method === "Credit" || method === "Split" && billingMoney(split.Credit || "0") > 0;
+  const customerId = hasCredit ? creditCustomerId ?? order.customerId : order.customerId;
   const customer = state.customers.find((row) => row.id === customerId);
   const sale = customerId === order.customerId ? order : {
     ...order, customerId, customerName: undefined, customerPhone: undefined, deliveryAddress: undefined,
@@ -322,7 +325,7 @@ export function payBillingOrder(
     throw new Error("Add the customer delivery address before payment.");
   if (order.gateway || order.external?.prepaid)
     throw new Error("Use the existing online or marketplace settlement.");
-  const payments = method === "Split" ? billingSplit(split) : [];
+  const payments = method === "Split" ? [...billingSplit(split), ...(billingMoney(split.Credit || "0") ? [{method:"Credit", amount:billingMoney(split.Credit)}] : [])] : [];
   const cashPart = payments.find((row) => row.method === "Cash")?.amount ?? 0;
   const cash =
     method === "Cash"
@@ -338,7 +341,7 @@ export function payBillingOrder(
     payments,
     customerId,
     undefined,
-    Boolean(paymentAmounts && method === "Credit" && allowCreditOverLimit),
+    Boolean(paymentAmounts && hasCredit && allowCreditOverLimit),
   );
   receipt.cashReceived = cash;
   receipt.paymentReference = String(reference ?? "")
