@@ -81,7 +81,7 @@ export function billingProducts(
     (item) =>
       item.active &&
       (category === "All" || categoryMatches(item.category, category)) &&
-      (!vegOnly || !item.diet || ["veg", "vegan"].includes(item.diet)) &&
+      (!vegOnly || ["veg", "vegan"].includes(item.diet)) &&
       productSearchNames(item).some((value) =>
         String(value ?? "")
           .toLocaleLowerCase()

@@ -1,4 +1,5 @@
 import {catalog} from './locale-catalog.mjs';
+import {sampleRetailLocale} from './sample-retail-locale.mjs';
 
 export const locales=new Map([['en','English'],['ta','தமிழ்'],['te','తెలుగు'],['ml','മലയാളം'],['hi','हिन्दी'],['kn','ಕನ್ನಡ'],['bn','বাংলা'],['gu','ગુજરાતી']]);
 
@@ -147,7 +148,7 @@ export function registerLanguage() {
   const saved=localStorage.getItem('eromart.register.language');
   return locales.has(saved)?saved:'en';
 }
-export const translate=(text,language)=>brandNames.has(text)?text:(reviewed.has(text)?reviewed.get(text)[localeKeys.indexOf(language)]:undefined) ?? messages.get(text)?.get(language) ?? catalog[language]?.[text] ?? text;
+export const translate=(text,language)=>brandNames.has(text)?text:(reviewed.has(text)?reviewed.get(text)[localeKeys.indexOf(language)]:undefined) ?? messages.get(text)?.get(language) ?? catalog[language]?.[text] ?? sampleRetailLocale.get(text)?.[localeKeys.indexOf(language)] ?? text;
 export const productSearchNames=(product)=>[product.name,product.printName,product.print,product.id,product.barcode,...Object.values(product.names??{}),...localeKeys.map(language=>translate(product.name,language))];
 
 export function translateDisplay(text,language) {

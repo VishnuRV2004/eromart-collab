@@ -5,8 +5,8 @@ import {stockPosition,kitchenSettings,countInventory} from './kitchen.mjs';
 import {saveCombo} from './combos.mjs';
 import {productSearchNames} from './locale.mjs';
 
-export const productUnits=['pcs','portion','plate','cup','kg','g','L','ml','pack','box'];
-export const productDiets=['Vegetarian','Non-vegetarian','Egg','Vegan'];
+export const productUnits=['pcs','portion','plate','cup','kg','g','L','ml','pack','box','bottle'];
+export const productDiets=['Not applicable','Vegetarian','Non-vegetarian','Egg','Vegan'];
 export const productStations=['Main kitchen','Beverage counter','Bakery counter','No kitchen ticket'];
 export const productMode=product=>product.stockMode??(product.productionOutput?'stock':product.recipe?.length?'recipe':isTracked(product)?'stock':'none');
 const scale=unit=>['kg','L'].includes(unit)?1000:1;
@@ -31,7 +31,7 @@ export function productsSnapshot(state,photos=new Set()) {
       unit,pack:item.quantityPerSale??1,barcode:item.barcode||'',stock:mode==='stock'?(item.stock??0)/scale(unit):null,
       location:kitchenSettings(state).locations.find(row=>row.id===(item.stockLocation||'main'))?.name||'Main kitchen',
       locationId:item.stockLocation||'main',tax:item.taxBasisPoints===undefined?'':item.taxBasisPoints/100,hsn:item.hsn||'',
-      diet:item.diet==='nonveg'?'Non-vegetarian':item.diet==='egg'?'Egg':item.diet==='vegan'?'Vegan':'Vegetarian',
+      diet:item.diet==='nonveg'?'Non-vegetarian':item.diet==='egg'?'Egg':item.diet==='vegan'?'Vegan':item.diet==='na'?'Not applicable':'Vegetarian',
       active:item.active!==false,mode,station:item.station||'Main kitchen',hasPhoto:photos.has(item.id),
       recipe:item.recipe?.length?{yield:item.recipeYield||1,lines:item.recipe.map(part=>({id:part.id,qty:part.qty/ingredientScale(state.ingredients.find(row=>row.id===part.id)||{unit:'pcs'})}))}:null};
   }),combos:(state.combos||[]).map((combo,index)=>({id:combo.id,code:combo.code||(/^C\d+$/.test(combo.id)?combo.id:'C'+String(index+1).padStart(2,'0')),name:combo.name,price:combo.price/100,active:combo.active,
@@ -74,7 +74,7 @@ export function saveProduct(state,fields,id) {
   if(fields.purchasePrice!==undefined)product.inventoryDefaultCost=purchasePrice===undefined?0:purchasePrice/(pack*scale(unit));
   Object.assign(product,{name,printName,category:categoryNames(state).find(value=>categoryMatches(value,fields.cat)),price,barcode,
     saleUnit:unit,quantityPerSale:pack,stockMode:mode,stockLocation:location,
-    diet:({'Vegetarian':'veg','Non-vegetarian':'nonveg','Egg':'egg','Vegan':'vegan'})[fields.diet],active:Boolean(fields.active),station,hsn});
+    diet:({'Not applicable':'na','Vegetarian':'veg','Non-vegetarian':'nonveg','Egg':'egg','Vegan':'vegan'})[fields.diet],active:Boolean(fields.active),station,hsn});
   if(taxBasisPoints===undefined)delete product.taxBasisPoints;else product.taxBasisPoints=taxBasisPoints;
   if(mode==='stock'){
     product.stockPerSale=stockPerSale;product.stockUnit=baseUnit(unit);

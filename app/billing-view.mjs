@@ -316,7 +316,7 @@ export function mountBilling(host, ctx) {
             : starterPhoto(product)
               ? `<img class="photo" src="${E(starterPhoto(product))}" alt="" decoding="async" loading="lazy">`
               : `<img class="photo" src="/images/product-placeholder.svg" alt="" loading="lazy">`;
-          const diet = `<span class="veg ${product.diet === "nonveg" ? "non" : product.diet === "egg" ? "diet-egg" : product.diet === "vegan" ? "diet-vegan" : ""}" aria-label="${{ nonveg: "Non vegetarian", egg: "Egg", vegan: "Vegan" }[product.diet] || "Vegetarian"}"></span>`;
+          const diet = product.diet === "na" ? "" : `<span class="veg ${product.diet === "nonveg" ? "non" : product.diet === "egg" ? "diet-egg" : product.diet === "vegan" ? "diet-vegan" : ""}" aria-label="${{ nonveg: "Non vegetarian", egg: "Egg", vegan: "Vegan" }[product.diet] || "Vegetarian"}"></span>`;
           const code = `<span class="code">${E(product.id)}</span>`;
           const price = `<span class="price">${M(product.price)}</span>`;
           const add = `<span class="add">${qty || "+"}</span>`;
