@@ -56,7 +56,7 @@ const input = (name, value = "", type = "text", attrs = "") =>
 const badge = (label, cls = "") =>
   `<span class="badge ${cls}">${E(label)}</span>`;
 const date = (value) =>
-  new Date(value).toLocaleString("en-IN", {
+  new Date(value).toLocaleString((globalThis.document?.documentElement?.lang||"en-IN"), {
     dateStyle: "medium",
     timeStyle: "short",
   });

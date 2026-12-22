@@ -6,7 +6,7 @@ import {stockPosition} from './kitchen.mjs';
 export function mountStock(host,{getState,commit,preferences={},initialView='Stock on hand',module='stock',onView=()=>{},onLegacyAction=()=>{},onProducts=()=>{},onPrint}){
  const root=host.attachShadow({mode:'open'}),$=id=>root.getElementById(id);
  const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const M=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),Q=n=>Number(Number(n).toFixed(3)).toLocaleString('en-IN',{maximumFractionDigits:3}),D=stockDay(),fmt=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'—';
+ const M=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),Q=n=>Number(Number(n).toFixed(3)).toLocaleString('en-IN',{maximumFractionDigits:3}),D=stockDay(),fmt=d=>d?new Date(d+'T12:00:00').toLocaleDateString((globalThis.document?.documentElement?.lang||"en-IN"),{day:'numeric',month:'short',year:'numeric'}):'—';
  const shift=n=>{const d=new Date(D+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)},sum=(a,fn)=>a.reduce((n,x)=>n+fn(x),0),rnd=n=>Math.round(n*1000000)/1000000;
  const purchaseModule=module==='purchases',tabs=purchaseModule?['Purchases']:['Stock on hand'];
  let purchaseSection=preferences.purchaseSection==='Suppliers'?'Suppliers':'Purchase history';

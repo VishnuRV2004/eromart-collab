@@ -1,7 +1,7 @@
 import {checkGstin,checkRate,saveGst,setTaxOn,saveCategoryTax} from './gst.mjs';
 import {categoryNames,categoryMatches} from './categories.mjs';
 
-export const settingsLanguages=[['en','English'],['ta','Tamil'],['hi','Hindi'],['te','Telugu'],['kn','Kannada'],['ml','Malayalam'],['bn','Bengali'],['gu','Gujarati']];
+export const settingsLanguages=[['en','English'],['ta','தமிழ்'],['hi','हिन्दी'],['te','తెలుగు'],['kn','ಕನ್ನಡ'],['ml','മലയാളം'],['bn','বাংলা'],['gu','ગુજરાતી']];
 export const settingsSections=[['Register',[['General','globe','Register language'],['GST & tax','receipt','Tax configuration'],['Receipt printing','printer','Receipt layout'],['Cashier login','lock','Staff access']]],['System',[['Backup & restore','download','Local data'],['Owner sync','cloud','Connection'],['Desktop app','monitor','Installation']]]];
 export const paperSizes=['58 mm','80 mm','A4'];
 const clean=(value,max,required=false)=>{if(typeof value!=='string'||value.length>max||required&&!value.trim())throw Error('Enter valid text'+(required?' in every required field.':'.'));return value.trim();};
