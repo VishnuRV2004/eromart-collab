@@ -286,7 +286,7 @@ export function billingCashOptions(total) {
 export function payBillingOrder(
   state,
   id,
-  { method = "Cash", received = "", split = {}, reference = "", expectedTotal, creditCustomerId, paymentAmount, paymentAmounts },
+  { method = "Cash", received = "", split = {}, reference = "", expectedTotal, creditCustomerId, paymentAmount, paymentAmounts, allowCreditOverLimit = false },
 ) {
   const order = billingOrder(state, id),
     total = amount(order, state.taxBasisPoints).total;
@@ -342,6 +342,8 @@ export function payBillingOrder(
     cash,
     payments,
     customerId,
+    undefined,
+    Boolean(paymentAmounts && method === "Credit" && allowCreditOverLimit),
   );
   receipt.cashReceived = cash;
   receipt.paymentReference = String(reference ?? "")

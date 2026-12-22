@@ -160,6 +160,24 @@ test('Quick bill credit requires an approved registered customer and reconciles 
   assert.match(receiptCsv(state,{...period,query:receipt.id,tab:'credit'}),/"Credit","Credit due","35\.00","0\.00","25\.00"/);
 });
 
+test('Quick bill records an explicitly approved above-limit credit bill and prints it',()=>{
+  const state=registerWithProduct();
+  const customer=saveCustomer(state,{name:'Credit customer',phone:'9876500199',limit:1000});
+  const order=newBillingOrder(state);
+  order.customerName='Walk-in customer';
+  addBillingItem(state,order.id,product.id);
+  const payment={creditCustomerId:customer.id,expectedTotal:3500,paymentAmounts:{Cash:'',UPI:'',Card:'',Credit:'35.00'}};
+  assert.throws(()=>payBillingOrder(state,order.id,payment),/available credit/);
+  assert.equal(state.receipts.length,0);
+  const receipt=payBillingOrder(state,order.id,{...payment,allowCreditOverLimit:true});
+  assert.equal(receipt.method,'Credit');
+  assert.equal(receipt.creditLimitOverride,true);
+  assert.equal(receipt.customerId,customer.id);
+  assert.equal(receipt.customerName,customer.name);
+  assert.equal(customerDirectory(state).find(row=>row.key===customer.id).outstanding,3500);
+  assert.match(saleReceipt(receipt,receiptPrintConfig(state)),/35\.00/);
+});
+
 test('the sample shop opens with completed sales',()=>{
   const state=createSampleRegister([product]);
   assert.equal(state.demoSeeded,true);

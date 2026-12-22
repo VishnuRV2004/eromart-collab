@@ -24,6 +24,8 @@ import {assertOnlineBills} from './online.mjs';
 import {mountTables} from './tables-view.mjs';
 import {mountCustomers} from './customers-view.mjs';
 import {mountStock} from './stock-view.mjs';
+import {mobileNavigation,moduleSheet,mobileHome,homeActions,resolveMobileDock} from './mobile-shell.mjs';
+import {polishWorkspace} from './mobile-workspace.mjs';
 import {mountSalesReports} from './reports-view.mjs';
 import {mountProducts} from './products-view.mjs';
 import {createReceiptWorkspace} from './receipts-view.mjs';
@@ -115,7 +117,7 @@ function saveSidebarPreferences(next) {
 }
 const navigation = {
   Purchases: { label: 'Purchases', path: 'M3 3h2l3 12h10l3-9H7v2h11l-2 5H10L7 1H3zm7 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm8 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z' },
-  Overview: { label: quickBill?'Dashboard':'Home', path: 'M12 2.8 1.8 11h3.4v9h5v-5.8h3.6V20h5v-9h3.4z' },
+  Overview: { label: 'Home', path: 'M12 2.8 1.8 11h3.4v9h5v-5.8h3.6V20h5v-9h3.4z' },
   Register: { label: 'Billing', path: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 3v4h10V6zm0 7v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2zm-8 4v2h2v-2zm4 0v2h2v-2zm4 0v2h2v-2z' },
   Floor: { label: 'Tables', path: 'M5 5h14l3 7v2h-2v6h-3v-6H7v6H4v-6H2v-2z' },
   Kitchen: { label: 'Kitchen', path: 'M6 18v-4.8a4.5 4.5 0 1 1 2-8.2 4.5 4.5 0 0 1 8 0 4.5 4.5 0 1 1 2 8.2V18zm0 1.5h12V22H6z' },
@@ -554,6 +556,7 @@ function overview() {
   const axisMax=axisStep*4, chartValue=value=>dashboardMetric==='count'?String(value):'₹'+(value/100).toLocaleString('en-IN');
   const dateText=new Date(from+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})+
     (from===to?'':' – '+new Date(to+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}));
+  if(quickBill)return mobileHome({modules:quickPages.filter(id=>canOpenPage(state,currentStaff(),id)),business:state.receiptSettings?.name||'My shop',net,collected,outstanding,receipts,pending,lowStock,payments,groups,from,to,period});
   const kpis=[
     ['Net sales',money(net),money(sum(monthReceipts)-sum(monthRefunds)),'chart','green'],
     ['Bills completed',String(receipts.length),String(monthReceipts.length),'bill',''],
@@ -1369,7 +1372,10 @@ async function restoreBackup(form) {
 function settings() {return settingsWorkspace.render();}
 
 const views = [overview,register,floor,kitchen,cakes,receipts,reports,customers,stock,menu,settings,()=>counter.closingPage(),()=>bakery.page(),()=>online.page()];
+function allowedQuickPages(){return quickPages.filter(id=>canOpenPage(state,currentStaff(),id));}
+function selectedMobileDock(){return resolveMobileDock(state.registerPreferences?.mobileDock,allowedQuickPages());}
 function sidebar() {
+  if(quickBill)return mobileNavigation({page,navigation,modules:allowedQuickPages(),business:state.receiptSettings?.name||'My shop',dock:selectedMobileDock()});
   const {order,hidden,collapsed}=sidebarPreferences;
   const toggle=t(collapsed?'Expand sidebar':'Retract sidebar');
   const nav = p => {
@@ -1399,6 +1405,7 @@ function refreshSidebar(action) {
   app.querySelector('[data-action="'+action+'"]').focus({preventScroll:true});
 }
 let disposeCustomers,disposeStock,disposeProducts,disposeBilling;
+let disposeMobile=[];
 const billingPreferences={};
 let billingBackPage='Overview';
 const stockPreferences={},purchasePreferences={};
@@ -1406,6 +1413,7 @@ const stockTabNames={'on-hand':'Stock on hand',ingredients:'Ingredients',recipes
 const customerPreferences={};
 const productPreferences={};
 function render() {
+  disposeMobile.forEach(dispose=>dispose());disposeMobile=[];
   disposeBilling?.();disposeBilling=undefined;
   disposeStock?.();disposeStock=undefined;
   disposeProducts?.();disposeProducts=undefined;
@@ -1452,11 +1460,11 @@ function render() {
   });
   if(page==='Register')disposeBilling=mountBilling(document.querySelector('#billing-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:billingPreferences,
-    quickBill:Boolean(quickBill),navigation:quickBill?quickPages.map(id=>[navigation[id].label,id]):undefined,
+    quickBill:Boolean(quickBill),navigation:quickBill?[...quickPages.map(id=>[navigation[id].label,id]),['Log out','Logout']]:undefined,
     activeOrderKey:quickBill?storageKey+'.active-order':undefined,
     getSelected:()=>selectedId,onSelect:id=>{selectedId=id;mode=activeOrder()?.mode??'Quick bill';},
     getLocation:()=>saleLocation,onLocation:value=>{saleLocation=value;},
-    onNavigate:navigate,onLegacyAction:action=>handleAction(action).catch(error=>status(error.message)),
+    onNavigate:destination=>destination==='Logout'?quickBill?.signOut():navigate(destination),onLegacyAction:action=>handleAction(action).catch(error=>status(error.message)),
     onHistory:()=>navigate('Receipts',{history:true}),
     onBack:()=>navigate(billingBackPage),
     onMutationEvent:(event,target)=>{lastEvent={type:event.type,target,submitter:event.submitter};},
@@ -1465,6 +1473,11 @@ function render() {
     onPrintUnpaid:printUnpaidBilling
   });
   loadVisiblePhotos(app);
+  if(quickBill){
+    for(const [selector,kind] of [['#billing-workspace','billing'],['#customers-workspace','customers'],['#stock-workspace',page==='Purchases'?'purchases':'stock'],['#sales-reports-workspace','reports'],['#products-workspace','products'],['.receipts-workspace','transactions'],['.settings-workspace','settings']]){
+      const host=app.querySelector(selector);if(host)disposeMobile.push(polishWorkspace(host,kind));
+    }
+  }
 }
 function navigate(destination,{history=false,returnFromHistory=false}={}) {
   if(quickBill&&!quickPages.includes(destination))return;
@@ -1479,6 +1492,7 @@ function navigate(destination,{history=false,returnFromHistory=false}={}) {
   render();
 }
 function openModal(title, body) {
+  modal.classList.remove('qb-module-sheet');
   modal.innerHTML='<div class="dialog-head"><h2 id="dialog-title">'+t(title)+'</h2><button data-action="close" aria-label="'+t('Close dialog')+'">×</button></div>'+body;
   if (!modal.open) modal.showModal();
   if(page==='Settings'&&!modal.querySelector('#sidebar-form'))settingsWorkspace.decorateDialog();
@@ -1794,6 +1808,26 @@ async function handleAction(action) {
   if(counter.action(key,id))return;
   if(bakery.action(key,id)||online.action(key,id))return;
   switch(key) {
+    case 'home-create': {
+      const action=homeActions.find(item=>item.id===id);
+      if(!quickBill||!action||!quickPages.includes(action.page)||!canOpenPage(state,currentStaff(),action.page))return;
+      if(id==='bill'){await handleAction('new');break;}
+      navigate(action.page);
+      const host=app.querySelector(action.host),target=host&&(host.shadowRoot||host).querySelector(action.trigger);
+      if(target)target.click();
+      window.scrollTo({top:0,behavior:'instant'});
+      break;
+    }
+    case 'home-bills':
+      if(!quickBill||!canOpenPage(state,currentStaff(),'Receipts'))return;
+      receiptWorkspace.setRange({from,to,period});navigate('Receipts');window.scrollTo({top:0,behavior:'instant'});break;
+    case 'home-low-stock':
+      if(!quickBill||!canOpenPage(state,currentStaff(),'Stock'))return;
+      stockPreferences.flt='low';stockPreferences.q='';navigate('Stock');window.scrollTo({top:0,behavior:'instant'});break;
+    case 'mobile-modules':
+      modal.classList.add('qb-module-sheet');modal.innerHTML=moduleSheet({page,navigation,modules:allowedQuickPages(),business:state.receiptSettings?.name||'My shop',dock:selectedMobileDock()});modal.showModal();break;
+    case 'quick-logout':
+      if(modal.open)modal.close();await quickBill?.signOut();break;
     case 'dashboard-previous': dashboardPage=Math.max(1,dashboardPage-1); refreshDashboardTransactions(); break;
     case 'dashboard-next': dashboardPage++; refreshDashboardTransactions(); break;
     case 'dashboard-payments': {
@@ -2060,11 +2094,12 @@ document.addEventListener('click', async event=>{
   if (d.action) event.preventDefault();
   try {
     if (d.page) {
-      const sidebarScroll = b.closest('nav').scrollTop;
+      const sidebarScroll = b.closest('nav')?.scrollTop||0;
+      if(modal.open)modal.close();modal.classList.remove('qb-module-sheet');
       navigate(d.page);
       const current = app.querySelector('.sidebar [aria-current="page"]');
-      current.closest('nav').scrollTop = sidebarScroll;
-      current.focus({ preventScroll: true });
+      if(current){current.closest('nav').scrollTop=sidebarScroll;if(!quickBill||matchMedia('(min-width:701px)').matches)current.focus({preventScroll:true});}
+      window.scrollTo({top:0,behavior:'instant'});
     }
     else if (d.action) await handleAction(d.action);
     else if (d.stockView) {
@@ -2450,6 +2485,15 @@ document.addEventListener('submit', async event=>{
   }
 });
 const settingsWorkspace=createSettingsWorkspace({getState:()=>state,commit:save,status,getLanguage:()=>language,
+  getMobileDock:()=>({modules:allowedQuickPages(),dock:selectedMobileDock()}),
+  onMobileDockChange:(id,enabled)=>{
+    if(!quickBill||id==='Overview'||!allowedQuickPages().includes(id))throw Error('This module cannot be moved.');
+    const dock=selectedMobileDock().filter(value=>value!==id);
+    if(enabled){if(dock.length>=4)throw Error('Choose up to three shortcuts alongside Home.');dock.push(id);}
+    save(next=>{next.registerPreferences={...next.registerPreferences,mobileDock:dock};});
+    const previousSide=app.querySelector('.qb-side'),previousDock=app.querySelector('.qb-dock');
+    if(previousSide){previousSide.insertAdjacentHTML('beforebegin',sidebar());previousSide.remove();previousDock?.remove();}
+  },
   setLanguage:code=>{try{localStorage.setItem('eromart.register.language',code);}catch{}language=code;render();},
   getBackupInfo:()=>({folder:backupDirectory,problem:backupProblem,last:localStorage.getItem(lastBackupKey)}),
   onBackupAction:backupAction,onCheckBackup:checkRestore,onAfterSave:()=>autoBackup(),
@@ -2463,7 +2507,7 @@ const settingsWorkspace=createSettingsWorkspace({getState:()=>state,commit:save,
 });
 if(location.hash==='#settings')page='Settings';
 const quickRoutes=new Map(Object.entries({
-  dashboard:'Overview',billing:'Register',receipts:'Receipts',transactions:'Receipts',reports:'Reports',
+  home:'Overview',dashboard:'Overview',billing:'Register',receipts:'Receipts',transactions:'Receipts',reports:'Reports',
   customers:'Customers',stock:'Stock',purchases:'Purchases',menu:'Menu',settings:'Settings','receipt-printing':'ReceiptPrinting'
 }));
 function quickRoute() {

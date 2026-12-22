@@ -448,7 +448,7 @@ export function collectCredit(state, receiptId, method, value, operationId) {
   return collection;
 }
 
-export function settle(state, order, method, received, split = [], customerId, gateway) {
+export function settle(state, order, method, received, split = [], customerId, gateway, creditOverride = false) {
   if (!order?.lines.length) throw new Error('Add items before taking payment.');
   const marketplace=method==='Marketplace'&&order.external?.prepaid&&['Swiggy','Zomato'].includes(order.external.source);
   if(order.external&&method==='Credit')throw new Error('Customer website orders must be paid at collection. Use cash, card, UPI or a verified online payment.');
@@ -468,7 +468,7 @@ export function settle(state, order, method, received, split = [], customerId, g
   if (selectedCustomerId && !customer) throw new Error('Choose an existing customer.');
   if (method==='Credit') {
     if (!customer) throw new Error('Choose a customer for the credit bill.');
-    if (totals.total<=0 || totals.total>customer.limit-customerDue(state,customer.id)) {
+    if (totals.total<=0 || (!creditOverride && totals.total>customer.limit-customerDue(state,customer.id))) {
       throw new Error('The bill exceeds the customer’s available credit or has no balance to charge.');
     }
   }
@@ -494,10 +494,12 @@ export function settle(state, order, method, received, split = [], customerId, g
     mode: order.mode, table: order.table, lines, method, tenders:[...structuredClone(payments),...(advance?[{method:'Advance',amount:advance}]:[])],
     ...(advance?{advances:structuredClone(order.advances)}:{}),...(order.external?{external:structuredClone(order.external)}:{}),
     taxes:taxGroups(order,state.taxBasisPoints), ...(order.gst&&state.gst?.gstin?{gstin:state.gst.gstin,...(customer?.gstin?{customerGstin:customer.gstin}:{})}:{}),
-    customerId:customer?.id, customerName:order.customerName ?? customer?.name, customerPhone:order.customerPhone ?? customer?.phone,
+    customerId:customer?.id, customerName:method==='Credit'?customer.name:order.customerName ?? customer?.name,
+    customerPhone:method==='Credit'?customer.phone:order.customerPhone ?? customer?.phone,
     ...(order.sourceReceiptId?{sourceReceiptId:order.sourceReceiptId,note:order.note}:{}), ...(gateway?{gateway:{id:gateway.id,paymentId:gateway.paymentId}}:{}),
     shiftId:state.shifts?.find(shift => !shift.closedAt)?.id, change: cash ? received - cash.amount : 0,
-    createdAt: new Date().toISOString(), status: method==='Credit'?'Credit':'Paid' };
+    createdAt: new Date().toISOString(), status: method==='Credit'?'Credit':'Paid',
+    ...(method==='Credit'&&creditOverride&&totals.total>customer.limit-customerDue(state,customer.id)?{creditLimitOverride:true}:{}) };
   state.nextNumber++;
   state.receipts.unshift(receipt);
   state.orders = state.orders.filter(item => item.id !== order.id);

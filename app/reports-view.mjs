@@ -1,3 +1,4 @@
+import {modernIcon} from './ui-icons.mjs';
 import theme from "./reports-theme.mjs";
 import { columnChart } from "./reports-chart.mjs";
 import { receiptTenders } from "./pos.mjs";
@@ -55,8 +56,7 @@ const sum = (rows, key) =>
       value + (typeof key === "function" ? key(row) : (row[key] ?? 0)),
     0,
   );
-const icon = (name) =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true">${{ refresh: '<path d="M20 7v5h-5M4 17v-5h5M5 7a8 8 0 0 1 14 3M19 17a8 8 0 0 1-14-3"/>', receipt: '<path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2zM8 9h8m-8 4h8"/>', download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>' }[name]}</svg>`;
+const icon = name => modernIcon(name);
 const btn = (label, command, cls = "", attrs = "") =>
   `<button type="button" class="${cls}" data-command="${command}" ${attrs}>${label}</button>`;
 const td = (value, numeric = false) =>
@@ -94,7 +94,7 @@ export function mountSalesReports(
   };
   let report, modalFocus, toastTimer, printFrame;
   const $ = (id) => root.getElementById(id);
-  root.innerHTML = `<style>${theme}</style><main class="main${quickBill ? " quick-reports" : ""}"><header class="header"><div><h1>Sales reports</h1></div><div class="header-right"><div class="register-label"><span class="dot" style="color:#3973a3"></span> Local register · Counter 01</div><div class="header-actions">${btn(icon("receipt") + " Print report", "print", "", 'id="print"')}</div></div></header><div class="toolbar"><div class="filters"><div class="quick" id="presets" role="group" aria-label="Date presets"></div><label class="field">From <input type="date" id="from" aria-label="From date" data-change="range" value="${esc(ui.from)}"></label><label class="field">To <input type="date" id="to" aria-label="To date" data-change="range" value="${esc(ui.to)}"></label></div><div class="right"><select id="orderType" aria-label="Order type" data-change="type">${["All order types", "Quick bill", "Dine-in", "Takeaway", "Delivery"].map((type) => `<option ${type === ui.type ? "selected" : ""}>${type}</option>`).join("")}</select>${btn(icon("refresh") + " Reset", "reset", "", 'title="Reset filters"')}</div></div><div id="period" class="period" aria-live="polite"></div><div class="tabs" id="tabs" role="tablist" aria-label="Sales report views"></div><div id="report" role="tabpanel"></div><div class="foot">Local register · Sales amounts in INR · Drawer and credit balances are separate from sales filters.</div></main><div class="overlay" id="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="mt" tabindex="-1"><div class="modalhead"><div><h2 id="mt"></h2><p class="muted" id="ms"></p></div>${btn("✕", "close", "", 'aria-label="Close dialog"')}</div><div class="modalbody" id="mb"></div><div class="modalfoot" id="mf"></div></section></div><div class="toast" id="toast" role="status" hidden></div>`;
+  root.innerHTML = `<style>${theme}</style><main class="main${quickBill ? " quick-reports" : ""}"><header class="header"><div><h1>Sales reports</h1></div><div class="header-right"><div class="register-label"><span class="dot" style="color:#3973a3"></span> Local register · Counter 01</div><div class="header-actions">${btn(icon("receipt") + " Print", "print", "", 'id="print" aria-label="Print report"')}${quickBill?btn(icon("refresh"),"reset","refresh-only",'title="Reset filters" aria-label="Reset filters"'):""}</div></div></header><div class="toolbar"><div class="filters"><div class="quick" id="presets" role="group" aria-label="Date presets"></div><label class="field">From <input type="date" id="from" aria-label="From date" data-change="range" value="${esc(ui.from)}"></label><label class="field">To <input type="date" id="to" aria-label="To date" data-change="range" value="${esc(ui.to)}"></label></div><div class="right"><select ${quickBill?'hidden':''} id="orderType" aria-label="Order type" data-change="type">${["All order types", "Quick bill", "Dine-in", "Takeaway", "Delivery"].map((type) => `<option ${type === ui.type ? "selected" : ""}>${type}</option>`).join("")}</select>${quickBill?"":btn(icon("refresh") + " Reset", "reset", "", 'title="Reset filters"')}</div></div><div id="period" class="period" aria-live="polite"></div><div class="tabs" id="tabs" role="tablist" aria-label="Sales report views"></div><div id="report" role="tabpanel"></div><div class="foot">Local register · Sales amounts in INR · Drawer and credit balances are separate from sales filters.</div></main><div class="overlay" id="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="mt" tabindex="-1"><div class="modalhead"><div><h2 id="mt"></h2><p class="muted" id="ms"></p></div>${btn("✕", "close", "", 'aria-label="Close dialog"')}</div><div class="modalbody" id="mb"></div><div class="modalfoot" id="mf"></div></section></div><div class="toast" id="toast" role="status" hidden></div>`;
 
   function render() {
     report = buildSalesReport(getState(), ui);
@@ -114,7 +114,7 @@ export function mountSalesReports(
     $("tabs").innerHTML = reportTabs
       .map((name, i) =>
         btn(
-          name,
+          quickBill?["Overview","Bills","Products","Payments","Credit","Drawer"][i]:name,
           "tab",
           i === ui.tab ? "active" : "",
           `data-value="${i}" id="report-tab-${i}" role="tab" aria-selected="${i === ui.tab}" aria-controls="report" tabindex="${i === ui.tab ? "0" : "-1"}"`,
@@ -188,6 +188,7 @@ export function mountSalesReports(
   function payChart() {
     const ps = report.payments,
       total = sum(ps, (row) => Math.max(0, row.amount));
+    if(quickBill)return '<div class="mobile-payments">'+ps.filter(row=>row.amount||['Cash','UPI','Card'].includes(row.name)).map(row=>'<div><span>'+esc(row.name)+'</span><strong>'+money(row.amount)+'</strong><i style="width:'+Math.max(0,total?row.amount/total*100:0)+'%"></i></div>').join('')+'</div>';
     let position = 0;
     const stops = ps
       .filter((row) => row.amount > 0)
@@ -240,6 +241,10 @@ export function mountSalesReports(
       ),
     );
   function overview() {
+    if(quickBill){
+      const s=report.stats;
+      return '<section class="mobile-report-total"><span>Net sales</span><strong>'+money(s.total)+'</strong><div><span>'+s.count+' '+(s.count===1?'bill':'bills')+'</span><span>Average '+money(s.average)+'</span></div></section>'+(report.documents.length?panel('Sales trend','',body(trend()))+panel('Payment breakdown','',body(payChart()),jump(3,'Payment details →')):'<p class="callout">No sales in this period. Choose another date range to review past bills.</p>')+panel('Sales summary','',body(lineRow('Gross item sales',money(s.gross))+lineRow('Discounts','− '+money(s.discount))+lineRow('Tax',money(s.tax))+lineRow('Refunds','− '+money(s.refund))+lineRow('Net sales',money(s.total),'total')))+(report.receipts.length?panel('Top products','',body(columnChart(reportProducts(report.receipts,{mode:'Products'}).slice(0,5))),jump(2,'View products →')):'');
+    }
     const categories = reportProducts(report.receipts, { mode: "Categories" }),
       types = ["Quick bill", "Dine-in", "Takeaway", "Delivery"].map((name) => ({
         name,
