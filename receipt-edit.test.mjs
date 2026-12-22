@@ -97,9 +97,9 @@ test('receipt rates can be corrected and new items use the entered rate without 
 test('deleting a bill reverses its remaining sale and preserves an owner audit record',()=>{
   const {state,receipt}=fixture('Cash');
   const originalStock=state.menu[0].stock;
-  assert.throws(()=>voidReceipt(state,receipt.id,{reason:'Error',confirmed:false}),/Confirm/);
-  const deleted=voidReceipt(state,receipt.id,{reason:'Entered twice',confirmed:true,operationId:'void-test'});
-  assert.equal(deleted.deletedReason,'Entered twice');
+  assert.throws(()=>voidReceipt(state,receipt.id,{reason:'Duplicate bill',confirmed:false}),/Confirm/);
+  const deleted=voidReceipt(state,receipt.id,{reason:'Duplicate bill',confirmed:true,operationId:'void-test'});
+  assert.equal(deleted.deletedReason,'Duplicate bill');
   assert.equal(state.refunds.find(row=>row.id===deleted.deletedRefundId).total,receipt.total);
   assert.equal(state.menu[0].stock,originalStock+2);
   assert.equal(receiptRows(state,{from:receiptDay(receipt.createdAt),to:receiptDay(receipt.createdAt),tab:'all'}).length,0);
@@ -110,7 +110,7 @@ test('deleting a credit bill reverses collected payment and clears the customer 
   const {state,receipt,customer}=fixture('Credit');
   collectCredit(state,receipt.id,'Cash',5000,'collection-before-delete');
   assert.equal(customerDue(state,customer.id),15000);
-  const deleted=voidReceipt(state,receipt.id,{reason:'Duplicate sale',confirmed:true});
+  const deleted=voidReceipt(state,receipt.id,{reason:'Duplicate bill',confirmed:true});
   const reversal=state.refunds.find(row=>row.id===deleted.deletedRefundId);
   assert.deepEqual(reversal.tenders,[{method:'Credit',amount:15000},{method:'Cash',amount:5000}]);
   assert.equal(customerDue(state,customer.id),0);

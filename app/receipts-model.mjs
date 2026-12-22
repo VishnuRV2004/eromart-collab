@@ -4,6 +4,7 @@ import {billingSplit} from './billing-model.mjs';
 import {indianMobile} from './mobile-number.mjs';
 
 export const returnReasons=['Incorrect item','Quality issue','Order cancelled after payment','Customer request','Other'];
+export const billDeletionReasons=['Duplicate bill','Incorrect items or amount','Wrong customer','Order cancelled','Created by mistake'];
 export const receiptDay=value=>new Date(value).toLocaleDateString('sv-SE');
 export function shiftReceiptDay(day,offset) {
   const date=new Date(day+'T12:00:00');date.setDate(date.getDate()+offset);return receiptDay(date);
@@ -87,7 +88,7 @@ export function voidReceipt(state,id,{reason,confirmed,operationId}={}) {
   if(!receipt)throw new Error('This bill is unavailable.');
   if(receipt.deletedAt)return receipt;
   const explanation=String(reason??'').trim();
-  if(!explanation||explanation.length>180)throw new Error('Enter a reason for deleting the bill.');
+  if(!billDeletionReasons.includes(explanation))throw new Error('Choose a reason for deleting the bill.');
   if(!confirmed)throw new Error('Confirm that any refund has been handled before deleting the bill.');
   const next=structuredClone(state),saved=next.receipts.find(row=>row.id===id);
   const remaining=new Map(returnableLines(next,saved).filter(row=>row.remaining>0).map(row=>[row.id,row.remaining]));

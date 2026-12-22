@@ -1,7 +1,7 @@
 import {modernIcon} from './ui-icons.mjs';
 import {modes,tables,tenders,receiptTenders,returnableLines,quoteReturn,collectCredit} from './pos.mjs';
 import {collectionReceipt,kitchenReceipt,receiptLogoMarkup,receiptPrintConfig} from './receipt.mjs';
-import {receiptDay,shiftReceiptDay,receiptCashier,receiptRegister,receiptCustomer,receiptInfo,receiptRange,receiptRows,recordReceiptReturn,returnReasons,receiptEditVersion,quoteReceiptEdit,editReceipt,voidReceipt} from './receipts-model.mjs';
+import {receiptDay,shiftReceiptDay,receiptCashier,receiptRegister,receiptCustomer,receiptInfo,receiptRange,receiptRows,recordReceiptReturn,returnReasons,billDeletionReasons,receiptEditVersion,quoteReceiptEdit,editReceipt,voidReceipt} from './receipts-model.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=value=>'₹'+(value/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -131,8 +131,8 @@ export function createReceiptWorkspace({getState,save,status,openBill,onBackToBi
   function confirmVoid(receipt) {
     selectedId=receipt.id;
     const remaining=returnableLines(state(),receipt).filter(line=>line.remaining>0);
-    modal('Delete bill '+receipt.id,'The owner can review deleted bills in Sales reports.',
-      `<form id="rr-void-form" data-operation="${crypto.randomUUID()}"><label class="field">Reason for deletion<input name="reason" maxlength="180" required placeholder="Why is this bill being deleted?"></label><p class="returnnotice">This records a full reversal of the remaining items and payments. Complete any real-world refund separately before saving.</p><p class="form-error" role="alert" hidden></p></form>`,
+    modal('Delete bill '+receipt.id,'The owner can review deleted bills in Reports.',
+      `<form id="rr-void-form" data-operation="${crypto.randomUUID()}"><label class="field">Reason for deletion<select name="reason" required><option value="">Choose a reason</option>${billDeletionReasons.map(reason=>`<option value="${esc(reason)}">${esc(reason)}</option>`).join('')}</select></label><p class="returnnotice">This records a full reversal of the remaining items and payments. Complete any real-world refund separately before saving.</p><p class="form-error" role="alert" hidden></p></form>`,
       `${button('Cancel','receipt','','',receipt.id)}<button type="submit" form="rr-void-form" class="btn danger">Delete bill${remaining.length?' and record refund':''}</button>`);
   }
   function showReturn(refund) {
