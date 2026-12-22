@@ -1,18 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {availablePlan,subscriptionPlans} from './app/plans.mjs';
-import {createQuickRegister,createSampleRegister} from './app/quick-bill-model.mjs';
+import {createQuickRegister,createSampleRegister,expandSampleCatalog} from './app/quick-bill-model.mjs';
 import {receiptLogoMarkup,saleReceipt,receiptPrintConfig} from './app/receipt.mjs';
 import {saveReceiptSettings,settingsReceiptPreview,settingsSnapshot} from './app/settings-model.mjs';
 import {renderReceiptPaper} from './app/receipts-view.mjs';
 import {receiptWhatsapp,whatsappPhone} from './app/sharing.mjs';
-import {addBillingItem,newBillingOrder,payBillingOrder,setBillingPrice} from './app/billing-model.mjs';
+import {addBillingItem,newBillingOrder,payBillingOrder,setBillingPrice,billingProducts} from './app/billing-model.mjs';
 import {billingSessionSummary} from './app/closing.mjs';
 import {collectCredit,paymentBalances,refundBill,saveCustomer,updateShift} from './app/pos.mjs';
 import {editReceipt,receiptCsv} from './app/receipts-model.mjs';
 import {customerCreditRows,customerDirectory} from './app/customers-model.mjs';
 import {reportDay,reportExportRows} from './app/reports-model.mjs';
 import {productsSnapshot} from './app/products-model.mjs';
+import {translate,locales} from './app/locale.mjs';
 import {projectStock} from './app/stock-model.mjs';
 
 const product={id:'p1',name:'Filter coffee',category:'Drinks',price:3500,active:true,stock:5};
@@ -100,6 +102,24 @@ test('Quick bill accepts a single checkout amount without an open shift',()=>{
   assert.throws(()=>payBillingOrder(state,orderId,{method:'Split',paymentAmount:'35'}),/choose one payment method/i);
 });
 
+test('part cash and part credit create the exact customer balance and bill number',()=>{
+  const state=registerWithProduct();
+  const customer=saveCustomer(state,{name:'New shopper',phone:'9876500471',limit:null});
+  const order=newBillingOrder(state);
+  addBillingItem(state,order.id,product.id);
+  setBillingPrice(state,order.id,order.lines[0].id,'500');
+  const receipt=payBillingOrder(state,order.id,{paymentAmounts:{Cash:'200',Credit:'300'},creditCustomerId:customer.id,expectedTotal:50000});
+  assert.equal(receipt.method,'Split');
+  assert.deepEqual(receipt.tenders,[{method:'Cash',amount:20000},{method:'Credit',amount:30000}]);
+  assert.equal(customerDirectory(state)[0].outstanding,30000);
+  assert.match(saleReceipt(receipt,receiptPrintConfig(state)),/Bill number/);
+  saveReceiptSettings(state,{business:'Test shop',address:'',footer:'Thanks',paper:'80 mm',showHsn:false,showBillNumber:false});
+  assert.doesNotMatch(saleReceipt(receipt,receiptPrintConfig(state)),/Bill number/);
+  const collection=collectCredit(state,receipt.id,'UPI',10000,'partial-credit-test');
+  assert.equal(collection.total,10000);
+  assert.equal(customerDirectory(state)[0].outstanding,20000);
+});
+
 test('payment rows combine Cash, UPI and Card and reject mismatched totals before saving',()=>{
   const state=registerWithProduct();
   const order=newBillingOrder(state);
@@ -185,6 +205,31 @@ test('the sample shop opens with completed sales',()=>{
   assert.equal(state.receipts.length,18);
   assert.equal(state.orders.length,0);
   assert.equal(product.stock,5);
+});
+
+test('retail samples extend only the demo shop without duplicating or replacing products',()=>{
+  const bakery=JSON.parse(readFileSync(new URL('./app/menu.json',import.meta.url)));
+  const retail=JSON.parse(readFileSync(new URL('./app/sample-retail.json',import.meta.url)));
+  assert.equal(retail.length,40);
+  assert.equal(new Set(retail.map(item=>item.id)).size,retail.length);
+  assert.equal(new Set(retail.map(item=>item.category)).size,14);
+  const fresh=createQuickRegister('New shop');
+  assert.equal(fresh.menu.length,0);
+  assert.equal(fresh.kitchen.locations[0].name,'Main stock');
+  const demo=createSampleRegister(bakery);
+  delete demo.sampleCatalogVersion;
+  demo.menu[0].price=12345;
+  expandSampleCatalog(demo,[...bakery,...retail]);
+  expandSampleCatalog(demo,[...bakery,...retail]);
+  assert.equal(demo.menu.length,bakery.length+retail.length);
+  assert.equal(demo.menu[0].price,12345);
+  assert.equal(demo.kitchen.locations[0].name,'Main stock');
+  assert.equal(productsSnapshot(demo).products.find(item=>item.id==='SR023').diet,'Not applicable');
+  assert.equal(billingProducts(demo,{vegOnly:true}).some(item=>item.id==='SR023'),false);
+  assert.equal(billingProducts(demo,{query:translate('HB pencil','ta')}).some(item=>item.id==='SR024'),true);
+  for(const language of [...locales.keys()].slice(1))for(const label of [...new Set(retail.map(item=>item.category)),...retail.map(item=>item.name)]){
+    assert.notEqual(translate(label,language),label,`${language}: ${label}`);
+  }
 });
 
 test('only Quick bill enables the register workspaces and dedicated receipt printing',()=>{

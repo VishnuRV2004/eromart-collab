@@ -86,4 +86,8 @@ export default `
   .quick-reports .metric:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .quick-reports .metric strong { font-size: 20px; }
 }
+@container(max-width:600px) {
+  .quick-reports .header-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 44px; }
+  .quick-reports .header-actions button { white-space: nowrap; font-size: 12px; }
+}
 `;

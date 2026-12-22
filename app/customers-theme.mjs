@@ -8,4 +8,8 @@ export const responsiveFixes = `
 .customer>div{flex:1;min-width:150px;max-width:220px}
 .customer button{display:block;width:100%;white-space:normal;word-break:normal;overflow-wrap:break-word}
 .initials{flex-shrink:0}
+.filter-disclosure{border-block:1px solid var(--line);padding:8px 12px;margin:0 0 8px}
+.filter-disclosure summary{cursor:pointer;color:var(--navy);font-weight:650;list-style:none;padding:7px 3px}
+.filter-disclosure summary::before{content:"☷";margin-right:8px}
+.filter-disclosure[open] summary{margin-bottom:8px}
 `;

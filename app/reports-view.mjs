@@ -2,6 +2,7 @@ import {modernIcon} from './ui-icons.mjs';
 import theme from "./reports-theme.mjs";
 import { columnChart } from "./reports-chart.mjs";
 import { receiptTenders } from "./pos.mjs";
+import { downloadReportPdf } from "./reports-pdf.mjs";
 import {
   reportTabs,
   reportDay,
@@ -83,7 +84,7 @@ export function mountSalesReports(
   const ui = {
     ...presetReportRange("Today", today),
     type: "All order types",
-    tab: 0,
+    tab: quickBill ? 2 : 0,
     preset: "Today",
     search: "",
     payment: "All",
@@ -93,8 +94,11 @@ export function mountSalesReports(
     ...preferences,
   };
   let report, modalFocus, toastTimer, printFrame;
+  const sectionName = index => quickBill
+    ? ["Overview", "Bills", "Products sold", "Payments", "Credit", "Drawer"][index]
+    : reportTabs[index];
   const $ = (id) => root.getElementById(id);
-  root.innerHTML = `<style>${theme}</style><main class="main${quickBill ? " quick-reports" : ""}"><header class="header"><div><h1>Sales reports</h1></div><div class="header-right"><div class="register-label"><span class="dot" style="color:#3973a3"></span> Local register · Counter 01</div><div class="header-actions">${btn(icon("receipt") + " Print", "print", "", 'id="print" aria-label="Print report"')}${quickBill?btn(icon("refresh"),"reset","refresh-only",'title="Reset filters" aria-label="Reset filters"'):""}</div></div></header><div class="toolbar"><div class="filters"><div class="quick" id="presets" role="group" aria-label="Date presets"></div><label class="field">From <input type="date" id="from" aria-label="From date" data-change="range" value="${esc(ui.from)}"></label><label class="field">To <input type="date" id="to" aria-label="To date" data-change="range" value="${esc(ui.to)}"></label></div><div class="right"><select ${quickBill?'hidden':''} id="orderType" aria-label="Order type" data-change="type">${["All order types", "Quick bill", "Dine-in", "Takeaway", "Delivery"].map((type) => `<option ${type === ui.type ? "selected" : ""}>${type}</option>`).join("")}</select>${quickBill?"":btn(icon("refresh") + " Reset", "reset", "", 'title="Reset filters"')}</div></div><div id="period" class="period" aria-live="polite"></div><div class="tabs" id="tabs" role="tablist" aria-label="Sales report views"></div><div id="report" role="tabpanel"></div><div class="foot">Local register · Sales amounts in INR · Drawer and credit balances are separate from sales filters.</div></main><div class="overlay" id="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="mt" tabindex="-1"><div class="modalhead"><div><h2 id="mt"></h2><p class="muted" id="ms"></p></div>${btn("✕", "close", "", 'aria-label="Close dialog"')}</div><div class="modalbody" id="mb"></div><div class="modalfoot" id="mf"></div></section></div><div class="toast" id="toast" role="status" hidden></div>`;
+  root.innerHTML = `<style>${theme}</style><main class="main${quickBill ? " quick-reports" : ""}"><header class="header"><div><h1>Sales reports</h1></div><div class="header-right"><div class="register-label"><span class="dot" style="color:#3973a3"></span> Local register · Counter 01</div><div class="header-actions">${btn(icon("receipt") + " Print", "print", "", 'id="print" aria-label="Print selected report section"')}${btn("Download PDF", "pdf", "", 'id="report-pdf" aria-label="Download selected report section as PDF"')}${quickBill?btn(icon("refresh"),"reset","refresh-only",'title="Reset filters" aria-label="Reset filters"'):""}</div></div></header><div class="toolbar"><div class="filters"><div class="quick" id="presets" role="group" aria-label="Date presets"></div><label class="field">From <input type="date" id="from" aria-label="From date" data-change="range" value="${esc(ui.from)}"></label><label class="field">To <input type="date" id="to" aria-label="To date" data-change="range" value="${esc(ui.to)}"></label></div><div class="right"><select ${quickBill?'hidden':''} id="orderType" aria-label="Order type" data-change="type">${["All order types", "Quick bill", "Dine-in", "Takeaway", "Delivery"].map((type) => `<option ${type === ui.type ? "selected" : ""}>${type}</option>`).join("")}</select>${quickBill?"":btn(icon("refresh") + " Reset", "reset", "", 'title="Reset filters"')}</div></div><div id="period" class="period" aria-live="polite"></div><div class="tabs" id="tabs" role="tablist" aria-label="Sales report views"></div><div id="report" role="tabpanel"></div><div class="foot">Local register · Sales amounts in INR · Drawer and credit balances are separate from sales filters.</div></main><div class="overlay" id="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="mt" tabindex="-1"><div class="modalhead"><div><h2 id="mt"></h2><p class="muted" id="ms"></p></div>${btn("✕", "close", "", 'aria-label="Close dialog"')}</div><div class="modalbody" id="mb"></div><div class="modalfoot" id="mf"></div></section></div><div class="toast" id="toast" role="status" hidden></div>`;
 
   function render() {
     report = buildSalesReport(getState(), ui);
@@ -114,7 +118,7 @@ export function mountSalesReports(
     $("tabs").innerHTML = reportTabs
       .map((name, i) =>
         btn(
-          quickBill?["Overview","Bills","Products","Payments","Credit","Drawer"][i]:name,
+          sectionName(i),
           "tab",
           i === ui.tab ? "active" : "",
           `data-value="${i}" id="report-tab-${i}" role="tab" aria-selected="${i === ui.tab}" aria-controls="report" tabindex="${i === ui.tab ? "0" : "-1"}"`,
@@ -127,6 +131,7 @@ export function mountSalesReports(
         ? '<div class="callout">Select a valid date range to view reports.</div>'
         : [overview, ledger, products, payments, credit, drawer][ui.tab]();
     $("print").disabled = !report.valid && ui.tab < 4;
+    $("report-pdf").disabled = $("print").disabled;
     Object.assign(preferences, ui);
   }
   function trend() {
@@ -243,7 +248,10 @@ export function mountSalesReports(
   function overview() {
     if(quickBill){
       const s=report.stats;
-      return '<section class="mobile-report-total"><span>Net sales</span><strong>'+money(s.total)+'</strong><div><span>'+s.count+' '+(s.count===1?'bill':'bills')+'</span><span>Average '+money(s.average)+'</span></div></section>'+(report.documents.length?panel('Sales trend','',body(trend()))+panel('Payment breakdown','',body(payChart()),jump(3,'Payment details →')):'<p class="callout">No sales in this period. Choose another date range to review past bills.</p>')+panel('Sales summary','',body(lineRow('Gross item sales',money(s.gross))+lineRow('Discounts','− '+money(s.discount))+lineRow('Tax',money(s.tax))+lineRow('Refunds','− '+money(s.refund))+lineRow('Net sales',money(s.total),'total')))+(report.receipts.length?panel('Top products','',body(columnChart(reportProducts(report.receipts,{mode:'Products'}).slice(0,5))),jump(2,'View products →')):'');
+      const top=reportProducts(report.receipts,{mode:'Products'}).slice(0,8);
+      return '<section class="mobile-report-total"><span>Net sales</span><strong>'+money(s.total)+'</strong><div><span>'+s.count+' '+(s.count===1?'bill':'bills')+'</span><span>Average '+money(s.average)+'</span></div></section>'+
+        panel('Products sold','',table(['Product','#Qty','#Sales'],top.map(row=>tr(td(esc(row.name)),td(row.qty,true),td(money(row.sales),true))), 'Products sold'),jump(2,'View all products →'))+
+        panel('Sales totals','',body(lineRow('Gross sales',money(s.gross))+lineRow('Discounts','− '+money(s.discount))+lineRow('Tax',money(s.tax))+lineRow('Refunds','− '+money(s.refund))+lineRow('Net sales',money(s.total),'total')));
     }
     const categories = reportProducts(report.receipts, { mode: "Categories" }),
       types = ["Quick bill", "Dine-in", "Takeaway", "Delivery"].map((name) => ({
@@ -301,13 +309,13 @@ export function mountSalesReports(
   function products() {
     const category = ui.mode === "Categories",
       rows = reportProducts(report.receipts, ui);
-    return `<div class="overviewgrid">${panel("Best sellers", "Top five products by gross sales", body(columnChart(reportProducts(report.receipts).slice(0, 5))))}${panel("Category performance", "Gross sales by category", body(columnChart(reportProducts(report.receipts, { mode: "Categories" }).slice(0, 5))))}</div>${panel(
-      "Product & category sales",
-      "Items sold before discounts, tax and refunds",
+    return `${quickBill?'':`<div class="overviewgrid">${panel("Best sellers", "Top five products by gross sales", body(columnChart(reportProducts(report.receipts).slice(0, 5))))}${panel("Category performance", "Gross sales by category", body(columnChart(reportProducts(report.receipts, { mode: "Categories" }).slice(0, 5))))}</div>`}${panel(
+      quickBill ? "Products sold" : "Product & category sales",
+      quickBill ? `${sum(rows, 'qty')} items sold · ${money(sum(rows, 'sales'))} gross sales` : "Items sold before discounts, tax and refunds",
       `<div class="panelbody row no-print"><div class="quick" role="group" aria-label="Product grouping">${["Products", "Categories"].map((mode) => btn(mode, "product-mode", mode === ui.mode ? "active" : "", `data-value="${mode}" aria-pressed="${mode === ui.mode}"`)).join("")}</div><input type="search" id="productSearch" aria-label="Search ${category ? "categories" : "products"}" placeholder="Search ${category ? "categories" : "products"}" data-input="search" value="${esc(ui.search)}"><select aria-label="Sort products" data-change="sort"><option value="sales" ${ui.sort === "sales" ? "selected" : ""}>Highest sales</option><option value="qty" ${ui.sort === "qty" ? "selected" : ""}>Highest quantity</option></select></div>${table(
         category
           ? ["Category", "#Qty", "#Gross sales"]
-          : ["Item", "Code", "Category", "HSN", "#Qty", "#Gross sales"],
+          : quickBill ? ["Product", "#Qty", "#Sales"] : ["Item", "Code", "Category", "HSN", "#Qty", "#Gross sales"],
         rows.map((row) =>
           category
             ? tr(
@@ -315,7 +323,7 @@ export function mountSalesReports(
                 td(row.qty, true),
                 td(money(row.sales), true),
               )
-            : tr(
+            : quickBill ? tr(td(esc(row.name)), td(row.qty, true), td(money(row.sales), true)) : tr(
                 td(esc(row.name)),
                 td(esc(row.code)),
                 td(esc(row.cat)),
@@ -385,7 +393,7 @@ export function mountSalesReports(
         "Difference",
         `<span class="${r.difference ? "error" : ""}">${money(r.difference)}</span>`,
       );
-    return `<div class="overviewgrid">${panel("Payment mix", "Actual collections and refunds by payment method", body(payChart()))}${panel("Payment reconciliation", "Credit and previously paid advances are reconciled separately", body(report.payments.map((row) => lineRow(row.name, money(row.amount))).join("") + lineRow("Total collected", money(r.collected), "total") + bridge))}</div>${panel(
+    return `<div class="overviewgrid">${quickBill?'':panel("Payment mix", "Actual collections and refunds by payment method", body(payChart()))}${panel("Payment reconciliation", "Credit and previously paid advances are reconciled separately", body(report.payments.map((row) => lineRow(row.name, money(row.amount))).join("") + lineRow("Total collected", money(r.collected), "total") + bridge))}</div>${panel(
       "Payment transactions",
       "One row per tender, collection, advance or refund",
       table(
@@ -416,7 +424,7 @@ export function mountSalesReports(
       "Bills in the selected period with current balances",
       `<div class="panelbody row no-print"><input type="search" id="creditSearch" aria-label="Search customer or receipt" placeholder="Search customer or receipt" data-input="search" value="${esc(ui.search)}"></div>` + table(
         ["Bill date", "Receipt", "Customer", "#Billed", "#Collected", "#Credit returned", "#Outstanding"],
-        bills.map(({ receipt, due, paid, returned }) =>
+        bills.map(({ receipt, billed, due, paid, returned }) =>
           tr(
             td(esc(dateLabel(reportDay(receipt.createdAt)))),
             td(
@@ -428,7 +436,7 @@ export function mountSalesReports(
               ),
             ),
             td(esc(receipt.customerName || "Customer account")),
-            td(money(receipt.total), true),
+            td(money(billed), true),
             td(money(paid), true),
             td(money(returned), true),
             td(money(due), true),
@@ -617,7 +625,7 @@ export function mountSalesReports(
     const context = document.createElement("p");
     context.className = "printonly";
     context.textContent =
-      reportTabs[ui.tab] +
+      sectionName(ui.tab) +
       " · " +
       (report.valid
         ? dateLabel(ui.from) + " – " + dateLabel(ui.to)
@@ -644,8 +652,53 @@ export function mountSalesReports(
       frame.contentWindow.focus();
       frame.contentWindow.print();
     };
-    printFrame.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Eromart ${esc(reportTabs[ui.tab])}</title><style>${theme.replaceAll(":host", "body")} @page{size:A4;margin:12mm}body{container-type:normal}.main{width:100%;padding:0;max-width:none}.printonly{margin-bottom:14px}.no-print{display:none!important}@media print{button,input,select,textarea{display:none!important}}</style></head><body>${clone.outerHTML}</body></html>`;
+    printFrame.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Eromart ${esc(sectionName(ui.tab))}</title><style>${theme.replaceAll(":host", "body")} @page{size:A4;margin:12mm}body{container-type:normal}.main{width:100%;padding:0;max-width:none}.printonly{margin-bottom:14px}.no-print{display:none!important}@media print{button,input,select,textarea{display:none!important}}</style></head><body>${clone.outerHTML}</body></html>`;
     document.body.append(printFrame);
+  }
+  async function pdfReport() {
+    if (!report.valid && ui.tab < 4) throw new Error("Select a valid date range.");
+    const period = report.valid ? `${dateLabel(ui.from)} – ${dateLabel(ui.to)}` : "Current balances";
+    const row = (label, value, detail = "") => ({ label: String(label), value: String(value), detail: String(detail) });
+    const products = () => reportProducts(report.receipts, ui).map(item =>
+      row(item.name, `${item.qty} sold · ${money(item.sales)}`, `${item.code} · ${item.cat}`));
+    const sections = [
+      () => [
+        { title: "Sales totals", rows: [
+          row("Bills", report.stats.count), row("Net sales", money(report.stats.total)),
+          row("Gross item sales", money(report.stats.gross)), row("Discounts", money(report.stats.discount)),
+          row("Tax", money(report.stats.tax)), row("Refunds", money(report.stats.refund)),
+        ] },
+        { title: "Products sold", rows: reportProducts(report.receipts).map(item =>
+          row(item.name, `${item.qty} sold · ${money(item.sales)}`, `${item.code} · ${item.cat}`)) },
+      ],
+      () => [{ title: "Bills", rows: filterReportLedger(report.documents, ui).map(item =>
+        row(item.id, money(item.total), `${dateTime(item.createdAt)} · ${item.method} · ${item.type}`)) }],
+      () => [{ title: ui.mode === "Categories" ? "Category sales" : "Products sold", rows: products() }],
+      () => [
+        { title: "Payment totals", rows: report.payments.map(item => row(item.name, money(item.amount))) },
+        { title: "Payment transactions", rows: report.movements.map(item =>
+          row(item.reference, money(item.amount), `${dateLabel(item.date)} · ${item.method} · ${item.kind}`)) },
+      ],
+      () => [{ title: "Customer credit", rows: reportCreditBills(report, ui.search).map(item =>
+        row(item.receipt.customerName || "Customer account", money(item.due),
+          `${dateLabel(reportDay(item.receipt.createdAt))} · ${item.receipt.id} · Billed ${money(item.billed)}`)) }],
+      () => {
+        const drawer = reportDrawer(getState());
+        return [
+          { title: "Cash drawer", rows: [
+            row("Opening cash", money(drawer.opening)), row("Cash sales", money(drawer.sales)),
+            row("Credit collections", money(drawer.collections)), row("Cash in", money(drawer.cashIn)),
+            row("Cash out", money(drawer.cashOut)), row("Expected cash", money(drawer.expected)),
+          ] },
+          { title: "Cash movements", rows: (drawer.shift?.movements ?? []).map(item =>
+            row(item.reason || (item.amount >= 0 ? "Cash in" : "Cash out"), money(item.amount), dateTime(item.createdAt))) },
+        ];
+      },
+    ][ui.tab]();
+    await downloadReportPdf({
+      title: sectionName(ui.tab), period, sections,
+      filename: `eromart-${sectionName(ui.tab).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${ui.from}-${ui.to}.pdf`,
+    });
   }
   function command(button) {
     const key = button.dataset.command,
@@ -668,6 +721,10 @@ export function mountSalesReports(
     }
     if (key === "print") {
       printReport();
+      return;
+    }
+    if (key === "pdf") {
+      pdfReport().catch(error => toast(error.message));
       return;
     }
     if (key === "daily-closing") {

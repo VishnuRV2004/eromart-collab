@@ -17,7 +17,7 @@ export function receiptInfo(state,receipt) {
   const refunds=state.refunds.filter(row=>row.receiptId===receipt.id);
   const returned=sum(refunds,'total'),due=creditDue(state,receipt);
   const originalPaid=sum(receiptTenders(receipt).filter(row=>row.method!=='Credit'),'amount');
-  const received=receipt.method==='Credit'?sum(state.collections.filter(row=>row.receiptId===receipt.id),'total'):originalPaid;
+  const received=originalPaid+sum(state.collections.filter(row=>row.receiptId===receipt.id),'total');
   const refundedPayments=sum(refunds.flatMap(receiptTenders).filter(row=>row.method!=='Credit'),'amount');
   const status=returned>0?(returned>=receipt.total?'Refunded':'Partially refunded'):due>0?'Credit due':'Paid';
   return {refunds,returned,due,originalPaid,received,retained:received-refundedPayments,status,payment:currentPayment(state,receipt)};
@@ -132,9 +132,9 @@ export function quoteReceiptEdit(state,id,input) {
   const externalRefund=(refund?.tenders||[]).filter(row=>row.method!=='Credit').reduce((sum,row)=>sum+row.amount,0);
   const creditReduction=(refund?.tenders||[]).filter(row=>row.method==='Credit').reduce((sum,row)=>sum+row.amount,0);
   const sourceDue=creditDue(state,receipt)-creditReduction;
-  if(receipt.method==='Credit'&&sourceDue>0&&contact.customerId!==receipt.customerId) {
+  if(sourceDue>0&&contact.customerId!==receipt.customerId) {
     const customer=state.customers.find(row=>row.id===contact.customerId);
-    if(!customer||sourceDue>customer.limit-customerDue(state,customer.id)) throw new Error('Choose a customer account with enough available credit for this receipt.');
+    if(!customer||customer.limit!==null&&sourceDue>customer.limit-customerDue(state,customer.id)) throw new Error('Choose a customer account with enough available credit for this receipt.');
   }
   const method=input.additionPayment||'open';
   if(order&&!['open','Cash','UPI','Card','Credit'].includes(method)) throw new Error('Choose a payment method for the additional items.');
@@ -142,8 +142,8 @@ export function quoteReceiptEdit(state,id,input) {
     const customer=state.customers.find(row=>row.id===contact.customerId);
     let due=customer?customerDue(state,customer.id):0;
     if(contact.customerId===receipt.customerId) due-=creditReduction;
-    else if(receipt.method==='Credit') due+=sourceDue;
-    if(!customer||extra.total>customer.limit-due) throw new Error('Choose a customer account with enough available credit for the additional items.');
+    else if(sourceDue>0) due+=sourceDue;
+    if(!customer||customer.limit!==null&&extra.total>customer.limit-due) throw new Error('Choose a customer account with enough available credit for the additional items.');
   }
   const beforeTotal=receipt.total-state.refunds.filter(r=>r.receiptId===id).reduce((n,r)=>n+r.total,0);
   const revisedTotal=beforeTotal-(refund?.total||0)+extra.total;

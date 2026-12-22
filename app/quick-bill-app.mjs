@@ -1,5 +1,5 @@
 import {createQuickStore} from './quick-bill-store.mjs';
-import {createQuickRegister,createSampleRegister,escapeHtml} from './quick-bill-model.mjs';
+import {createQuickRegister,createSampleRegister,expandSampleCatalog,escapeHtml} from './quick-bill-model.mjs';
 import {authScreen,planCards,brand,button,iconButton} from './quick-bill-ui.mjs';
 import {observeInterface} from './locale.mjs';
 
@@ -35,16 +35,20 @@ export async function quickBillLogin(loadRegister) {
     if(error){error.hidden=false;error.textContent=message;}
   }
   async function sampleMenu() {
-    const response=await fetch('/menu.json');
-    if(!response.ok)throw Error('The product catalogue could not be loaded.');
-    return response.json();
+    const responses=await Promise.all(['/menu.json','/sample-retail.json'].map(path=>fetch(path)));
+    if(responses.some(response=>!response.ok))throw Error('The product catalogue could not be loaded.');
+    const [food,retail]=await Promise.all(responses.map(response=>response.json()));
+    return [...food,...retail];
   }
-  async function enter(result,remember) {
+  async function enter(result,remember,demoMenu) {
     const account=result.account;
     const registerKey=`eromart.quick-bill.register.${account.id}`;
     const seed=(result.record??await store.loadRegister(account.id))?.state;
     if(!seed)throw Error('This register could not be opened.');
-    if(!localStorage.getItem(registerKey))localStorage.setItem(registerKey,JSON.stringify(seed));
+    if(demoMenu){
+      const current=JSON.parse(localStorage.getItem(registerKey)||'null')||seed;
+      localStorage.setItem(registerKey,JSON.stringify(expandSampleCatalog(current,demoMenu)));
+    }else if(!localStorage.getItem(registerKey))localStorage.setItem(registerKey,JSON.stringify(seed));
     if(remember!==undefined) {
       localStorage.removeItem(sessionKey);
       sessionStorage.removeItem(sessionKey);
@@ -87,7 +91,7 @@ export async function quickBillLogin(loadRegister) {
         dialog.showModal();break;
       case 'choose-plan':dialog.close();authMode='create';showLogin();break;
       case 'close':dialog.close();break;
-      case 'demo':run(async()=>{const seed=createSampleRegister(await sampleMenu());await enter(await store.demo(seed));},control);break;
+      case 'demo':run(async()=>{const menu=await sampleMenu(),seed=createSampleRegister(menu);await enter(await store.demo(seed),undefined,menu);},control);break;
     }
   },{signal:events.signal});
   app.addEventListener('submit',event=>{

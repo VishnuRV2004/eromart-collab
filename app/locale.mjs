@@ -1,4 +1,5 @@
 import {catalog} from './locale-catalog.mjs';
+import {sampleRetailLocale} from './sample-retail-locale.mjs';
 
 export const locales=new Map([['en','English'],['ta','தமிழ்'],['te','తెలుగు'],['ml','മലയാളം'],['hi','हिन्दी'],['kn','ಕನ್ನಡ'],['bn','বাংলা'],['gu','ગુજરાતી']]);
 
@@ -114,6 +115,12 @@ const labels=[
 ];
 const messages=new Map(labels.map(([key,...rest])=>[key,new Map([...locales.keys()].slice(1).map((language,index)=>[language,rest[index]]))]));
 const reviewed=new Map([
+  ['Filters',['வடிகட்டிகள்','ఫిల్టర్లు','ഫിൽട്ടറുകൾ','फ़िल्टर','ಫಿಲ್ಟರ್‌ಗಳು','ফিল্টার','ફિલ્ટર્સ']],
+  ['Bill number',['பில் எண்','బిల్లు సంఖ్య','ബിൽ നമ്പർ','बिल नंबर','ಬಿಲ್ ಸಂಖ್ಯೆ','বিল নম্বর','બિલ નંબર']],
+  ['Track stock',['இருப்பைக் கண்காணி','స్టాక్‌ను ట్రాక్ చేయండి','സ്റ്റോക്ക് നിരീക്ഷിക്കുക','स्टॉक ट्रैक करें','ದಾಸ್ತಾನು ಗಮನಿಸಿ','স্টক হিসাব রাখুন','સ્ટોક ટ્રૅક કરો']],
+  ['Customer for credit',['கடன் வாடிக்கையாளர்','క్రెడిట్ కస్టమర్','കടം വാങ്ങുന്ന ഉപഭോക്താവ്','उधार ग्राहक','ಸಾಲದ ಗ್ರಾಹಕ','বাকি খাতার গ্রাহক','ઉધાર ગ્રાહક']],
+  ['Add a new customer',['புதிய வாடிக்கையாளரைச் சேர்','కొత్త కస్టమర్‌ను జోడించండి','പുതിയ ഉപഭോക്താവിനെ ചേർക്കുക','नया ग्राहक जोड़ें','ಹೊಸ ಗ್ರಾಹಕರನ್ನು ಸೇರಿಸಿ','নতুন গ্রাহক যোগ করুন','નવો ગ્રાહક ઉમેરો']],
+  ['No limit',['வரம்பு இல்லை','పరిమితి లేదు','പരിധിയില്ല','कोई सीमा नहीं','ಮಿತಿಯಿಲ್ಲ','কোনো সীমা নেই','કોઈ મર્યાદા નથી']],
   ['Outstanding',['நிலுவை','బకాయి','കുടിശ്ശിക','बकाया','ಬಾಕಿ','বকেয়া','બાકી']],
   ['Payment breakdown',['கட்டண விவரம்','చెల్లింపు వివరాలు','പേയ്‌മെന്റ് വിശദാംശങ്ങൾ','भुगतान विवरण','ಪಾವತಿ ವಿವರ','পেমেন্টের বিবরণ','ચુકવણી વિગતો']],
   ['Complete bill',['பில்லை முடிக்கவும்','బిల్లును పూర్తి చేయండి','ബിൽ പൂർത്തിയാക്കുക','बिल पूरा करें','ಬಿಲ್ ಪೂರ್ಣಗೊಳಿಸಿ','বিল সম্পূর্ণ করুন','બિલ પૂર્ણ કરો']],
@@ -141,7 +148,7 @@ export function registerLanguage() {
   const saved=localStorage.getItem('eromart.register.language');
   return locales.has(saved)?saved:'en';
 }
-export const translate=(text,language)=>brandNames.has(text)?text:(reviewed.has(text)?reviewed.get(text)[localeKeys.indexOf(language)]:undefined) ?? messages.get(text)?.get(language) ?? catalog[language]?.[text] ?? text;
+export const translate=(text,language)=>brandNames.has(text)?text:(reviewed.has(text)?reviewed.get(text)[localeKeys.indexOf(language)]:undefined) ?? messages.get(text)?.get(language) ?? catalog[language]?.[text] ?? sampleRetailLocale.get(text)?.[localeKeys.indexOf(language)] ?? text;
 export const productSearchNames=(product)=>[product.name,product.printName,product.print,product.id,product.barcode,...Object.values(product.names??{}),...localeKeys.map(language=>translate(product.name,language))];
 
 export function translateDisplay(text,language) {

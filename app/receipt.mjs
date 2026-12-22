@@ -44,7 +44,7 @@ function header(config, title, id, createdAt, copy=false, referenceLabel='Receip
     (config.address?'<p>'+text(config.address)+'</p>':'')+(config.gstin?'<p>GSTIN '+escape(config.gstin)+'</p>':'')+
     (config.showMobile&&config.mobile?'<p>Mobile '+text(config.mobile)+'</p>':'')+
     (config.showFssai!==false&&config.fssai?'<p>FSSAI '+escape(config.fssai)+'</p>':'')+'</header><div class="receipt-document"><h3>'+title+'</h3>'+
-    (copy?'<span>Copy</span>':'')+'</div><dl class="receipt-meta"><div><dt>'+referenceLabel+'</dt><dd>'+text(id)+'</dd></div>'+
+    (copy?'<span>Copy</span>':'')+'</div><dl class="receipt-meta">'+(config.showBillNumber===false?'':'<div><dt>'+(referenceLabel==='Receipt'?'Bill number':referenceLabel)+'</dt><dd>'+text(id)+'</dd></div>')+
     '<div><dt>Date</dt><dd>'+escape(date(createdAt))+'</dd></div>';
 }
 
@@ -92,7 +92,7 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
     (config.showPayments!==false?'<section class="receipt-payments" aria-label="Payment"><h3>Payment</h3>'+payments.map(payment=>
       row({Credit:'Charged to account',Advance:'Advance paid'}[payment.method] ?? payment.method,money(payment.amount))).join('')+
     (cash?row('Cash received',money(cash.amount+(receipt.change ?? 0)))+row('Change',money(receipt.change ?? 0)):'')+
-    (receipt.method==='Credit'?row('Current outstanding',money(due)):'')+
+    (due>0?row('Current outstanding',money(due)):'')+
     (receipt.gateway?'<p class="receipt-reference">Payment reference '+text(receipt.gateway.paymentId)+'</p>':'')+'</section>':'')+
     (refunded?'<p class="receipt-refunds">Refunds recorded '+money(refunded)+'<span>Original sale totals shown above</span></p>':'')+
     footer(config);

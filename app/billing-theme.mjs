@@ -229,4 +229,11 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.quick-billing .catalog-item { position: relative; min-width: 0; }
+.quick-billing .catalog-item > .product { width: 100%; height: 100%; }
+.quick-billing .catalog-remove { position: absolute; right: 38px; bottom: 34px; z-index: 2; width: 27px; height: 27px; min-height: 27px; border-radius: 7px; font-size: 17px; padding: 0; }
+@container billing (max-width:740px) {
+  .quick-billing .catalog-remove { right: 49px; bottom: 29px; width: 34px; height: 34px; min-height: 34px !important; }
+}
+.quick-billing .pname { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; font-weight: 640; letter-spacing: -.012em; }
 `;

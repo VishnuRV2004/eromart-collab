@@ -30,9 +30,9 @@ export function customerDirectory(state) {
     const payments=state.collections.filter(row=>ids.has(row.receiptId)||(!receiptIds.has(row.receiptId)&&row.customerId===customer.id));
     const refunds=state.refunds.filter(row=>ids.has(row.receiptId));
     const orders=receipts.map(row=>({id:row.id,date:customerDay(row.createdAt),createdAt:row.createdAt,total:row.total,
-      credit:row.method==='Credit'?row.total:0,due:creditDue(state,row),method:row.method,type:row.mode+(row.table?' · '+row.table:'')}));
+      credit:sum(receiptTenders(row).filter(tender=>tender.method==='Credit'),'amount'),due:creditDue(state,row),method:row.method,type:row.mode+(row.table?' · '+row.table:'')}));
     const events=[
-      ...receipts.filter(row=>row.method==='Credit').map(row=>({id:row.id,receiptId:row.id,date:row.createdAt,desc:'Credit sale',debit:row.total,credit:0,rank:0})),
+      ...receipts.filter(row=>receiptTenders(row).some(tender=>tender.method==='Credit')).map(row=>({id:row.id,receiptId:row.id,date:row.createdAt,desc:'Credit sale',debit:sum(receiptTenders(row).filter(tender=>tender.method==='Credit'),'amount'),credit:0,rank:0})),
       ...payments.map(row=>({id:row.id,receiptId:row.receiptId,date:row.createdAt,desc:'Collection · '+row.method+(row.reference?' · '+row.reference:''),debit:0,credit:row.total,rank:1})),
       ...refunds.map(row=>({id:row.id,receiptId:row.receiptId,date:row.createdAt,desc:'Credit return',debit:0,
         credit:sum(receiptTenders(row).filter(tender=>tender.method==='Credit'),'amount'),rank:2})).filter(row=>row.credit)
@@ -61,7 +61,7 @@ export function saveCustomerProfile(state,fields,id) {
   if(!name||!/^[0-9+ ()-]{7,20}$/.test(phone)||phone.replace(/\D/g,'').length<7)throw new Error('Enter a customer name and valid phone number.');
   if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Enter a valid email address.');
   if(!customerGroups.includes(fields.group))throw new Error('Choose a valid customer group.');
-  if(!Number.isSafeInteger(fields.limit)||fields.limit<0||fields.limit>1000000000)throw new Error('Enter a valid credit limit.');
+  if(fields.limit!==null&&(!Number.isSafeInteger(fields.limit)||fields.limit<0||fields.limit>1000000000))throw new Error('Enter a valid credit limit.');
   const identifiers=codes(state);
   const code=current?identifiers.get(id):'C'+String(Math.max(0,...[...identifiers.values()].map(value=>Number(value.slice(1))||0))+1).padStart(4,'0');
   const saved=saveCustomer(state,{name,phone,limit:fields.limit,gstin:fields.gstin===undefined?current?.gstin??'':checkGstin(fields.gstin)},id);

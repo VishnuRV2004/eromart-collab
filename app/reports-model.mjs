@@ -268,8 +268,8 @@ export function buildSalesReport(state, options) {
   const collected = sum(payments, "amount");
   const unpaidCredit =
     sum(
-      receipts.filter((row) => row.method === "Credit"),
-      "total",
+      receipts,
+      row=>sum(receiptTenders(row).filter(tender=>tender.method==="Credit"),"amount"),
     ) -
     sum(refunds, (row) =>
       sum(
@@ -303,7 +303,7 @@ export function buildSalesReport(state, options) {
   };
   reconciliation.difference = collected - reconciliation.expected;
   const outstanding = state.receipts
-    .filter((row) => row.method === "Credit")
+    .filter((row) => receiptTenders(row).some(tender=>tender.method==="Credit"))
     .map((receipt) => ({ receipt, due: creditDue(state, receipt) }))
     .filter((row) => row.due > 0);
   const credit = {
@@ -312,10 +312,11 @@ export function buildSalesReport(state, options) {
       outstanding.map((row) => row.receipt.customerId ?? row.receipt.id),
     ).size,
     rows: outstanding,
-    bills: receipts.filter(row=>row.method==="Credit").map(receipt=>{
+    bills: receipts.filter(row=>receiptTenders(row).some(tender=>tender.method==="Credit")).map(receipt=>{
       const due=creditDue(state,receipt);
       const paid=sum((state.collections??[]).filter(row=>row.receiptId===receipt.id),"total");
-      return {receipt,due,paid,returned:receipt.total-due-paid};
+      const billed=sum(receiptTenders(receipt).filter(tender=>tender.method==="Credit"),"amount");
+      return {receipt,billed,due,paid,returned:billed-due-paid};
     }),
     collected: valid
       ? sum(
@@ -530,11 +531,11 @@ export function reportExportRows(state, options, tab, controls = {}) {
   if (tab === 4)
     return [
       ["Customer", "Receipt", "Bill date", "Billed (INR)", "Collected (INR)", "Credit returned (INR)", "Outstanding (INR)"],
-      ...reportCreditBills(report, controls.search).map(({ receipt, due, paid, returned }) => [
+      ...reportCreditBills(report, controls.search).map(({ receipt, billed, due, paid, returned }) => [
         receipt.customerName || "Customer account",
         receipt.id,
         reportDay(receipt.createdAt),
-        currency(receipt.total),
+        currency(billed),
         currency(paid),
         currency(returned),
         currency(due),

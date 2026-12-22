@@ -285,8 +285,9 @@ export function polishWorkspace(host,kind){
    const headers=[...table.querySelectorAll('thead th')].map(h=>h.textContent.replace(/[↕↑↓]/g,'').trim());
    const sorts=[...table.querySelectorAll('thead button')];
    if(sorts.length){
-    let bar=table.previousElementSibling;
-    if(!bar?.classList.contains('qb-mobile-sort')){bar=document.createElement('details');bar.className='qb-mobile-sort';bar.innerHTML='<summary>Sort options</summary><div></div>';table.before(bar);}
+    const filterPanel=(kind==='customers'||kind==='transactions')?root.querySelector('.filter-disclosure'):null;
+    let bar=filterPanel?.querySelector('.qb-mobile-sort')??table.previousElementSibling;
+    if(!bar?.classList.contains('qb-mobile-sort')){bar=document.createElement('details');bar.className='qb-mobile-sort';bar.innerHTML='<summary>Sort options</summary><div></div>';if(filterPanel)filterPanel.append(bar);else table.before(bar);}
     const signature=sorts.map(button=>button.outerHTML).join('');
     if(bar.dataset.signature!==signature){bar.querySelector('div').replaceChildren(...sorts.map(button=>button.cloneNode(true)));bar.dataset.signature=signature;}
    }
