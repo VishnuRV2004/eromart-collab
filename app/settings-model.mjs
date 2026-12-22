@@ -1,5 +1,6 @@
 import {checkGstin,checkRate,saveGst,setTaxOn,saveCategoryTax} from './gst.mjs';
 import {categoryNames,categoryMatches} from './categories.mjs';
+import {indianMobile} from './mobile-number.mjs';
 
 export const settingsLanguages=[['en','English'],['ta','தமிழ்'],['hi','हिन्दी'],['te','తెలుగు'],['kn','ಕನ್ನಡ'],['ml','മലയാളം'],['bn','বাংলা'],['gu','ગુજરાતી']];
 export const settingsSections=[['Register',[['General','globe','Register language'],['GST & tax','receipt','Tax configuration'],['Receipt printing','printer','Receipt layout'],['Cashier login','lock','Staff access']]],['System',[['Backup & restore','download','Local data'],['Owner sync','cloud','Connection'],['Desktop app','monitor','Installation']]]];
@@ -44,7 +45,7 @@ export function saveSettingsCategory(state,{category,rate:input,hsn}) {
 export function saveReceiptSettings(state,fields) {
   const name=clean(fields.business,100,true),address=clean(fields.address,300),footer=clean(fields.footer,200);
   if(!paperSizes.includes(fields.paper)||typeof fields.showHsn!=='boolean')throw Error('Choose a valid paper size and receipt options.');
-  const mobile=clean(fields.mobile??state.receiptSettings?.mobile??'',25);
+  const mobile=indianMobile(clean(fields.mobile??state.receiptSettings?.mobile??'',25),'shop mobile number',state.receiptSettings?.mobile);
   const fssai=clean(fields.receiptFssai??state.receiptSettings?.fssai??state.gst?.fssai??'',14);
   const options={};
   for(const key of ['showMobile','showFssai','showPayments','showBillNumber']){
@@ -52,7 +53,6 @@ export function saveReceiptSettings(state,fields) {
     if(typeof value!=='boolean')throw Error('Choose valid receipt options.');
     options[key]=value;
   }
-  if(mobile&&(!/^\+?[\d ()-]{7,25}$/.test(mobile)||!/^\d{7,15}$/.test(mobile.replace(/\D/g,''))))throw Error('Enter a valid shop mobile number.');
   if(fssai&&!/^\d{14}$/.test(fssai))throw Error('FSSAI number must contain 14 digits.');
   if(options.showMobile&&!mobile)throw Error('Enter the shop mobile number to print.');
   if(options.showFssai&&!fssai)throw Error('Enter the FSSAI number to print.');

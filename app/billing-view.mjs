@@ -1,6 +1,7 @@
 import {modernIcon} from './ui-icons.mjs';
 import theme from "./billing-theme.mjs";
 import {receiptWhatsapp,whatsappPhone} from "./sharing.mjs";
+import {indianMobile} from './mobile-number.mjs';
 import { amount, modes, tenders, customerDue, confirmPreparation, saveCustomer } from "./pos.mjs";
 import { categoryNames } from "./categories.mjs";
 import { listPhotoIds, loadVisiblePhotos, starterPhoto } from "./photos.mjs";
@@ -549,7 +550,7 @@ export function mountBilling(host, ctx) {
       `<div class="total row spread"><span>Amount due</span><strong>${M(paymentTotal)}</strong></div>${controls}`,
       (data, delivery) => {
         if (quick && !paymentMethod) throw new Error("Choose a payment method.");
-        const phone = delivery === 'whatsapp' ? whatsappPhone(data.get('whatsapp')) : undefined;
+        const phone = delivery === 'whatsapp' ? whatsappPhone(quick?indianMobile(data.get('whatsapp'),'WhatsApp mobile number'):data.get('whatsapp')) : undefined;
         const receipt = commit(next => {
           const newCredit=quick && data.get('creditCustomer')==='__new__' && billingMoney(data.get('payment-Credit')||'0')>0;
           const added=newCredit?saveCustomer(next,{name:String(data.get('creditNewName')||'').trim(),phone:String(data.get('creditNewPhone')||'').trim(),limit:null}):null;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {initialState,openOrder,addLine,assignCustomer,makeTicket,settle,saveCustomer,creditDue,customerDue,refundBill,paymentBalances,currentPayment,drawerTotal,updateShift,collectCredit} from './app/pos.mjs';
-import {editReceipt,quoteReceiptEdit,receiptEditVersion} from './app/receipts-model.mjs';
+import {editReceipt,quoteReceiptEdit,receiptEditVersion,voidReceipt} from './app/receipts-model.mjs';
 import {receiptDay,receiptRows,receiptCsv} from './app/receipts-model.mjs';
 import {dailySummary,closingPreview,closeRegister} from './app/closing.mjs';
 import {accountingJournal} from './app/accounts.mjs';
@@ -77,6 +77,44 @@ test('same-method additions and removals require only the net settlement confirm
   const edit=editReceipt(state,receipt.id,payload);
   assert.equal(state.refunds[0].total,10000);assert.equal(state.receipts.find(row=>row.id===edit.additionalReceiptId).total,10000);
   assert.equal(dailySummary(state,receiptDay(receipt.createdAt)).collected,20000);
+});
+
+test('receipt rates can be corrected and new items use the entered rate without changing net stock',()=>{
+  const {state,receipt,input}=fixture('Cash');
+  const stock=state.menu[0].stock;
+  const change={...input,repriced:new Map([['B01','120.00']]),additionMode:'Pickup',additionPayment:'Cash',paymentConfirmed:true};
+  const quote=quoteReceiptEdit(state,receipt.id,change);
+  assert.equal(quote.revisedTotal,24000);
+  assert.equal(quote.toCollect,4000);
+  const edit=editReceipt(state,receipt.id,change);
+  assert.equal(state.menu[0].stock,stock);
+  assert.equal(state.receipts.find(row=>row.id===edit.additionalReceiptId).lines[0].price,12000);
+  const extra={...input,operationId:'new-item-rate',additions:[{id:'B02',qty:2,price:'25.00'}],additionMode:'Pickup',additionPayment:'Cash',paymentConfirmed:true};
+  assert.equal(quoteReceiptEdit(state,receipt.id,extra).extra.total,5000);
+  assert.throws(()=>quoteReceiptEdit(state,receipt.id,{...extra,additions:[{id:'B02',qty:1,price:'25.123'}]}),/valid item rate/);
+});
+
+test('deleting a bill reverses its remaining sale and preserves an owner audit record',()=>{
+  const {state,receipt}=fixture('Cash');
+  const originalStock=state.menu[0].stock;
+  assert.throws(()=>voidReceipt(state,receipt.id,{reason:'Error',confirmed:false}),/Confirm/);
+  const deleted=voidReceipt(state,receipt.id,{reason:'Entered twice',confirmed:true,operationId:'void-test'});
+  assert.equal(deleted.deletedReason,'Entered twice');
+  assert.equal(state.refunds.find(row=>row.id===deleted.deletedRefundId).total,receipt.total);
+  assert.equal(state.menu[0].stock,originalStock+2);
+  assert.equal(receiptRows(state,{from:receiptDay(receipt.createdAt),to:receiptDay(receipt.createdAt),tab:'all'}).length,0);
+  assert.equal(voidReceipt(state,receipt.id,{reason:'Again',confirmed:true}),deleted);
+});
+
+test('deleting a credit bill reverses collected payment and clears the customer balance',()=>{
+  const {state,receipt,customer}=fixture('Credit');
+  collectCredit(state,receipt.id,'Cash',5000,'collection-before-delete');
+  assert.equal(customerDue(state,customer.id),15000);
+  const deleted=voidReceipt(state,receipt.id,{reason:'Duplicate sale',confirmed:true});
+  const reversal=state.refunds.find(row=>row.id===deleted.deletedRefundId);
+  assert.deepEqual(reversal.tenders,[{method:'Credit',amount:15000},{method:'Cash',amount:5000}]);
+  assert.equal(customerDue(state,customer.id),0);
+  assert.equal(dailySummary(state,receiptDay(receipt.createdAt)).netSales,0);
 });
 
 test('unsupported or unconfirmed payment switches fail atomically while fully returned receipts stay editable',()=>{

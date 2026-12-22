@@ -251,6 +251,9 @@ export const workspaceTheme=String.raw`
  .qb-mobile-screen[data-surface=reports] .panel{margin-bottom:12px}
 }
 @media(max-width:370px){.qb-mobile-screen[data-surface=reports] .header h1{font-size:21px}}
+@media(max-width:700px){
+ .toast:not(#modalToast){position:fixed;left:16px;right:16px;bottom:calc(94px + env(safe-area-inset-bottom,0px));width:auto;max-width:calc(100vw - 32px);text-align:center;z-index:120}
+}
 
 `;
 export function polishWorkspace(host,kind){

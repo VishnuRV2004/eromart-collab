@@ -1444,6 +1444,7 @@ function render() {
   if (page==='Reports') disposeReports=mountSalesReports(document.querySelector('#sales-reports-workspace'),{
     getState:()=>state,commit:change=>save(change),preferences:reportPreferences,
     quickBill:Boolean(quickBill),
+    ownerAccess:()=>!state.staff.length||isManager(currentStaff()),
     onClosing:()=>navigate('Closing')
   });
   if(page==='Stock'||page==='Purchases')disposeStock=mountStock(document.querySelector('#stock-workspace'),{
@@ -2551,7 +2552,7 @@ document.addEventListener('keydown',event=>{
     if(button) ktAction('full',null,button);
   }
 });
-const receiptWorkspace=createReceiptWorkspace({getState:()=>state,save,status,quickBill:Boolean(quickBill),
+const receiptWorkspace=createReceiptWorkspace({getState:()=>state,save,status,quickBill:Boolean(quickBill),ownerAccess:()=>!state.staff.length||isManager(currentStaff()),
   onBackToBilling:()=>navigate('Register',{returnFromHistory:true}),
   openBill:id=>{
   const order=state.orders.find(row=>row.id===id);if(!order)return;selectedId=id;mode=order.mode;navigate('Register');

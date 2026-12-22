@@ -8,7 +8,7 @@ export function resolveMobileDock(saved,modules) {
  return ['Overview',...choices.filter(id=>id!=='Overview'&&available.has(id))].filter((id,index,all)=>available.has(id)&&all.indexOf(id)===index).slice(0,4);
 }
 export function mobileNavigation({page,navigation,modules,business,dock}) {
- const nav=(id,dock=false)=>'<button type="button" data-page="'+id+'" aria-label="'+E(navigation[id].label)+'"'+(page===id?' aria-current="page"':'')+'>'+modernIcon(id)+'<span>'+E(dock?({Overview:'Home',Receipts:'Bills'}[id]||navigation[id].label):navigation[id].label)+'</span></button>';
+ const nav=(id,dock=false)=>'<button type="button" data-page="'+id+'" aria-label="'+E(navigation[id].label)+'"'+(page===id?' aria-current="page"':'')+'>'+modernIcon(id)+'<span>'+E(dock?({Overview:'Home',Receipts:'Transactions'}[id]||navigation[id].label):navigation[id].label)+'</span></button>';
  const primary=resolveMobileDock(dock,modules);
  return '<aside class="qb-side sidebar"><button type="button" class="qb-side-brand" data-page="Overview" aria-label="Eromart Quickbill home"><img src="/eromart-official-logo.png" alt="Eromart"><strong>Quickbill</strong></button><div class="qb-shop-name">'+E(business)+'</div><nav aria-label="Workspace" id="sidebar-modules">'+modules.map(id=>nav(id)).join('')+'<button type="button" class="qb-logout" data-action="quick-logout">'+modernIcon('logout')+'<span>Log out</span></button></nav></aside><nav class="qb-dock" aria-label="Primary navigation" style="--qb-dock-count:'+(primary.length+1)+'">'+primary.map(id=>nav(id,true)).join('')+'<button type="button" data-action="mobile-modules" aria-label="More modules"'+(!primary.includes(page)?' aria-current="page"':'')+'>'+modernIcon('more')+'<span>More</span></button></nav>';
 }
@@ -24,6 +24,8 @@ export const homeActions=Object.freeze([
  Object.freeze({id:'purchase',label:'Add purchase',page:'Purchases',host:'#stock-workspace',trigger:'[data-act="simplePurchase"]',icon:'shopping-bag'})
 ]);
 export function mobileHome({business,net,collected,outstanding,receipts,pending,lowStock,payments,groups,from,to,period,modules}) {
+ receipts=receipts.filter(row=>!row.deletedAt);
+ groups=groups.map(group=>({...group,rows:group.rows.filter(row=>!row.deletedAt)}));
  const allowed=id=>!modules||modules.includes(id);
  const step=Math.max(1,Math.ceil(groups.length/7)),chartGroups=[];
  for(let i=0;i<groups.length;i+=step)chartGroups.push({name:groups[i].name,rows:groups.slice(i,i+step).flatMap(group=>group.rows)});

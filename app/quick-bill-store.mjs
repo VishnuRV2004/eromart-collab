@@ -17,7 +17,7 @@ export function accountDetails(fields) {
   return {name,business,email:emailAddress(fields.email),plan:'quick-bill'};
 }
 export async function passwordCredentials(password) {
-  if(typeof password!=='string'||password.length<10||password.length>128)throw Error('Use a password with 10–128 characters.');
+  if(typeof password!=='string'||!password.length||password.length>128)throw Error('Enter a password of up to 128 characters.');
   const salt=crypto.getRandomValues(new Uint8Array(16));
   return {algorithm:'PBKDF2-SHA256',iterations,salt:hex(salt),hash:await passwordHash(password,salt,iterations)};
 }

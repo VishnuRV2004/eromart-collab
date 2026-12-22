@@ -2,6 +2,7 @@ import {stockItems,stockPosition,mainKitchen,receiveStock,issueStock,saveKitchen
 import {saveIngredient,saveRecipe,saveSupplier,savePurchase,changePurchase,receivePurchase,openOrder,addLine,settle,amount,isTracked,portionInventory} from './pos.mjs';
 import {checkGstin} from './gst.mjs';
 import {purchaseOrderNumbers,manualPurchaseKey} from './purchase-numbers.mjs';
+import {indianMobile} from './mobile-number.mjs';
 
 export const stockDay=(value=new Date())=>{const d=new Date(value);return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');};
 const total=(a,fn)=>a.reduce((n,x)=>n+fn(x),0);
@@ -74,9 +75,8 @@ function apply(state,kind,d,op){
     const min=stockQuantity(saved,d.min);setReorderPoint({...state,kitchen:{...state.kitchen,mode:'advanced'}},saved.id,loc,min,Math.max(min,saved.reorder?.[loc]?.target??min*2));return {id:saved.id};
   }
   if(kind==='supplier'){
-    const existing=state.suppliers.find(s=>s.id===d.id),name=text(d.name,80),phone=text(d.phone??existing?.contact,100),email=text(d.email??existing?.email,120),address=text(d.address??existing?.address,300),gstin=checkGstin(d.gstin??existing?.gstin);
+    const existing=state.suppliers.find(s=>s.id===d.id),name=text(d.name,80),phone=indianMobile(text(d.phone??existing?.contact,100),'supplier mobile number',existing?.contact),email=text(d.email??existing?.email,120),address=text(d.address??existing?.address,300),gstin=checkGstin(d.gstin??existing?.gstin);
     if(!name)throw new Error('Enter a supplier name.');
-    if(phone&&(!/^[+\d\s().-]+$/.test(phone)||phone.replace(/\D/g,'').length<7||phone.replace(/\D/g,'').length>15))throw new Error('Enter a valid supplier phone number.');
     if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Enter a valid supplier email address.');
     saveSupplier(state,{name,contact:phone},d.id||undefined);
     const saved=existing??state.suppliers.at(-1);Object.assign(saved,{email,address,gstin});return {id:saved.id};

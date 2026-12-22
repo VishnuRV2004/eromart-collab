@@ -1,5 +1,6 @@
 import {saveCustomer,creditDue,collectCredit,receiptTenders,collectionMethods} from './pos.mjs';
 import {checkGstin} from './gst.mjs';
+import {indianMobile} from './mobile-number.mjs';
 
 export const customerGroups=['Retail','Regular','Business'];
 const sum=(rows,key)=>rows.reduce((n,row)=>n+row[key],0);
@@ -57,8 +58,8 @@ export function saveCustomerProfile(state,fields,id) {
   const current=id?state.customers.find(c=>c.id===id):undefined;
   if(id&&!current)throw new Error('This customer is unavailable.');
   const text=(key,max)=>{const value=String(fields[key]??'').trim();if(value.length>max)throw new Error(key+' is too long.');return value;};
-  const name=text('name',80),phone=text('phone',20),email=text('email',100),address=text('address',200),notes=text('notes',500);
-  if(!name||!/^[0-9+ ()-]{7,20}$/.test(phone)||phone.replace(/\D/g,'').length<7)throw new Error('Enter a customer name and valid phone number.');
+  const name=text('name',80),phone=indianMobile(text('phone',20),'customer mobile number',current?.phone),email=text('email',100),address=text('address',200),notes=text('notes',500);
+  if(!name||!phone)throw new Error('Enter a customer name and 10-digit Indian mobile number.');
   if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Enter a valid email address.');
   if(!customerGroups.includes(fields.group))throw new Error('Choose a valid customer group.');
   if(fields.limit!==null&&(!Number.isSafeInteger(fields.limit)||fields.limit<0||fields.limit>1000000000))throw new Error('Enter a valid credit limit.');

@@ -1,6 +1,7 @@
 import { mainKitchen, defaultKitchen, kitchenSettings, findStock as stockItem, stockedDish, stockPosition, usableStock,
   assertAvailable, issueStock, receiveStock, countInventory, recipeDemand, validExpiry } from './kitchen.mjs';
 import {purchaseOrderNumbers} from './purchase-numbers.mjs';
+import {indianMobile} from './mobile-number.mjs';
 
 export const modes = ['Quick bill', 'Dine-in', 'Pickup', 'Delivery'];
 export const tenders = ['Cash', 'UPI', 'Card'];
@@ -399,13 +400,14 @@ export function currentPayment(state,receipt) {
 
 export function saveCustomer(state, fields, id) {
   const name=fields.name.trim();
-  const phone=fields.phone.trim();
+  const existing=state.customers.find(item=>item.id===id);
+  const phone=indianMobile(fields.phone,'customer mobile number',existing?.phone);
   const gstin=fields.gstin ?? '';
-  const digits=phone.replace(/\D/g,'');
-  if (!name || (fields.limit!==null&&(!Number.isSafeInteger(fields.limit)||fields.limit<0)) || (phone && !digits)) {
-    throw new Error('Enter a customer name, valid phone if provided, and credit limit.');
+  const digits=phone.replace(/\D/g,'').slice(-10);
+  if (!name || (fields.limit!==null&&(!Number.isSafeInteger(fields.limit)||fields.limit<0))) {
+    throw new Error('Enter a customer name and valid credit limit.');
   }
-  if (digits && state.customers.some(customer=>customer.id!==id && customer.phone.replace(/\D/g,'')===digits)) {
+  if (digits && state.customers.some(customer=>customer.id!==id && customer.phone.replace(/\D/g,'').slice(-10)===digits)) {
     throw new Error('This phone number is already used by another customer.');
   }
   const customer=state.customers.find(item=>item.id===id);
