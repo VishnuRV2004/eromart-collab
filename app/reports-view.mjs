@@ -77,7 +77,7 @@ const jump = (index, label) =>
 
 export function mountSalesReports(
   host,
-  { getState, commit, preferences = {}, onClosing, quickBill = false },
+  { getState, commit, preferences = {}, onClosing, quickBill = false, ownerAccess=()=>true },
 ) {
   const root = host.attachShadow({ mode: "open" }),
     today = reportDay();
@@ -93,9 +93,10 @@ export function mountSalesReports(
     page: 1,
     ...preferences,
   };
+  if(ui.tab===6&&!ownerAccess())ui.tab=0;
   let report, modalFocus, toastTimer, printFrame;
   const sectionName = index => quickBill
-    ? ["Overview", "Bills", "Products sold", "Payments", "Credit", "Drawer"][index]
+    ? ["Overview", "Bills", "Products sold", "Payments", "Credit", "Drawer", "Deleted bills"][index]
     : reportTabs[index];
   const $ = (id) => root.getElementById(id);
   root.innerHTML = `<style>${theme}</style><main class="main${quickBill ? " quick-reports" : ""}"><header class="header"><div><h1>Sales reports</h1></div><div class="header-right"><div class="register-label"><span class="dot" style="color:#3973a3"></span> Local register · Counter 01</div><div class="header-actions">${btn(icon("receipt") + " Print", "print", "", 'id="print" aria-label="Print selected report section"')}${btn("Download PDF", "pdf", "", 'id="report-pdf" aria-label="Download selected report section as PDF"')}${quickBill?btn(icon("refresh"),"reset","refresh-only",'title="Reset filters" aria-label="Reset filters"'):""}</div></div></header><div class="toolbar"><div class="filters"><div class="quick" id="presets" role="group" aria-label="Date presets"></div><label class="field">From <input type="date" id="from" aria-label="From date" data-change="range" value="${esc(ui.from)}"></label><label class="field">To <input type="date" id="to" aria-label="To date" data-change="range" value="${esc(ui.to)}"></label></div><div class="right"><select ${quickBill?'hidden':''} id="orderType" aria-label="Order type" data-change="type">${["All order types", "Quick bill", "Dine-in", "Takeaway", "Delivery"].map((type) => `<option ${type === ui.type ? "selected" : ""}>${type}</option>`).join("")}</select>${quickBill?"":btn(icon("refresh") + " Reset", "reset", "", 'title="Reset filters"')}</div></div><div id="period" class="period" aria-live="polite"></div><div class="tabs" id="tabs" role="tablist" aria-label="Sales report views"></div><div id="report" role="tabpanel"></div><div class="foot">Local register · Sales amounts in INR · Drawer and credit balances are separate from sales filters.</div></main><div class="overlay" id="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="mt" tabindex="-1"><div class="modalhead"><div><h2 id="mt"></h2><p class="muted" id="ms"></p></div>${btn("✕", "close", "", 'aria-label="Close dialog"')}</div><div class="modalbody" id="mb"></div><div class="modalfoot" id="mf"></div></section></div><div class="toast" id="toast" role="status" hidden></div>`;
@@ -115,7 +116,7 @@ export function mountSalesReports(
     $("period").innerHTML = report.valid
       ? ""
       : '<span class="error">Choose a valid date range.</span>';
-    $("tabs").innerHTML = reportTabs
+    $("tabs").innerHTML = (quickBill&&ownerAccess()?[...reportTabs,"Deleted bills"]:reportTabs)
       .map((name, i) =>
         btn(
           sectionName(i),
@@ -127,10 +128,10 @@ export function mountSalesReports(
       .join("");
     $("report").setAttribute("aria-labelledby", "report-tab-" + ui.tab);
     $("report").innerHTML =
-      !report.valid && ui.tab < 4
+      !report.valid && (ui.tab < 4 || ui.tab === 6)
         ? '<div class="callout">Select a valid date range to view reports.</div>'
-        : [overview, ledger, products, payments, credit, drawer][ui.tab]();
-    $("print").disabled = !report.valid && ui.tab < 4;
+        : [overview, ledger, products, payments, credit, drawer, deletedBills][ui.tab]();
+    $("print").disabled = !report.valid && (ui.tab < 4 || ui.tab === 6);
     $("report-pdf").disabled = $("print").disabled;
     Object.assign(preferences, ui);
   }
@@ -503,6 +504,19 @@ export function mountSalesReports(
         : ""
     }`;
   }
+  function deletedRows() {
+    return getState().receipts.filter(row=>row.deletedAt&&reportDay(row.deletedAt)>=ui.from&&reportDay(row.deletedAt)<=ui.to)
+      .sort((a,b)=>b.deletedAt.localeCompare(a.deletedAt));
+  }
+  function deletedBills() {
+    const rows=deletedRows();
+    return panel('Deleted bills',`${rows.length} deleted bill${rows.length===1?'':'s'} in this period`,rows.length
+      ? table(['Bill','Deleted on','Customer','#Total','Reason','Action'],rows.map(row=>tr(
+          td(esc(row.id)),td(esc(dateTime(row.deletedAt))),td(esc(row.customerName||'Walk-in customer')),
+          td(money(row.total),true),td(esc(row.deletedReason)),td(btn('View','receipt','','data-id="'+esc(row.id)+'"'))
+        )),'Deleted bills')
+      : '<div class="callout">No deleted bills in this period.</div>');
+  }
   function modal(title, subtitle, content, footer) {
     modalFocus = root.activeElement;
     $("mt").textContent = title;
@@ -549,7 +563,7 @@ export function mountSalesReports(
         ),
         "Receipt items",
       ) +
-        `<div style="margin-top:14px">${lineRow("Gross", money(gross))}${lineRow("Discount", money(receipt.discount ?? 0))}${lineRow("Tax", money(receipt.tax ?? 0))}${lineRow("Refunds to date", money(sum(refunds, "total")))}${lineRow("Net total", money(receipt.total - sum(refunds, "total")), "total")}${receiptTenders(
+        `<div style="margin-top:14px">${lineRow("Gross", money(gross))}${lineRow("Discount", money(receipt.discount ?? 0))}${lineRow("Tax", money(receipt.tax ?? 0))}${lineRow("Refunds to date", money(sum(refunds, "total")))}${lineRow("Net total", money(receipt.total - sum(refunds, "total")), "total")}${receipt.deletedAt?lineRow("Status","Deleted")+lineRow("Deleted on",esc(dateTime(receipt.deletedAt)))+lineRow("Reason",esc(receipt.deletedReason||"—"))+lineRow("Deleted by",esc(receipt.deletedBy||"Owner")):""}${receiptTenders(
           receipt,
         )
           .map((row) => lineRow(esc(row.method), money(row.amount)))
@@ -610,7 +624,7 @@ export function mountSalesReports(
     toastTimer = setTimeout(() => ($("toast").hidden = true), 3000);
   }
   function printReport() {
-    if (!report.valid && ui.tab < 4)
+    if (!report.valid && (ui.tab < 4 || ui.tab === 6))
       throw new Error("Select a valid date range.");
     printFrame?.remove();
     printFrame = document.createElement("iframe");
@@ -656,7 +670,7 @@ export function mountSalesReports(
     document.body.append(printFrame);
   }
   async function pdfReport() {
-    if (!report.valid && ui.tab < 4) throw new Error("Select a valid date range.");
+    if (!report.valid && (ui.tab < 4 || ui.tab === 6)) throw new Error("Select a valid date range.");
     const period = report.valid ? `${dateLabel(ui.from)} – ${dateLabel(ui.to)}` : "Current balances";
     const row = (label, value, detail = "") => ({ label: String(label), value: String(value), detail: String(detail) });
     const products = () => reportProducts(report.receipts, ui).map(item =>
@@ -694,9 +708,13 @@ export function mountSalesReports(
             row(item.reason || (item.amount >= 0 ? "Cash in" : "Cash out"), money(item.amount), dateTime(item.createdAt))) },
         ];
       },
+      () => [{ title: 'Deleted bills', rows: deletedRows().map(item=>
+        row(item.id, money(item.total), `${dateTime(item.deletedAt)} · ${item.customerName||'Walk-in customer'} · ${item.deletedReason}`)) }],
     ][ui.tab]();
+    const pdfSection=ui.tab===2?(ui.mode==='Categories'?'Category wise':'Product wise')
+      :ui.tab===5?'Cash drawer':sectionName(ui.tab);
     await downloadReportPdf({
-      title: sectionName(ui.tab), period, sections,
+      title: `Sales report - ${pdfSection}`, period, sections,
       filename: `eromart-${sectionName(ui.tab).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${ui.from}-${ui.to}.pdf`,
     });
   }
