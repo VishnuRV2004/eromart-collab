@@ -134,8 +134,8 @@ body.quick-bill-register input[type=file]::file-selector-button{font:600 12px In
  .quick-bill-register .settings-workspace input,.quick-bill-register .settings-workspace textarea{font-size:16px;min-height:46px}
  .quick-bill-register .settings-workspace .paper-preview{margin-top:18px}
  body.quick-app .qb-auth-main{padding:30px 22px 24px}
- body.quick-app .qb-auth-mobile-brand{margin-bottom:32px}
- body.quick-app .qb-auth-mobile-brand .qb-brand{justify-content:flex-start}
+ body.quick-app .qb-auth-mobile-brand{margin:0 auto 32px}
+ body.quick-app .qb-auth-mobile-brand .qb-brand{justify-content:center}
  body.quick-app .qb-auth-mobile-brand .qb-brand img{width:128px;height:52px}
  body.quick-app .qb-auth-form-wrap{max-width:430px;width:100%}
  body.quick-app .qb-auth-plan{margin-bottom:18px}
