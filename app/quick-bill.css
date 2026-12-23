@@ -21,3 +21,7 @@
 .saas-login :is(.qb-auth-story-top>span,.qb-auth-copy>.qb-eyebrow,.qb-auth-copy>p,.qb-auth-points>span,.qb-auth-bottom){color:#627085}
 .saas-login .qb-mini-time{background:#eceff5;color:#122c59;border-color:#dce1e8}.saas-login .qb-mini-time svg{color:#e81020}
 .saas-login .qb-btn.primary{background:#122c59;border-color:#122c59}.saas-login .qb-auth-copy>.qb-eyebrow i{background:#e81020;box-shadow:0 0 0 5px #e810201a}
+
+/* Online accounts have three entry points; keep the activation tab on the same row. */
+.qb-auth-tabs:has([data-qb=auth-activate]){grid-template-columns:repeat(3,minmax(0,1fr))}
+.qb-auth-tabs:has([data-qb=auth-activate]) button{min-width:0;padding:8px 4px;line-height:1.4;min-height:42px}

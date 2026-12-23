@@ -26,6 +26,7 @@ export async function quickBillLogin(loadRegister,loadAdmin) {
   const events=new AbortController();
 
   function showLogin(message='') {
+    if(adminOnly)authMode='signin';
     app.innerHTML=authScreen(authMode);
     app.querySelector('main').id='main';
     if(cloudConfig?.enabled){
@@ -45,7 +46,7 @@ export async function quickBillLogin(loadRegister,loadAdmin) {
         form.dataset.form='link';app.querySelector('.qb-auth-form-wrap h2').textContent='Link your device account.';app.querySelector('.qb-auth-sub').textContent='Verify your existing device login to create its online tenant. Existing local records are preserved.';
       }
       if(!adminOnly)app.querySelector('.qb-auth-storage').insertAdjacentHTML('afterend','<p class="qb-note" style="text-align:center;margin-top:12px"><button type="button" class="qb-btn text" data-qb="auth-link">Link an existing device account</button><br><a href="/saas">SaaS administrator sign in</a></p>');
-      if(adminOnly){app.querySelector('.qb-auth-form-wrap h2').textContent='Platform administrator.';app.querySelector('.qb-auth-sub').textContent='Use your separate SaaS administrator credentials.';for(const element of app.querySelectorAll('.qb-auth-tabs,.qb-auth-or,.qb-demo-btn'))element.hidden=true;}
+      if(adminOnly){app.querySelector('.qb-auth-form-wrap h2').textContent='Platform administrator.';app.querySelector('.qb-auth-sub').textContent='Use your separate SaaS administrator credentials.';app.querySelector('.qb-auth-storage').textContent='Administrator sessions last 8 hours. Tenant data access is recorded in the audit log.';for(const element of app.querySelectorAll('.qb-auth-plan,.qb-auth-tabs,.qb-auth-or,.qb-demo-btn'))element.hidden=true;}
     }
     if(window.eromartAndroid&&!cloud.embedded){app.querySelector('.qb-auth-storage').insertAdjacentHTML('afterend','<details class="qb-note" style="margin-top:12px"><summary>Connect to an account server</summary><form id="qb-server-form">'+field('Account server',input('server',cloud.server,'type="url" required placeholder="https://accounts.yourcompany.com"'))+'<button class="qb-btn" type="submit">Connect server</button></form></details>');}
     if(!cloudConfig?.enabled&&localStorage.getItem('eromart.pos.v1')) {

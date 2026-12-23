@@ -153,3 +153,24 @@ test('additional-user email collisions are rejected before creating a tenant and
   assert.equal((await p.request('admin/tenants/'+existing.account.id+'/users',input,p.admin.token)).status,409);
   const publicUser=added.data.tenant.users[0];assert.ok(!('password'in publicUser));assert.ok(!('activation'in publicUser));assert.ok(!('salt'in publicUser));
 });
+
+test('invalid plan IDs return a validation error without changing the plan list',async t=>{
+  const p=await platform(t),before=(await p.request('admin/overview',undefined,p.admin.token)).data;
+  const result=await p.request('admin/plans',{...before.plans[0],id:'invalid_plan',reason:'Validation test'},p.admin.token);
+  assert.equal(result.status,400);assert.match(result.data.error,/plan ID/i);
+  assert.deepEqual((await p.request('admin/overview',undefined,p.admin.token)).data.plans,before.plans);
+});
+
+test('date edits retain an existing archived plan while new assignments remain forbidden',async t=>{
+  const p=await platform(t),legacy=await p.signup('legacy@quickbill.test'),modern=await p.signup('modern@quickbill.test');
+  const initial=(await p.request('admin/overview',undefined,p.admin.token)).data.plans[0];
+  assert.equal((await p.request('admin/plans',{...initial,id:'replacement',name:'Replacement plan',reason:'Replacement offering'},p.admin.token)).status,200);
+  const modernPlan=await p.request('admin/tenants/'+modern.account.id+'/subscription',{version:modern.tenant.version,planId:'replacement',startDate:'2026-01-01',endDate:'2028-01-01',reason:'Switch plan'},p.admin.token);assert.equal(modernPlan.status,200);
+  assert.equal((await p.request('admin/plans',{...initial,status:'archived',reason:'Keep only legacy subscribers'},p.admin.token)).status,200);
+  const override=await p.request('admin/tenants/'+legacy.account.id+'/modules',{version:legacy.tenant.version,inherit:false,modules:[...coreModules,'Register'],reason:'Custom legacy access'},p.admin.token);assert.equal(override.status,200);
+  const kept=await p.request('admin/tenants/'+legacy.account.id+'/subscription',{version:override.data.tenant.version,planId:initial.id,startDate:'2026-01-01',endDate:'2028-01-01',resetModules:false,reason:'Correct legacy expiry'},p.admin.token);
+  assert.equal(kept.status,200,JSON.stringify(kept.data));assert.equal(kept.data.tenant.subscription.planId,initial.id);
+  assert.deepEqual(kept.data.tenant.moduleOverride,override.data.tenant.moduleOverride);
+  const denied=await p.request('admin/tenants/'+modern.account.id+'/subscription',{version:modernPlan.data.tenant.version,planId:initial.id,startDate:'2026-01-01',endDate:'2028-01-01',reason:'New archived assignment'},p.admin.token);assert.equal(denied.status,400);
+  assert.equal((await p.request('admin/tenants',{business:'New business',name:'Owner',email:'new-legacy@quickbill.test',planId:initial.id,startDate:'2026-01-01',endDate:'2028-01-01',reason:'New archived tenant'},p.admin.token)).status,400);
+});
