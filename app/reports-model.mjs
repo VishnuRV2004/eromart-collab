@@ -53,6 +53,10 @@ export function presetReportRange(preset, today = reportDay()) {
   };
 }
 export const reportType = (mode) => (mode === "Pickup" ? "Takeaway" : mode);
+export const reportMoney = (value) => "₹" + ((value === 0 ? 0 : value) / 100).toLocaleString("en-IN", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 export function validReportRange({ from, to }) {
   return validReportDay(from) && validReportDay(to) && from <= to;
 }
@@ -383,18 +387,35 @@ export function filterReportLedger(
 }
 export function reportDrawer(state) {
   const shift = state.shifts.find((row) => !row.closedAt) ?? state.shifts[0];
+  const sources = {
+    sales: state.receipts,
+    collections: state.collections ?? [],
+    advances: state.advances ?? [],
+    corrections: receiptPaymentChanges(state),
+    refunds: state.refunds ?? [],
+  };
+  const unassigned = { count: 0, sales: 0, collections: 0, advances: 0, corrections: 0, refunds: 0 };
+  for (const [kind, rows] of Object.entries(sources)) {
+    for (const row of rows.filter((row) => !row.shiftId)) {
+      const cash = sum(receiptTenders(row).filter((tender) => tender.method === "Cash"), "amount");
+      if (cash) unassigned.count++;
+      unassigned[kind] += cash;
+    }
+  }
+  unassigned.expected = unassigned.sales + unassigned.collections + unassigned.advances + unassigned.corrections - unassigned.refunds;
   if (!shift)
     return {
       shift: null,
-      expected: 0,
+      expected: unassigned.expected,
       opening: 0,
-      sales: 0,
-      collections: 0,
-      advances: 0,
-      corrections: 0,
-      refunds: 0,
+      sales: unassigned.sales,
+      collections: unassigned.collections,
+      advances: unassigned.advances,
+      corrections: unassigned.corrections,
+      refunds: unassigned.refunds,
       cashIn: 0,
       cashOut: 0,
+      unassigned,
     };
   const cash = (rows) =>
     sum(
@@ -407,6 +428,7 @@ export function reportDrawer(state) {
     );
   return {
     shift,
+    unassigned,
     expected: shift.closedAt ? shift.expected : drawerTotal(state, shift),
     opening: shift.opening,
     sales: cash(state.receipts),
@@ -552,6 +574,8 @@ export function reportExportRows(state, options, tab, controls = {}) {
     ...(drawer.corrections?[["Payment corrections", currency(drawer.corrections)]]:[]),
     ["Cash refunds", currency(drawer.refunds)],
     ["Expected cash", currency(drawer.expected)],
+    ["Cash outside shifts", currency(drawer.unassigned.expected)],
+    ["Transactions outside shifts", drawer.unassigned.count],
     ["Status", !shift ? "No shift" : shift.closedAt ? "Closed" : "Open"],
     ["Opened by", shift?.openedBy ?? ""],
     ["Closed by", shift?.closedBy ?? ""],
