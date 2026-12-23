@@ -39,8 +39,16 @@ const modal = document.querySelector('#modal');
 const notice = document.querySelector('#notice');
 const staffDialog = document.querySelector('#staff-dialog');
 const quickBill=window.eromartQuickBill;
-const quickPages=quickBill?availablePlan('quick-bill').modules:undefined;
-if(quickBill) document.body.classList.add('quick-bill-register');
+const quickPages=quickBill?[...(quickBill.navigationModules?.()??availablePlan('quick-bill').modules)]:undefined;
+if(quickBill) {
+  document.body.classList.add('quick-bill-register');
+  const selectZero=event=>{
+    const input=event.composedPath()[0];
+    if(input instanceof HTMLInputElement&&input.type==='number'&&/^0+(?:\.0+)?$/.test(input.value)) input.select();
+  };
+  document.addEventListener('focusin',selectZero);
+  document.addEventListener('click',selectZero,true);
+}
 const storageKey=quickBill?.registerKey??'eromart.pos.v1';
 if(quickBill)usePhotoRegister(storageKey);
 let language=registerLanguage();
@@ -198,10 +206,13 @@ function persist(next) {
   try { localStorage.setItem(storageKey, JSON.stringify(next)); }
   catch { throw new Error('This device could not save the change. Check available browser storage and retry.'); }
   state = next;
+  quickBill?.onPersist?.(next,page);
 }
 function save(change, resolving) {
+  quickBill?.assertWrite?.(page);
   const next = structuredClone(state);
   const result = change(next);
+  quickBill?.assertWrite?.(page,state,next);
   assertOnlineBills(state,next);
   for (const pending of state.orders.filter(order=>order.gateway && order.id!==resolving)) {
     const updated=next.orders.find(order=>order.id===pending.id);
@@ -1473,6 +1484,7 @@ function render() {
     }
   }
   if(quickBill)localizeInterface();
+  quickBill?.paintBanner?.();
 }
 function navigate(destination,{history=false,returnFromHistory=false}={}) {
   if(quickBill&&!quickPages.includes(destination))return;
@@ -2499,7 +2511,7 @@ const settingsWorkspace=createSettingsWorkspace({getState:()=>state,commit:save,
   getInstallInfo:()=>({available:Boolean(installEvent),installed:matchMedia('(display-mode: standalone)').matches,android:window.eromartAndroid}),
   onInstall:async()=>{if(!installEvent)return false;const prompt=installEvent;installEvent=null;await prompt.prompt();await prompt.userChoice;render();return true;},
   onStock:()=>{stockView='on-hand';navigate('Stock');},
-  quickBill:quickBill&&{demo:quickBill.account.id==='demo',signOut:quickBill.signOut}
+  quickBill:quickBill&&{demo:quickBill.account.id==='demo',signOut:quickBill.signOut,managed:quickBill.managed,renderAccount:quickBill.renderAccount}
 });
 if(location.hash==='#settings')page='Settings';
 const quickRoutes=new Map(Object.entries({
@@ -2560,3 +2572,12 @@ listPhotoIds().then(ids=>{
 if(!quickBill)backupFolder().then(folder=>{ backupDirectory=folder; return autoBackup(); }).catch(()=>{});
 onlineTick();
 online.sync();
+
+if(quickBill?.managed){
+  window.addEventListener('quickbill-access',()=>{
+    const assigned=quickBill.navigationModules();
+    if(JSON.stringify(assigned)!==JSON.stringify(quickPages)){quickPages.splice(0,quickPages.length,...assigned);if(modal.open)modal.close();if(!quickPages.includes(page))page='Overview';render();}
+    else if(document.querySelector('[data-saas-account]')&&!document.activeElement?.matches('input,select,textarea'))settingsWorkspace.refresh();
+    quickBill.paintBanner();
+  });
+}

@@ -12,8 +12,9 @@ files.push('/closing.mjs','/sharing.mjs','/combos.mjs','/counter-ui.mjs');
 files.push('/bakery.mjs','/bakery-ui.mjs','/online.mjs','/online-ui.mjs');
 files.push('/purchase-numbers.mjs');
 files.push('/ui-icons.mjs','/icons/LUCIDE-LICENSE.txt','/mobile-shell.mjs','/mobile-workspace.mjs','/quickbill-mobile.css','/fonts/Inter-latin.woff2','/fonts/Inter-latin-ext.woff2','/fonts/OFL.txt','/locale-catalog.mjs');
-const payrollCacheVersion=cacheName+'-quickbill-locales-v23';
+const payrollCacheVersion=cacheName+'-quickbill-locales-v27';
 files.push('/entry.mjs','/plans.mjs','/quick-bill-app.mjs','/quick-bill-model.mjs','/quick-bill-store.mjs','/quick-bill-ui.mjs','/quick-bill.css','/quick-bill-register.css','/eromart-official-logo.png');
+files.push('/saas-model.mjs','/saas-client.mjs','/saas-account.mjs','/saas-admin.mjs','/saas-admin.css');
 files.push('/settings-view.mjs','/settings-model.mjs','/settings.css');
 files.push('/payroll-view.mjs','/payroll-model.mjs','/payroll-ledger.mjs','/payroll.css');
 self.addEventListener('install', event => {

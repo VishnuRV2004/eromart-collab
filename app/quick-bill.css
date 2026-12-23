@@ -13,3 +13,11 @@
 @media(max-width:360px){.qb-dialog-body{padding:18px 15px}.qb-dialog-head{padding:16px 15px}.qb-dialog-foot{padding:13px 15px}.qb-auth-main{padding-left:21px;padding-right:21px}.qb-auth-form-wrap h2{font-size:27px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .qb-brand img{object-fit:contain}
+
+/* SaaS sign-in follows the light Eromart workspace palette. */
+.saas-login .qb-auth-story{background:#f4f5f1;color:#172234;border-right:1px solid #dce1e5}
+.saas-login .qb-auth-story:before{border-color:#122c5912;box-shadow:0 0 0 90px #122c5903,0 0 0 180px #122c5903}
+.saas-login .qb-auth-copy h1{color:#172234}.saas-login .qb-auth-copy h1 em{color:#e81020}
+.saas-login :is(.qb-auth-story-top>span,.qb-auth-copy>.qb-eyebrow,.qb-auth-copy>p,.qb-auth-points>span,.qb-auth-bottom){color:#627085}
+.saas-login .qb-mini-time{background:#eceff5;color:#122c59;border-color:#dce1e8}.saas-login .qb-mini-time svg{color:#e81020}
+.saas-login .qb-btn.primary{background:#122c59;border-color:#122c59}.saas-login .qb-auth-copy>.qb-eyebrow i{background:#e81020;box-shadow:0 0 0 5px #e810201a}
