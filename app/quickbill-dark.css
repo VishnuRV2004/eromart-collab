@@ -1,0 +1,31 @@
+/* Quickbill appearance. The login and register share this palette. */
+body.qb-dark{--navy:#79a9e8;--brand:#79a9e8;--qb-navy:#79a9e8;--qb-ink:#e9eef6;--qb-bg:#111820;--ink:#e9eef6;--muted:#a9b5c5;--line:#3c4654;background:#111820!important;color:#e9eef6!important}
+body.qb-dark :is(#app,.workspace,#main,.qb-auth,.qb-auth-main,.qb-home,.qb-side,.qb-dock,.qb-module-sheet,.settings-workspace,.products-workspace,.receipts-workspace,.products-modal,.receipts-modal,.settings-modal){background:#111820!important;color:#e9eef6!important}
+body.qb-dark :is(.card,.panel,.qb-home-summary,.qb-home-recent,.qb-home-trend,.qb-home-alerts>button,.qb-home-empty,.qb-module-list button,.qb-auth-tabs,.qb-auth-plan,.qb-auth-form-wrap,.setting-section,.callout,.receipt-layout,.products-list,.product-row){background:#1c2530!important;border-color:#3c4654!important;color:#e9eef6!important;box-shadow:none!important}
+body.qb-dark :is(.qb-home-title,.qb-home-section-title,.qb-home-numbers,.qb-home-payment-detail,.qb-home-recent,.qb-home-trend,.qb-dock,.settings-workspace .panelhead,.settings-workspace .panelfoot){border-color:#3c4654!important}
+body.qb-dark :is(button,input,select,textarea){background:#222d39!important;color:#f3f6fb!important;border-color:#465365!important}
+body.qb-dark :is(input,textarea)::placeholder{color:#a9b5c5!important}
+body.qb-dark :is(#app,.qb-auth-main,.qb-module-sheet,.settings-workspace,.products-workspace,.receipts-workspace) :is(h1,h2,h3,p,span,small,label,b,strong,summary,th,td){color:#e9eef6!important}
+body.qb-dark :is(.sub,.muted,.qb-home-local,.qb-home-title p,.qb-auth-sub,.qb-auth-storage,.qb-auth-footer,.qb-brand-plan>span){color:#afbdcd!important}
+body.qb-dark :is(button.primary,.qb-btn.primary,.qb-home-primary .qb-shortcut-icon,.qb-auth-submit,.qb-dock button[aria-current=page],.qb-side nav button[aria-current=page]){background:#315d93!important;border-color:#4577b4!important;color:#fff!important}
+body.qb-dark :is(.qb-home-shortcuts button,.qb-home-shortcuts .qb-home-primary){background:transparent!important;border-color:transparent!important}
+body.qb-dark :is(.qb-home-shortcuts .qb-shortcut-icon,.qb-dock button,.qb-home-top>button){background:#263343!important;border-color:#3c4654!important;color:#e9eef6!important}
+body.qb-dark :is(.error,.inline-error,.danger){color:#ff9ba4!important}
+body.qb-dark :is(.cash-ok,.success,.paid){color:#80dfb2!important}
+body.qb-dark .notice{left:50%!important;right:auto!important;transform:translateX(-50%)!important;background:#315d93!important;color:#fff!important}
+body.qb-dark :is(dialog,.modal){background:#1c2530!important;color:#e9eef6!important;border-color:#465365!important}
+body.qb-dark dialog::backdrop{background:rgba(0,0,0,.72)}
+body.qb-dark :is(.products-workspace,.receipts-workspace,.settings-workspace) :is(tr,td,th){background:#1c2530!important;color:#e9eef6!important;border-color:#3c4654!important}
+body.qb-dark :is(.products-workspace,.receipts-workspace,.settings-workspace) :is(tr:nth-child(even),tr:nth-child(even) td){background:#222d39!important}
+body.qb-dark :is(.products-workspace,.receipts-workspace,.settings-workspace) :is(.tag,.badge,.pill,.initials){background:#2b3c4e!important;color:#e9eef6!important}
+body.qb-dark :is(.products-workspace,.receipts-workspace,.settings-workspace) .paper-preview :is(tr,td,th){background:#fff!important;color:#202124!important}
+body.qb-dark .qb-periods{background:#222d39!important;border-color:#3c4654!important}
+body.qb-dark .qb-periods button{background:transparent!important;border-color:transparent!important}
+body.qb-dark .qb-periods button[aria-pressed=true]{background:#315d93!important;color:#fff!important}
+body.qb-dark input[type=date]{color-scheme:dark}
+body.qb-dark :is(.qb-badge,.qb-auth-plan .qb-badge){background:#304055!important;color:#e9eef6!important}
+body.qb-dark .seg{background:#222d39!important;border-color:#3c4654!important}
+body.qb-dark .seg button{background:transparent!important;border-color:transparent!important;color:#c2cfdf!important}
+body.qb-dark .seg button.active,body.qb-dark .seg button[aria-pressed=true]{background:#315d93!important;color:#fff!important}
+body.qb-dark ::-webkit-scrollbar{background:#111820}
+body.qb-dark ::-webkit-scrollbar-thumb{background:#4b5968;border-radius:8px}

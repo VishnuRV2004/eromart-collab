@@ -1,4 +1,6 @@
 const classic=new URL(location.href).searchParams.get('workspace')==='classic';
+import {watchPhoneFields} from './phone-fields.mjs';
+import {initQuickbillTheme} from './quickbill-theme.mjs';
 let mobileStyles;
 
 function stylesheet(href) {
@@ -38,8 +40,11 @@ async function openRegister(quickBill) {
 
 if(classic)await openRegister();
 else {
+  initQuickbillTheme();
+  watchPhoneFields(document.body);
   const authStyles=await stylesheet('/quick-bill.css');
   mobileStyles=await stylesheet('/quickbill-mobile.css');
+  await stylesheet('/quickbill-dark.css');
   const {quickBillLogin}=await import('./quick-bill-app.mjs');
   await quickBillLogin(async context=>{
     await openRegister(context);

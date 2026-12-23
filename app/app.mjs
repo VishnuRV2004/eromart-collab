@@ -40,15 +40,7 @@ const notice = document.querySelector('#notice');
 const staffDialog = document.querySelector('#staff-dialog');
 const quickBill=window.eromartQuickBill;
 const quickPages=quickBill?availablePlan('quick-bill').modules:undefined;
-if(quickBill) {
-  document.body.classList.add('quick-bill-register');
-  const selectZero=event=>{
-    const input=event.composedPath()[0];
-    if(input instanceof HTMLInputElement&&input.type==='number'&&/^0+(?:\.0+)?$/.test(input.value)) input.select();
-  };
-  document.addEventListener('focusin',selectZero);
-  document.addEventListener('click',selectZero,true);
-}
+if(quickBill) document.body.classList.add('quick-bill-register');
 const storageKey=quickBill?.registerKey??'eromart.pos.v1';
 if(quickBill)usePhotoRegister(storageKey);
 let language=registerLanguage();
