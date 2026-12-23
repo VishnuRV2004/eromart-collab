@@ -27,7 +27,7 @@ export function subscriptionPeriod(start,end){
   return {startAt:new Date(startAt).toISOString(),endAt:new Date(endAt).toISOString()};
 }
 export function planFields(input){
-  const id=text(input.id,40,'a plan ID').toLowerCase();if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))throw Error('Plan IDs use lowercase letters, numbers and hyphens.');
+  const id=text(input.id,40,'a plan ID').toLowerCase();if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))throw Error('Choose a plan ID using lowercase letters, numbers and hyphens.');
   if(!['active','draft','archived'].includes(input.status))throw Error('Choose a valid plan status.');
   return {id,name:text(input.name,60,'a plan name'),description:text(input.description??'',250,'a description',false),status:input.status,
     price:integer(input.price,0,100000000,'a price in paise'),durationDays:integer(input.durationDays,1,3660,'the plan duration in days'),

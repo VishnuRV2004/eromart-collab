@@ -113,7 +113,7 @@ export function createSaas({directory,adminEmail,adminPassword,secureCookies=fal
   function version(row,input){if(row.version!==input.version)fail(409,'This record changed. Refresh and review the latest version before saving.');}
   function reason(input){return text(input.reason,500,'the reason for this change');}
   function target(data,id){if(!uuid(id))fail(404,'Tenant not found.');const tenant=data.tenants.find(row=>row.id===id);if(!tenant)fail(404,'Tenant not found.');return tenant;}
-  function available(data,id){const plan=data.plans.find(row=>row.id===id&&row.status==='active');if(!plan)fail(400,'Choose an active plan.');return plan;}
+  function available(data,id,currentId){const plan=data.plans.find(row=>row.id===id&&(row.status==='active'||row.id===currentId));if(!plan)fail(400,'Choose an active plan.');return plan;}
   async function newTenant(data,fields,plan,subscription){
     if(identity(data,fields.email).principal)fail(409,'This email already has an account.');
     const tenant={...fields,id:randomUUID(),status:'active',authVersion:1,version:1,createdAt:iso(clock()),subscription,moduleOverride:null,payments:[],devices:[]};
@@ -232,7 +232,7 @@ export function createSaas({directory,adminEmail,adminPassword,secureCookies=fal
                 output={additionalUser:addUser(tenant,userFields(data,input,tenant.email))};
               }
             }else if(action==='subscription'){
-              const plan=available(data,input.planId);tenant.subscription={planId:plan.id,...subscriptionPeriod(input.startDate,input.endDate),kind:input.kind==='trial'?'trial':'paid'};if(input.resetModules)tenant.moduleOverride=null;
+              const plan=available(data,input.planId,tenant.subscription.planId);tenant.subscription={planId:plan.id,...subscriptionPeriod(input.startDate,input.endDate),kind:input.kind==='trial'?'trial':'paid'};if(input.resetModules)tenant.moduleOverride=null;
             }else if(action==='modules')tenant.moduleOverride=input.inherit?null:modules(input.modules);
             else if(action==='status'){if(!['active','hold','terminated'].includes(input.status))fail(400,'Choose a valid tenant state.');tenant.status=input.status;}
             else if(action==='activation'){
