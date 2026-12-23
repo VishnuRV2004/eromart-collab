@@ -34,9 +34,9 @@ In **Stock → Suppliers**, add your supplier, then create and approve an order 
 
 ## Run on Android
 
-The `android/` folder builds Eromart POS for phones and tablets with Android 8 or newer. The app contains the register, so it opens and bills without a network or the Node server. Printing uses Android's print dialog, exports and backups go to **Downloads/Eromart**, and **Settings → Backup and restore** can write a daily backup to a folder you choose.
+The `android/` folder builds Eromart POS for phones and tablets with Android 8 or newer. The app contains the register, so it opens and bills without a network or the Node server. Configured 58/80 mm Bluetooth ESC/POS printers receive receipts directly; A4 documents and receipts without a saved Bluetooth printer use Android's print dialog. Exports and backups go to **Downloads/Eromart**, and **Settings → Backup and restore** can write a daily backup to a folder you choose.
 
-Bills stay in the app on that device. Uninstalling the app or clearing its storage deletes them, so turn on automatic backup. See [Android build and release](docs/android.md).
+Bills stay in the app on that device. Uninstalling the app or clearing its storage deletes them, so turn on automatic backup. See [Android build and release](docs/android.md) and [preserving printer setup during app updates](docs/printer-updates.md). The imported printer implementation still needs physical verification of long receipts on the MPT-II 58 mm model; automated checks do not prove complete paper output.
 
 ## Restaurant, bakery and customer ordering
 
