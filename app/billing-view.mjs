@@ -558,7 +558,7 @@ export function mountBilling(host, ctx) {
           return payBillingOrder(next, o.id, {
           method: paymentMethod,
           creditCustomerId: added?.id ?? (quick ? data.get("creditCustomer") : undefined),
-          allowCreditOverLimit: quick,
+          allowCreditOverLimit: false,
           paymentAmounts: quick ? Object.fromEntries([...tenders, "Credit"].map(name => [name, data.get("payment-" + name)])) : undefined,
           received: data.get("received"),
           split: {
@@ -677,10 +677,13 @@ export function mountBilling(host, ctx) {
       return;
     }
     const customer = state().customers.find(row => row.id === account.value);
-    const approved = Boolean((newCustomer?dialog.querySelector('[name=creditNewName]').value.trim():customer) && creditAmount>0);
+    const available=customer?.limit==null?null:Math.max(0,customer.limit-customerDue(state(),customer.id));
+    const withinLimit=available===null||creditAmount<=available;
+    const approved = Boolean((newCustomer?dialog.querySelector('[name=creditNewName]').value.trim():customer) && creditAmount>0 && withinLimit);
     $("credit-summary").textContent = newCustomer ? "The new customer will be saved with this bill."
       : !customer ? "Choose a customer or add a new one."
-      : "Credit will be added to this customer account.";
+      : available===null ? "Credit limit: Not set"
+      : "Available credit "+M(available)+(withinLimit?"":" · Reduce the credit amount to continue.");
     enablePayment(validAmount && approved);
   }
   function paymentFields() {

@@ -1485,6 +1485,7 @@ function navigate(destination,{history=false,returnFromHistory=false}={}) {
   if(destination==='Receipts')receiptWorkspace.setHistory(history);
   page=destination;
   render();
+  if(quickBill&&destination==='Overview')window.scrollTo({top:0,left:0,behavior:'instant'});
 }
 function openModal(title, body) {
   modal.classList.remove('qb-module-sheet');

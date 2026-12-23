@@ -1,6 +1,5 @@
 const classic=new URL(location.href).searchParams.get('workspace')==='classic';
 import {watchPhoneFields} from './phone-fields.mjs';
-import {initQuickbillTheme} from './quickbill-theme.mjs';
 let mobileStyles;
 
 function stylesheet(href) {
@@ -40,14 +39,22 @@ async function openRegister(quickBill) {
 
 if(classic)await openRegister();
 else {
-  initQuickbillTheme();
+  document.documentElement.style.colorScheme='light';
+  try{localStorage.removeItem('eromart.quickbill.theme');}catch{}
   watchPhoneFields(document.body);
   const authStyles=await stylesheet('/quick-bill.css');
   mobileStyles=await stylesheet('/quickbill-mobile.css');
-  await stylesheet('/quickbill-dark.css');
   const {quickBillLogin}=await import('./quick-bill-app.mjs');
   await quickBillLogin(async context=>{
     await openRegister(context);
     authStyles.remove();
+    history.scrollRestoration='manual';
+    const resetScroll=()=>{
+      document.activeElement?.blur();
+      window.scrollTo({top:0,left:0,behavior:'instant'});
+      for(const element of document.querySelectorAll('#app,.workspace,#main'))element.scrollTop=0;
+    };
+    resetScroll();
+    await new Promise(resolve=>requestAnimationFrame(()=>{resetScroll();requestAnimationFrame(()=>{resetScroll();resolve();});}));
   });
 }

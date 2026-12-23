@@ -1,4 +1,8 @@
+import {watchPhoneFields} from './phone-fields.mjs';
 export const workspaceTheme=String.raw`
+.qb-phone-field{position:relative;display:block;width:100%;min-width:0}
+.qb-phone-field>input{padding-left:55px!important;width:100%}
+.qb-phone-prefix{position:absolute;left:13px;top:50%;transform:translateY(-50%);z-index:1;color:#53647a;font:600 14px/1 system-ui,sans-serif;pointer-events:none;border-right:1px solid #cbd3df;padding-right:8px}
 :host([data-quickbill-mobile]){font-family:Inter,system-ui,sans-serif;color:#202124;--ink:#202124;--muted:#62656b;--navy:#18365f;--brand:#18365f;--bg:#fff;--paper:#fff;--soft:#f1f1f0;--side:#f5f5f4;--line:#e5e5e5}
 .qb-mobile-screen{font-family:Inter,system-ui,sans-serif;color:#202124;min-width:0;font-size:var(--qb-font-body,13px)}
 .qb-mobile-screen :is(button,input,select,textarea){font-family:inherit}
@@ -260,6 +264,7 @@ export function polishWorkspace(host,kind){
  if(!host)return ()=>{};
  host.dataset.quickbillMobile='';
  const root=host.shadowRoot||host;
+ const stopPhoneFields=host.shadowRoot&&kind!=='billing'?watchPhoneFields(root):()=>{};
  const css=document.createElement('style');css.textContent=workspaceTheme;root.append(css);
  function enhance(){
   if(!css.isConnected)root.append(css);
@@ -310,5 +315,5 @@ export function polishWorkspace(host,kind){
  }
  enhance();
  const observer=new MutationObserver(enhance);observer.observe(root,{childList:true,subtree:true});
- return ()=>observer.disconnect();
+ return ()=>{observer.disconnect();stopPhoneFields();};
 }

@@ -205,6 +205,40 @@ test('the sample shop opens with completed sales',()=>{
   assert.equal(state.receipts.length,18);
   assert.equal(state.orders.length,0);
   assert.equal(product.stock,5);
+  assert.ok(state.customers.every(customer=>customer.limit===null));
+});
+
+test('unset credit is unlimited while a saved limit includes the outstanding balance',()=>{
+  const state=registerWithProduct();
+  const customer=saveCustomer(state,{name:'Shopper',phone:'9876500490',limit:null});
+  const charge=(cash,credit)=>{
+    const order=newBillingOrder(state);
+    addBillingItem(state,order.id,product.id);
+    return ()=>payBillingOrder(state,order.id,{creditCustomerId:customer.id,paymentAmounts:{Cash:cash,Credit:credit},expectedTotal:3500});
+  };
+  charge('','35')();
+  assert.equal(customerDirectory(state)[0].outstanding,3500);
+  saveCustomer(state,{name:customer.name,phone:customer.phone,limit:5000},customer.id);
+  const rejected=charge('19.99','15.01');
+  assert.throws(rejected,/available credit/);
+  assert.equal(state.receipts.length,1);
+  charge('20','15')();
+  assert.equal(customerDirectory(state)[0].outstanding,5000);
+});
+
+test('legacy sample defaults become unset without changing saved customer limits',()=>{
+  const state=createSampleRegister([product]);
+  delete state.sampleCreditDefaultsVersion;
+  state.customers[0].limit=0;
+  state.customers[1].limit=25000;
+  const custom=saveCustomer(state,{name:'Custom shopper',phone:'9876500491',limit:0});
+  expandSampleCatalog(state,[]);
+  assert.equal(state.customers[0].limit,null);
+  assert.equal(state.customers[1].limit,25000);
+  assert.equal(custom.limit,0);
+  state.customers[0].limit=0;
+  expandSampleCatalog(state,[]);
+  assert.equal(state.customers[0].limit,0);
 });
 
 test('retail samples extend only the demo shop without duplicating or replacing products',()=>{
