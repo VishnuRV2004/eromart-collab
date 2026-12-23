@@ -114,3 +114,11 @@ test('every page that fills the printout says which paper it is for',async()=>{
     }
   }
 });
+
+test('unpaid bills print from a loaded page, the only kind of frame Android can reach',async()=>{
+  const source=await readFile(new URL('./app/app.mjs',import.meta.url),'utf8');
+  const body=source.slice(source.indexOf('function printUnpaidBilling'),source.indexOf('function viewReceipt'));
+  assert.match(body,/frame\.srcdoc=/);
+  assert.match(body,/frame\.onload=/);
+  assert.doesNotMatch(body,/doc\.write/);
+});
