@@ -1543,15 +1543,16 @@ function printUnpaidBilling(content, estimate=false) {
   const frame=document.createElement('iframe');
   frame.dataset.billingPrint='true';frame.title=estimate?'Order estimate':'Unpaid customer bill';
   frame.style.cssText='position:fixed;left:-100000px;top:0;width:800px;height:900px;border:0';
-  document.body.append(frame);
-  const doc=frame.contentDocument;
   const configured=state.receiptSettings?.paper??'80 mm',paper=configured.includes('58')?'58mm':configured==='A4'?'A4':'80mm';
-  doc.open();doc.write('<!doctype html><html><head><meta charset="utf-8"><title>Unpaid bill</title><style>@page{size:'+(paper==='A4'?'A4':'auto')+';margin:4mm}body{max-width:'+(paper==='A4'?'none':paper==='58mm'?'50mm':'72mm')+';margin:0;font:12px/1.45 Segoe UI,Arial,sans-serif;color:#18263b}h2{font-size:18px;margin:0}.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.stack{display:grid;gap:7px}.divider{border-top:1px solid #e2e6ed;margin:12px 0}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:7px 2px;text-align:left;border-bottom:1px solid #e2e6ed}td:last-child,th:last-child{text-align:right}.total{font-size:15px;font-weight:bold}.paystatus{font-weight:bold}small{font-size:11px}*{overflow-wrap:anywhere}button{display:none}</style></head><body>'+content+'</body></html>');doc.close();
-  doc.title=estimate?'Order estimate':'Unpaid bill';
+  // Android's print support only reaches a frame that loads a page, not one filled in with document.write.
+  frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><title>'+(estimate?'Order estimate':'Unpaid bill')+'</title><style>@page{size:'+(paper==='A4'?'A4':'auto')+';margin:4mm}body{max-width:'+(paper==='A4'?'none':paper==='58mm'?'50mm':'72mm')+';margin:0;font:12px/1.45 Segoe UI,Arial,sans-serif;color:#18263b}h2{font-size:18px;margin:0}.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.stack{display:grid;gap:7px}.divider{border-top:1px solid #e2e6ed;margin:12px 0}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:7px 2px;text-align:left;border-bottom:1px solid #e2e6ed}td:last-child,th:last-child{text-align:right}.total{font-size:15px;font-weight:bold}.paystatus{font-weight:bold}small{font-size:11px}*{overflow-wrap:anywhere}button{display:none}</style></head><body>'+content+'</body></html>';
   const billingRoot=document.querySelector('#billing-workspace')?.shadowRoot;
   const restore=document.activeElement?.shadowRoot?.activeElement??billingRoot?.querySelector('[data-billing="payment"]')??document.activeElement;
-  frame.contentWindow.addEventListener('afterprint',()=>{frame.remove();restore?.isConnected&&restore.focus({preventScroll:true});},{once:true});
-  frame.contentWindow.focus();frame.contentWindow.print();
+  frame.onload=()=>{
+    frame.contentWindow.addEventListener('afterprint',()=>{frame.remove();restore?.isConnected&&restore.focus({preventScroll:true});},{once:true});
+    frame.contentWindow.focus();frame.contentWindow.print();
+  };
+  document.body.append(frame);
 }
 function viewReceipt(receipt,isCopy=true) {receiptWorkspace.showReceipt(receipt,isCopy);}
 
