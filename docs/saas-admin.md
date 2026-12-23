@@ -45,3 +45,8 @@ Tenant details list the owner and additional users. **Add user** creates another
 All these users have the tenant's application access, sharing its register, subscription and module assignment. Tenant holds, expiry and module rules apply to every user. A user changing their password revokes their own sessions. Local cashier PINs remain separate from cloud user accounts. Concurrent register updates retain the existing version conflict checks.
 
 **Fill sample data** in the tenant, new-user, plan and renewal forms supplies editable examples. It does not save anything until the admin submits the form. Sample payment references begin with DEMO and do not represent actual payments.
+
+
+### Workspace appearance
+
+The SaaS workspace uses the Eromart logo's navy and red accents, a white main canvas, bordered cards with subtle shadows, and a light grey sidebar. The sidebar control collapses to an icon rail on desktop and a compact header on mobile; its preference is saved on the current device. Icon buttons retain accessible names and tooltips. Recent activity sits directly below renewals on wide displays, with a compact platform snapshot alongside.

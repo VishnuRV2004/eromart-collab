@@ -16,8 +16,8 @@
 
 /* SaaS sign-in follows the light Eromart workspace palette. */
 .saas-login .qb-auth-story{background:#f4f5f1;color:#172234;border-right:1px solid #dce1e5}
-.saas-login .qb-auth-story:before{border-color:#24765c12;box-shadow:0 0 0 90px #24765c03,0 0 0 180px #24765c03}
-.saas-login .qb-auth-copy h1{color:#172234}.saas-login .qb-auth-copy h1 em{color:#24765c}
+.saas-login .qb-auth-story:before{border-color:#122c5912;box-shadow:0 0 0 90px #122c5903,0 0 0 180px #122c5903}
+.saas-login .qb-auth-copy h1{color:#172234}.saas-login .qb-auth-copy h1 em{color:#e81020}
 .saas-login :is(.qb-auth-story-top>span,.qb-auth-copy>.qb-eyebrow,.qb-auth-copy>p,.qb-auth-points>span,.qb-auth-bottom){color:#627085}
-.saas-login .qb-mini-time{background:#edf5ef;color:#24765c;border-color:#d3e5d9}.saas-login .qb-mini-time svg{color:#99631e}
-.saas-login .qb-btn.primary{background:#24765c;border-color:#24765c}.saas-login .qb-auth-copy>.qb-eyebrow i{background:#d39a47;box-shadow:0 0 0 5px #d39a471a}
+.saas-login .qb-mini-time{background:#eceff5;color:#122c59;border-color:#dce1e8}.saas-login .qb-mini-time svg{color:#e81020}
+.saas-login .qb-btn.primary{background:#122c59;border-color:#122c59}.saas-login .qb-auth-copy>.qb-eyebrow i{background:#e81020;box-shadow:0 0 0 5px #e810201a}
