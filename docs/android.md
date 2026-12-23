@@ -92,8 +92,13 @@ This is a debug test build with application ID `com.eromart.pos.debug`, separate
 from the release register. Its data starts separately from the computer's
 browser data. Use **Settings → Backup and restore** to transfer a register.
 GitHub runners generate a debug signing key for each fresh build environment;
-future test APKs may require reinstalling, so keep a backup before updating.
-Use the permanently signed app above for updates that retain the same identity.
+another runner's test APK may therefore be incompatible with the installed test app.
+If printer setup must be retained, do not uninstall or clear data to get around that
+mismatch: register backups exclude the saved printer. Identify the installed APK
+and have the developer sign a compatible update using its original key. Permanently
+signed releases support later updates within their own application ID and certificate;
+switching from the debug app to the release app is a separate data migration.
+See [printer update compatibility](printer-updates.md).
 
 ### Build on your computer
 
