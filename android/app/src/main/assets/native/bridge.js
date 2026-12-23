@@ -138,6 +138,7 @@
   const roots = () => [document, ...[...document.querySelectorAll('main *')].map(node => node.shadowRoot).filter(Boolean)];
   window.eromartAndroid = {
     version: native.version(),
+    accountServer: native.accountServer(),
     backupFolder: async () => folder(native.backupFolderName()),
     forgetBackupFolder: async () => native.forgetBackupFolder(),
     folderPicked: name => folderPicked?.(name),

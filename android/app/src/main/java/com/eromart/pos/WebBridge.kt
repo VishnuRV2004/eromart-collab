@@ -21,6 +21,7 @@ class WebBridge(
     }
 
     @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
+    @JavascriptInterface fun accountServer(): String = BuildConfig.QUICKBILL_ACCOUNT_SERVER
     @JavascriptInterface fun styles(): String = styles
 
     @JavascriptInterface fun print(title: String) = host.print(title)

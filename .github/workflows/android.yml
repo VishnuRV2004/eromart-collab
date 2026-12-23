@@ -59,6 +59,8 @@ jobs:
 
       - name: Build and lint the installable debug APK
         working-directory: android
+        env:
+          QUICKBILL_ACCOUNT_SERVER: ${{ vars.QUICKBILL_ACCOUNT_SERVER }}
         run: bash gradlew --no-daemon :app:assembleDebug :app:lintDebug
 
       - name: Verify bundled modules and APK signature

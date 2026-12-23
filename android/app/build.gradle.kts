@@ -13,6 +13,9 @@ val requestedVersionCode = providers.gradleProperty("eromartVersionCode").orElse
 val apkVersionCode = requestedVersionCode.toIntOrNull()
     ?: error("eromartVersionCode must be an integer.")
 require(apkVersionCode in 1..2_100_000_000) { "eromartVersionCode is outside Android's supported range." }
+val accountServer = providers.gradleProperty("quickbillAccountServer").orElse(providers.environmentVariable("QUICKBILL_ACCOUNT_SERVER")).orElse("").get()
+require(accountServer.isEmpty() || Regex("^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$").matches(accountServer)) { "quickbillAccountServer must be an HTTPS origin." }
+
 val apkVersionName = providers.gradleProperty("eromartVersionName").orElse("1.0.0").get()
 
 // The register's web files live in /app at the repo root and are copied in at build time,
@@ -51,6 +54,7 @@ android {
         targetSdk = 36
         versionCode = apkVersionCode
         versionName = apkVersionName
+        buildConfigField("String", "QUICKBILL_ACCOUNT_SERVER", "\"$accountServer\"")
     }
 
     signingConfigs {

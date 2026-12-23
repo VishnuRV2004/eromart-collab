@@ -37,7 +37,9 @@ async function openRegister(quickBill) {
   }
 }
 
-if(classic)await openRegister();
+let classicAllowed=classic;
+if(classic){try{const config=await fetch('/api/saas/config',{cache:'no-store'}).then(response=>response.json());classicAllowed=!config.enabled&&!window.eromartAndroid?.accountServer;}catch{try{classicAllowed=!JSON.parse(localStorage.getItem('quickbill.cloud.config')||'null')?.enabled&&!window.eromartAndroid?.accountServer;}catch{classicAllowed=false;}}}
+if(classicAllowed)await openRegister();
 else {
   document.documentElement.style.colorScheme='light';
   try{localStorage.removeItem('eromart.quickbill.theme');}catch{}
@@ -56,5 +58,5 @@ else {
     };
     resetScroll();
     await new Promise(resolve=>requestAnimationFrame(()=>{resetScroll();requestAnimationFrame(()=>{resetScroll();resolve();});}));
-  });
+  },async client=>{await stylesheet('/saas-admin.css');const {mountSaasAdmin}=await import('./saas-admin.mjs');await mountSaasAdmin(client);authStyles.remove();mobileStyles?.remove();});
 }

@@ -2,6 +2,8 @@
 
 **Quick bill** is the new default entry point: a simplified device account, dashboard, direct billing/payment, separate receipt branding and history, reports, customers, stock, products and settings. **Plus** and **Mart** are listed as coming soon. Open the app and choose **Explore a sample shop**, or create your own device account. See [Quick bill](docs/quick-bill.md) for setup, account scope and validation. The original register and its existing data remain available at `/?workspace=classic`; the following sections describe that full register.
 
+Quickbill's optional **SaaS admin** workspace is available at `/saas` when enabled on a hosted Node server. It manages tenant onboarding, plans/modules, subscription dates, manual renewals, holds, terminations, read-only tenant data access and the audit log. See [SaaS admin setup and deployment limits](docs/saas-admin.md) before configuring a host or Android build.
+
 Eromart POS is a local-first bakery and restaurant register for Windows desktops and laptops. Fresh browser profiles start with a sample INR menu, stock counts for bakery items, and an empty order ledger.
 
 ![Eromart dashboard with synthetic sample sales](docs/dashboard-preview.png)
