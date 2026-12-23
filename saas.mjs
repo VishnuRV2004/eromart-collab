@@ -22,7 +22,7 @@ async function credentials(password){
 async function passwordMatches(value,account){
   const supplied=typeof value==='string'&&value.length<=128?value:'';
   const result=await derive(supplied,account?.salt??'quickbill-unknown-account',64);
-  return Boolean(account)&&timingSafeEqual(result,Buffer.from(account.password,'hex'));
+  return Boolean(account?.password)&&timingSafeEqual(result,Buffer.from(account.password,'hex'));
 }
 async function jsonBody(req,max=65536){
   if(!String(req.headers['content-type']??'').startsWith('application/json'))fail(415,'Send JSON request data.');
@@ -65,9 +65,19 @@ export function createSaas({directory,adminEmail,adminPassword,secureCookies=fal
   const snapshotFile=id=>join(root,'registers',id+'.json');
   const register=async id=>JSON.parse(await readFile(snapshotFile(id),'utf8'));
   const planFor=(data,tenant)=>data.plans.find(plan=>plan.id===tenant.subscription.planId);
+  const identity=(data,email)=>{
+    if(data.admin?.email===email)return {principal:data.admin};
+    for(const tenant of data.tenants){
+      if(tenant.email===email)return {principal:tenant,tenant};
+      const user=tenant.users?.find(row=>row.email===email);if(user)return {principal:user,tenant};
+    }
+    return {};
+  };
+  const accountView=(principal,tenant)=>({id:tenant?.id??principal.id,email:principal.email,name:principal.name,...(tenant?{business:tenant.business,userId:principal.id}:{})});
+  const tenantSessions=(row,id)=>row.accountId===id||row.tenantId===id;
   const publicTenant=(data,tenant)=>{
     const {id,name,business,email,phone,notes,status,subscription,moduleOverride,version,createdAt,lastSeen,lastSync,summary}=tenant;
-    return {id,name,business,email,phone,notes,status,subscription,moduleOverride,version,createdAt,lastSeen,lastSync,summary,access:entitlement(tenant,planFor(data,tenant),clock()),devices:tenant.devices??[],payments:(tenant.payments??[]).map(({requestHash,...payment})=>payment)};
+    return {id,name,business,email,phone,notes,status,subscription,moduleOverride,version,createdAt,lastSeen,lastSync,summary,users:(tenant.users??[]).map(({id,name,email,createdAt,lastSeen,activation})=>({id,name,email,createdAt,lastSeen,status:activation?'pending':'active'})),access:entitlement(tenant,planFor(data,tenant),clock()),devices:tenant.devices??[],payments:(tenant.payments??[]).map(({requestHash,...payment})=>payment)};
   };
   async function lease(data,tenant,deviceId){
     const claims={...entitlement(tenant,planFor(data,tenant),clock()),deviceId};
@@ -81,17 +91,18 @@ export function createSaas({directory,adminEmail,adminPassword,secureCookies=fal
   };
   function actor(data,req,role){
     const token=tokenFrom(req),session=token&&data.sessions.find(row=>row.token===hash(token)&&row.expiresAt>clock());
-    const account=session?.role==='admin'?data.admin:data.tenants.find(row=>row.id===session?.accountId);
-    if(!session||!account||session.authVersion!==account.authVersion)fail(401,'Sign in to your Quickbill account.');
+    const account=session?.role==='admin'?data.admin:data.tenants.find(row=>row.id===(session?.tenantId??session?.accountId));
+    const principal=session?.tenantId?account?.users?.find(row=>row.id===session.accountId):account;
+    if(!session||!account||!principal||session.authVersion!==principal.authVersion)fail(401,'Sign in to your Quickbill account.');
     if(role&&session.role!==role)fail(403,'This action requires a SaaS administrator.');
-    return {account,session};
+    return {account,principal,session};
   }
   function cookie(res,token,expiresAt){res.setHeader('Set-Cookie','quickbill_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+Math.max(0,Math.floor((expiresAt-clock())/1000))+(secureCookies?'; Secure':''));}
-  function session(data,account,role,res,remember){
+  function session(data,account,role,res,remember,tenant){
     const token=randomBytes(32).toString('hex'),expiresAt=clock()+(role==='admin'?8*3600000:remember?30*day:day);
     data.sessions=data.sessions.filter(row=>row.expiresAt>clock());
     const previous=data.sessions.filter(row=>row.accountId===account.id);if(previous.length>=20)data.sessions=data.sessions.filter(row=>row!==previous[0]);
-    data.sessions.push({token:hash(token),accountId:account.id,role,authVersion:account.authVersion,expiresAt});cookie(res,token,expiresAt);
+    data.sessions.push({token:hash(token),accountId:account.id,...(tenant&&tenant.id!==account.id?{tenantId:tenant.id}:{}),role,authVersion:account.authVersion,expiresAt});cookie(res,token,expiresAt);
     return {token,role,expiresAt};
   }
   function throttle(req,input){
@@ -104,11 +115,19 @@ export function createSaas({directory,adminEmail,adminPassword,secureCookies=fal
   function target(data,id){if(!uuid(id))fail(404,'Tenant not found.');const tenant=data.tenants.find(row=>row.id===id);if(!tenant)fail(404,'Tenant not found.');return tenant;}
   function available(data,id){const plan=data.plans.find(row=>row.id===id&&row.status==='active');if(!plan)fail(400,'Choose an active plan.');return plan;}
   async function newTenant(data,fields,plan,subscription){
-    if(data.tenants.some(row=>row.email===fields.email)||data.admin?.email===fields.email)fail(409,'This email already has an account.');
+    if(identity(data,fields.email).principal)fail(409,'This email already has an account.');
     const tenant={...fields,id:randomUUID(),status:'active',authVersion:1,version:1,createdAt:iso(clock()),subscription,moduleOverride:null,payments:[],devices:[]};
     const state=cleanRegister(createQuickRegister(fields.business));await atomic(snapshotFile(tenant.id),{version:0,state,at:iso(clock())});data.tenants.push(tenant);return tenant;
   }
   const activation=tenant=>{const code=randomBytes(24).toString('hex');tenant.activation={hash:hash(code),expiresAt:clock()+2*day};return code;};
+  function userFields(data,input,ownerEmail){
+    const fields={name:text(input.name,80,'the additional user name'),email:validEmail(input.email)};
+    if(fields.email===ownerEmail||identity(data,fields.email).principal)fail(409,'This email already has an account.');return fields;
+  }
+  function addUser(tenant,fields){
+    const user={...fields,id:randomUUID(),authVersion:1,createdAt:iso(clock())},code=activation(user);
+    (tenant.users??=[]).push(user);return {id:user.id,name:user.name,email:user.email,activationCode:code,activationExpiresAt:iso(user.activation.expiresAt)};
+  }
   function touchDevice(tenant,id,platform){tenant.lastSeen=iso(clock());const device=tenant.devices.find(row=>row.id===id);if(device){device.platform=text(platform??device.platform,60,'the device platform');device.lastSeen=tenant.lastSeen;}else if(tenant.devices.length<100)tenant.devices.push({id,platform:text(platform??'Web',60,'the device platform'),lastSeen:tenant.lastSeen});}
   async function handle(req,res,path){
     if(!path.startsWith('/api/saas/'))return false;
@@ -127,36 +146,36 @@ export function createSaas({directory,adminEmail,adminPassword,secureCookies=fal
         if(['/api/saas/login','/api/saas/signup','/api/saas/activate'].includes(path)&&req.method==='POST'){
           throttle(req,input);const email=validEmail(input.email);
           if(path.endsWith('/login')){
-            const account=data.admin?.email===email?data.admin:data.tenants.find(row=>row.email===email&&row.password&&!row.activation);
-            if(!await passwordMatches(input.password,account))fail(401,'Email or password is incorrect.');
-            const role=account===data.admin?'admin':'tenant';if(role==='tenant'&&!uuid(input.deviceId))fail(400,'Use a valid device identifier.');if(role==='tenant')touchDevice(account,input.deviceId,input.platform);output={...session(data,account,role,res,input.remember),account:role==='admin'?{id:account.id,email:account.email,name:account.name}:{id:account.id,email:account.email,name:account.name,business:account.business},...(role==='tenant'?{tenant:publicTenant(data,account),lease:await lease(data,account,input.deviceId)}:{})};
-            audit(data,account,'account.login',account.id);changed=true;
+            const found=identity(data,email),account=found.principal;
+            if(!await passwordMatches(input.password,account)||account?.activation)fail(401,'Email or password is incorrect.');
+            const role=account===data.admin?'admin':'tenant';if(role==='tenant'&&!uuid(input.deviceId))fail(400,'Use a valid device identifier.');if(role==='tenant'){touchDevice(found.tenant,input.deviceId,input.platform);account.lastSeen=iso(clock());}output={...session(data,account,role,res,input.remember,found.tenant),account:accountView(account,found.tenant),...(role==='tenant'?{tenant:publicTenant(data,found.tenant),lease:await lease(data,found.tenant,input.deviceId)}:{})};
+            audit(data,account,'account.login',found.tenant?.id??account.id);changed=true;
           }else if(path.endsWith('/signup')){
             if(!uuid(input.deviceId))fail(400,'Use a valid device identifier.');
             const fields=tenantFields(input),plan=available(data,input.planId??'quick-bill');if(!plan.signup||!plan.trialDays)fail(403,'This plan requires activation by your administrator.');
             const secret=await credentials(input.password),tenant=await newTenant(data,fields,plan,{planId:plan.id,startAt:iso(clock()),endAt:iso(clock()+plan.trialDays*day),kind:'trial'});
             Object.assign(tenant,secret);touchDevice(tenant,input.deviceId,input.platform);audit(data,tenant,'tenant.signup',tenant.id);
-            output={...session(data,tenant,'tenant',res,true),account:{id:tenant.id,email,name:tenant.name,business:tenant.business},tenant:publicTenant(data,tenant),lease:await lease(data,tenant,input.deviceId)};changed=true;
+            output={...session(data,tenant,'tenant',res,true),account:accountView(tenant,tenant),tenant:publicTenant(data,tenant),lease:await lease(data,tenant,input.deviceId)};changed=true;
           }else{
             if(!uuid(input.deviceId))fail(400,'Use a valid device identifier.');
-            const tenant=data.tenants.find(row=>row.email===email);
-            if(!tenant?.activation||tenant.activation.expiresAt<=clock()||typeof input.code!=='string'||!timingSafeEqual(Buffer.from(tenant.activation.hash,'hex'),Buffer.from(hash(input.code),'hex')))fail(401,'The activation details are incorrect or expired. Ask your administrator for a new code.');
-            const secret=await credentials(input.password);Object.assign(tenant,secret);delete tenant.activation;tenant.authVersion++;touchDevice(tenant,input.deviceId,input.platform);audit(data,tenant,'account.activated',tenant.id);
-            output={...session(data,tenant,'tenant',res,true),account:{id:tenant.id,email,name:tenant.name,business:tenant.business},tenant:publicTenant(data,tenant),lease:await lease(data,tenant,input.deviceId)};changed=true;
+            const {principal,tenant}=identity(data,email);
+            if(!tenant||!principal?.activation||principal.activation.expiresAt<=clock()||typeof input.code!=='string'||!timingSafeEqual(Buffer.from(principal.activation.hash,'hex'),Buffer.from(hash(input.code),'hex')))fail(401,'The activation details are incorrect or expired. Ask your administrator for a new code.');
+            const secret=await credentials(input.password);Object.assign(principal,secret);delete principal.activation;principal.authVersion++;principal.lastSeen=iso(clock());touchDevice(tenant,input.deviceId,input.platform);audit(data,principal,'account.activated',tenant.id);
+            output={...session(data,principal,'tenant',res,true,tenant),account:accountView(principal,tenant),tenant:publicTenant(data,tenant),lease:await lease(data,tenant,input.deviceId)};changed=true;
           }
         }else if(path==='/api/saas/logout'&&req.method==='POST'){
           const token=tokenFrom(req);data.sessions=data.sessions.filter(row=>row.token!==hash(token??''));cookie(res,'',clock());changed=true;output={signedOut:true};
         }else if(path==='/api/saas/me'&&req.method==='POST'){
-          const {account,session:active}=actor(data,req);
+          const {account,principal,session:active}=actor(data,req);
           if(active.role==='admin')return {role:'admin',account:{id:account.id,email:account.email,name:account.name}};
           if(req.headers['x-quickbill-tenant']&&req.headers['x-quickbill-tenant']!==account.id)fail(409,'The signed-in account changed in another tab. Sign in again before syncing this shop.');
           if(!uuid(input.deviceId))fail(400,'Use a valid device identifier.');
           if(!account.lastSeen||clock()-Date.parse(account.lastSeen)>60000){account.lastSeen=iso(clock());const device=account.devices.find(row=>row.id===input.deviceId);if(device)device.lastSeen=account.lastSeen;else if(account.devices.length<100)account.devices.push({id:input.deviceId,platform:text(input.platform??'Web',60,'the device platform'),lastSeen:account.lastSeen});changed=true;}
-          output={role:'tenant',account:{id:account.id,email:account.email,name:account.name,business:account.business},tenant:publicTenant(data,account),lease:await lease(data,account,input.deviceId)};
+          output={role:'tenant',account:accountView(principal,account),tenant:publicTenant(data,account),lease:await lease(data,account,input.deviceId)};
         }else if(path==='/api/saas/password'&&req.method==='POST'){
-          const {account,session:active}=actor(data,req);throttle(req,{email:account.email});
-          if(!await passwordMatches(input.currentPassword,account))fail(401,'Your current password is incorrect.');
-          Object.assign(account,await credentials(input.password));account.authVersion++;data.sessions=data.sessions.filter(row=>row.accountId!==account.id);audit(data,account,'account.password-changed',account.id);output=session(data,account,active.role,res,false);changed=true;
+          const {account,principal,session:active}=actor(data,req);throttle(req,{email:principal.email});
+          if(!await passwordMatches(input.currentPassword,principal))fail(401,'Your current password is incorrect.');
+          Object.assign(principal,await credentials(input.password));principal.authVersion++;data.sessions=data.sessions.filter(row=>row.accountId!==principal.id);audit(data,principal,'account.password-changed',account.id);output=session(data,principal,active.role,res,false,active.role==='tenant'?account:undefined);changed=true;
         }else if(path==='/api/saas/register'&&['GET','POST'].includes(req.method)){
           const {account:tenant,session:active}=actor(data,req);if(active.role!=='tenant')fail(403,'Use a tenant account to access a register.');
           if(req.headers['x-quickbill-tenant']&&req.headers['x-quickbill-tenant']!==tenant.id)fail(409,'The signed-in account changed in another tab. Sign in again before syncing this shop.');
@@ -181,10 +200,12 @@ export function createSaas({directory,adminEmail,adminPassword,secureCookies=fal
             audit(data,admin,existing?'plan.updated':'plan.created',fields.id,why);changed=true;output={plan:publicPlan(data.plans.find(row=>row.id===fields.id))};
           }else if(path==='/api/saas/admin/tenants'&&req.method==='POST'){
             const fields=tenantFields(input),plan=available(data,input.planId),period=subscriptionPeriod(input.startDate,input.endDate);
-            const tenant=await newTenant(data,fields,plan,{planId:plan.id,...period,kind:'paid'});const code=activation(tenant);
-            audit(data,admin,'tenant.created',tenant.id,reason(input));changed=true;output={tenant:publicTenant(data,tenant),activationCode:code,activationExpiresAt:iso(tenant.activation.expiresAt)};
+            const why=reason(input),extra=input.additionalUser?userFields(data,input.additionalUser,fields.email):null;
+            const tenant=await newTenant(data,fields,plan,{planId:plan.id,...period,kind:'paid'});const code=activation(tenant),additionalUser=extra?addUser(tenant,extra):undefined;
+            if(additionalUser)audit(data,admin,'tenant.user-created',tenant.id,why,{userId:additionalUser.id,userEmail:additionalUser.email});
+            audit(data,admin,'tenant.created',tenant.id,why);changed=true;output={tenant:publicTenant(data,tenant),additionalUser,activationCode:code,activationExpiresAt:iso(tenant.activation.expiresAt)};
           }else{
-            const match=path.match(/^\/api\/saas\/admin\/tenants\/([0-9a-f-]+)\/(profile|subscription|modules|status|renew|activation|access)$/);
+            const match=path.match(/^\/api\/saas\/admin\/tenants\/([0-9a-f-]+)\/(profile|subscription|modules|status|renew|activation|access|users)$/);
             if(!match||req.method!=='POST')fail(404,'SaaS action not found.');
             const tenant=target(data,match[1]),action=match[2],why=reason(input);
             if(action==='access'){
@@ -198,15 +219,24 @@ export function createSaas({directory,adminEmail,adminPassword,secureCookies=fal
             }
             version(tenant,input);
             if(action==='profile'){
-              const fields=tenantFields(input);if(data.admin?.email===fields.email||data.tenants.some(row=>row.id!==tenant.id&&row.email===fields.email))fail(409,'This email already has an account.');
-              if(fields.email!==tenant.email){tenant.authVersion++;data.sessions=data.sessions.filter(row=>row.accountId!==tenant.id);}
+              const fields=tenantFields(input);if(fields.email!==tenant.email&&identity(data,fields.email).principal)fail(409,'This email already has an account.');
+              if(fields.email!==tenant.email){tenant.authVersion++;data.sessions=data.sessions.filter(row=>!tenantSessions(row,tenant.id));}
               Object.assign(tenant,fields);
+            }else if(action==='users'){
+              if(input.userId){
+                const user=tenant.users?.find(row=>row.id===input.userId);if(!user)fail(404,'User not found for this tenant.');
+                const code=activation(user);user.authVersion++;data.sessions=data.sessions.filter(row=>row.accountId!==user.id);
+                output={additionalUser:{id:user.id,name:user.name,email:user.email,activationCode:code,activationExpiresAt:iso(user.activation.expiresAt)}};
+              }else{
+                if((tenant.users?.length??0)>=25)fail(400,'This tenant already has 25 additional users.');
+                output={additionalUser:addUser(tenant,userFields(data,input,tenant.email))};
+              }
             }else if(action==='subscription'){
               const plan=available(data,input.planId);tenant.subscription={planId:plan.id,...subscriptionPeriod(input.startDate,input.endDate),kind:input.kind==='trial'?'trial':'paid'};if(input.resetModules)tenant.moduleOverride=null;
             }else if(action==='modules')tenant.moduleOverride=input.inherit?null:modules(input.modules);
             else if(action==='status'){if(!['active','hold','terminated'].includes(input.status))fail(400,'Choose a valid tenant state.');tenant.status=input.status;}
             else if(action==='activation'){
-              const code=activation(tenant);tenant.authVersion++;data.sessions=data.sessions.filter(row=>row.accountId!==tenant.id);output={activationCode:code,activationExpiresAt:iso(tenant.activation.expiresAt)};
+              const code=activation(tenant);tenant.authVersion++;data.sessions=data.sessions.filter(row=>!tenantSessions(row,tenant.id));output={activationCode:code,activationExpiresAt:iso(tenant.activation.expiresAt)};
             }else if(action==='renew'){
               const plan=available(data,input.planId),days=integer(input.days,1,3660,'renewal days'),amount=integer(input.amount,0,100000000,'the payment amount in paise');
               if(!['Bank transfer','UPI','Cash','Complimentary'].includes(input.method))fail(400,'Choose a manual payment method.');
@@ -217,7 +247,7 @@ export function createSaas({directory,adminEmail,adminPassword,secureCookies=fal
               tenant.payments.push(payment);tenant.subscription={planId:plan.id,startAt:clock()<Date.parse(tenant.subscription.endAt)?tenant.subscription.startAt:payment.startAt,endAt:payment.endAt,kind:'paid'};
               if(input.resume&&tenant.status==='hold')tenant.status='active';output={payment};
             }
-            tenant.version++;audit(data,admin,'tenant.'+action,tenant.id,why);changed=true;output={...output,tenant:publicTenant(data,tenant)};
+            tenant.version++;audit(data,admin,action==='users'?(input.userId?'tenant.user-activation':'tenant.user-created'):'tenant.'+action,tenant.id,why,action==='users'?{userId:output.additionalUser.id,userEmail:output.additionalUser.email}:{});changed=true;output={...output,tenant:publicTenant(data,tenant)};
           }
         }else fail(404,'SaaS action not found.');
         if(changed)await atomic(file,data);

@@ -21,6 +21,7 @@ export async function quickBillLogin(loadRegister,loadAdmin) {
   dialog.setAttribute('aria-labelledby','qb-dialog-title');
   document.body.append(dialog);
   const cloud=createSaasClient(),adminOnly=location.pathname==='/saas'||new URL(location.href).searchParams.get('workspace')==='saas';
+  document.body.classList.toggle('saas-login',adminOnly);
   let authMode='signin',busy=false,cloudConfig=cloud.config;
   const events=new AbortController();
 

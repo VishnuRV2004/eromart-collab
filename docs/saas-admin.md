@@ -34,3 +34,14 @@ There is no in-app payment flow. Google Play rules depend on the digital service
 The server follows tenant-context isolation by deriving tenant access from the authenticated session and applying module checks server-side. Review the [OWASP multi-tenant security cheat sheet](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html) when preparing a hosted deployment. The single-process JSON store is a deployment limit, not a multi-replica data layer.
 
 Run `npm test` for the register and SaaS regression suite. Android CI also builds and lints the APK, verifies its bundled web assets and signature, and accepts the optional public account-server build variable.
+
+
+### Additional tenant users
+
+During tenant creation, select **Create an additional user for this tenant** and enter the person's name and a distinct email address. The result displays separate activation codes for the owner and additional user. Each person activates their account from the shared login and sets their own password; no shared password is required.
+
+Tenant details list the owner and additional users. **Add user** creates another login for an existing tenant (up to 25 additional users). **Reset activation** issues a new code and revokes only that user's online sessions. Codes expire after 48 hours. Emails must be unique across the administrator, owners and additional users.
+
+All these users have the tenant's application access, sharing its register, subscription and module assignment. Tenant holds, expiry and module rules apply to every user. A user changing their password revokes their own sessions. Local cashier PINs remain separate from cloud user accounts. Concurrent register updates retain the existing version conflict checks.
+
+**Fill sample data** in the tenant, new-user, plan and renewal forms supplies editable examples. It does not save anything until the admin submits the form. Sample payment references begin with DEMO and do not represent actual payments.

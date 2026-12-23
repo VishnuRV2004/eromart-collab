@@ -104,3 +104,52 @@ test('plans validate their modules, status, prices and dates before any access c
   assert.equal(subscriptionPeriod('2028-02-29','2028-02-29').endAt,'2028-03-01T00:00:00.000Z');assert.throws(()=>subscriptionPeriod('2027-02-29','2027-03-01'));
   assert.throws(()=>assertModuleChange({menu:[],customers:[]},{menu:[],customers:[{id:'1'}]},'Register',[...coreModules,'Register']),/Customers/);
 });
+
+
+test('admin creates owner and additional user with separate activation and shared tenant access',async t=>{
+  const p=await platform(t),deviceId=randomUUID(),other=await p.signup('other@quickbill.test');
+  const fields={business:'Lotus Restaurant',name:'Ravi',email:'ravi@quickbill.test',phone:'+91 90000 12345',notes:'Two users, one business',planId:'quick-bill',startDate:'2020-01-01',endDate:'2029-01-01',reason:'Onboard business and manager',additionalUser:{name:'Kavya',email:'kavya@quickbill.test'}};
+  const created=await p.request('admin/tenants',fields,p.admin.token);assert.equal(created.status,200,JSON.stringify(created.data));
+  let row=created.data.tenant;const extra=created.data.additionalUser;
+  assert.equal((await p.request('login',{email:extra.email,password:tenantPassword,deviceId})).status,401);
+  assert.equal(row.users.length,1);assert.equal(row.users[0].status,'pending');assert.notEqual(extra.activationCode,created.data.activationCode);
+  const activate=async(email,code)=>p.request('activate',{email,code,password:tenantPassword,deviceId});
+  assert.equal((await activate(extra.email,created.data.activationCode)).status,401);
+  const member=await activate(extra.email,extra.activationCode);assert.equal(member.status,200,JSON.stringify(member.data));assert.equal(member.data.account.id,row.id);assert.equal(member.data.account.email,extra.email);assert.equal(member.data.account.userId,extra.id);
+  const owner=await activate(fields.email,created.data.activationCode);assert.equal(owner.status,200);
+  const login=await p.request('login',{email:extra.email,password:tenantPassword,deviceId});assert.equal(login.status,200);assert.equal(login.data.account.id,row.id);assert.equal(login.data.account.email,extra.email);assert.equal(login.data.role,'tenant');
+  assert.equal((await activate(extra.email,extra.activationCode)).status,401);
+  const me=await p.request('me',{deviceId},member.data.token,{'X-Quickbill-Tenant':row.id});assert.equal(me.data.account.email,extra.email);assert.equal(me.data.tenant.id,row.id);
+  assert.equal((await p.request('admin/overview',undefined,member.data.token)).status,403);
+  assert.equal((await p.request('register',undefined,member.data.token,{'X-Quickbill-Tenant':other.account.id})).status,409);
+  const state=(await p.request('register',undefined,member.data.token)).data.state;state.menu.push({id:'tea',name:'Tea',category:'Drinks',price:2000,active:true});
+  assert.equal((await p.request('register',{version:0,operationId:randomUUID(),page:'Menu',state},member.data.token)).status,200);
+  assert.equal((await p.request('register',undefined,owner.data.token)).data.state.menu[0].name,'Tea');
+  assert.equal((await p.request('register',undefined,other.token)).data.state.menu.length,0);
+  const password=await p.request('password',{currentPassword:tenantPassword,password:'Changed-member-password-2026!'},member.data.token);assert.equal(password.status,200);
+  assert.equal((await p.request('me',{deviceId},member.data.token)).status,401);
+  assert.equal((await p.request('me',{deviceId},owner.data.token)).status,200);
+  row=(await p.request('admin/overview',undefined,p.admin.token)).data.tenants.find(value=>value.id===row.id);
+  const held=await p.request('admin/tenants/'+row.id+'/status',{version:row.version,status:'hold',reason:'Account review'},p.admin.token);assert.equal(held.status,200);row=held.data.tenant;
+  assert.equal((await p.request('me',{deviceId},password.data.token)).data.tenant.access.writable,false);
+  assert.equal((await p.request('register',{version:1,operationId:randomUUID(),page:'Menu',state},password.data.token)).status,403);
+  const reset=await p.request('admin/tenants/'+row.id+'/users',{version:row.version,userId:extra.id,reason:'Manager password recovery'},p.admin.token);assert.equal(reset.status,200);row=reset.data.tenant;
+  assert.equal((await p.request('me',{deviceId},password.data.token)).status,401);
+  assert.equal((await p.request('me',{deviceId},owner.data.token)).status,200);
+  const reactivated=await activate(extra.email,reset.data.additionalUser.activationCode);assert.equal(reactivated.status,200);assert.equal(reactivated.data.tenant.access.status,'hold');
+  await p.restart();assert.equal((await p.request('me',{deviceId},reactivated.data.token)).data.account.email,extra.email);
+  const disk=await readFile(join(p.directory,'saas','control.json'),'utf8');assert.ok(!disk.includes(extra.activationCode));assert.ok(!disk.includes(tenantPassword));
+  const audit=(await p.request('admin/overview',undefined,p.admin.token)).data.audit;assert.ok(audit.some(value=>value.action==='tenant.user-created'&&value.userEmail===extra.email));assert.ok(audit.some(value=>value.action==='account.login'||value.actor===extra.email));
+});
+
+test('additional-user email collisions are rejected before creating a tenant and only admins add users',async t=>{
+  const p=await platform(t),existing=await p.signup(),fields={business:'New shop',name:'Owner',email:'new@quickbill.test',planId:'quick-bill',startDate:'2026-01-01',endDate:'2027-01-01',reason:'Create with manager'};
+  for(const email of [fields.email,adminEmail,existing.account.email])assert.equal((await p.request('admin/tenants',{...fields,additionalUser:{name:'Manager',email}},p.admin.token)).status,409);
+  assert.equal((await p.request('admin/overview',undefined,p.admin.token)).data.tenants.length,1);
+  const input={version:existing.tenant.version,name:'Manager',email:'manager@quickbill.test',reason:'Add shop manager'};
+  assert.equal((await p.request('admin/tenants/'+existing.account.id+'/users',input,existing.token)).status,403);
+  const added=await p.request('admin/tenants/'+existing.account.id+'/users',input,p.admin.token);assert.equal(added.status,200);
+  assert.equal((await p.request('signup',{email:input.email,password:tenantPassword,name:'Duplicate',business:'Other',deviceId:randomUUID()})).status,409);
+  assert.equal((await p.request('admin/tenants/'+existing.account.id+'/users',input,p.admin.token)).status,409);
+  const publicUser=added.data.tenant.users[0];assert.ok(!('password'in publicUser));assert.ok(!('activation'in publicUser));assert.ok(!('salt'in publicUser));
+});
