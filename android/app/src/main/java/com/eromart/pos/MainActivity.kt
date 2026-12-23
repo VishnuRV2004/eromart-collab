@@ -238,8 +238,8 @@ class MainActivity : AppCompatActivity(), WebBridge.Host {
         }
     }
 
-    override fun printBytes(job: String, address: String, base64: String) {
-        printer.print(address, Base64.decode(base64, Base64.DEFAULT)) { problem ->
+    override fun printBytes(job: String, address: String, base64: String, pauseMs: Int, printMs: Int) {
+        printer.print(address, Base64.decode(base64, Base64.DEFAULT), pauseMs.toLong(), printMs.toLong()) { problem ->
             runOnUiThread {
                 web?.evaluateJavascript("eromartAndroid.printerDone(${JSONObject.quote(job)}, ${JSONObject.quote(problem)})", null)
             }

@@ -22,7 +22,7 @@ class WebBridge(
         fun allowPrinter()
         fun openBluetoothSettings()
         fun openAppSettings()
-        fun printBytes(job: String, address: String, base64: String)
+        fun printBytes(job: String, address: String, base64: String, pauseMs: Int, printMs: Int)
     }
 
     @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
@@ -36,7 +36,8 @@ class WebBridge(
     @JavascriptInterface fun allowPrinter() = host.allowPrinter()
     @JavascriptInterface fun openBluetoothSettings() = host.openBluetoothSettings()
     @JavascriptInterface fun openAppSettings() = host.openAppSettings()
-    @JavascriptInterface fun printBytes(job: String, address: String, base64: String) = host.printBytes(job, address, base64)
+    @JavascriptInterface fun printBytes(job: String, address: String, base64: String, pauseMs: Int, printMs: Int) =
+        host.printBytes(job, address, base64, pauseMs, printMs)
 
     @JavascriptInterface fun beginFile(): String = attempt("") { exports.begin() }
     @JavascriptInterface fun appendFile(id: String, base64: String): Boolean = attempt(false) { exports.append(id, base64); true }

@@ -70,6 +70,16 @@ export function escposJob(pictures,{cut=false}={}) {
   return job;
 }
 
+/**
+ * How long BluetoothPrinter.kt waits after each kilobyte, and the least time it stays connected.
+ * Data goes out at 60 mm of paper a second. Slower printers fall behind, so the connection is held
+ * long enough for one that prints 40 mm a second to take the whole receipt.
+ */
+export function printTiming(pictures) {
+  const rows=pictures.reduce((sum,picture)=>sum+picture.rows,0),stride=pictures[0].stride;
+  return {pauseMs:Math.ceil(1024/stride/(60*8)*1000),printMs:Math.ceil(rows/(40*8)*1000)};
+}
+
 // Thermal paper has no grey, so everything here is solid black with slightly heavier text.
 const styles=`
 *{box-sizing:border-box}
@@ -88,6 +98,13 @@ th{font-size:11px;border-top:1px solid #000;border-bottom:1px solid #000}
 th+th,td+td{padding-left:5px;white-space:nowrap}
 th:last-child,td:last-child{text-align:right}
 td small{display:block}
+/* Estimates have four columns, too many for 58 mm paper, so the item gets a line of its own there. */
+.narrow tr:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 2fr 2fr;border-bottom:1px dashed #000;padding:4px 0}
+.narrow thead tr:has(>:nth-child(4)){border-top:1px solid #000;border-bottom:1px solid #000}
+.narrow tr:has(>:nth-child(4))>*{border:0;padding:0;text-align:right}
+.narrow tr:has(>:nth-child(4))>:first-child{grid-column:1/-1;text-align:left}
+.narrow tr:has(>:nth-child(4))>:nth-child(2){text-align:left}
+.narrow :is(table,thead,tbody):has(tr>:nth-child(4)){display:block}
 dl{margin:6px 0}
 dl>div,.row,.receipt-row,.receipt-document,.paperline,.summaryrow{display:flex;justify-content:space-between;align-items:baseline;gap:2px 8px;margin:3px 0}
 dt{flex:none}
@@ -131,6 +148,7 @@ export async function receiptPictures(html,dots) {
   const slip=new DOMParser().parseFromString('<div class="slip"></div>','text/html').body.firstChild;
   // XML, which the picture below is made of, allows neither control characters nor broken emoji.
   slip.innerHTML=html.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/\p{Surrogate}/gu,'\ufffd');
+  if(dots<=printerWidths['58 mm'])slip.classList.add('narrow');
   const pictures=[],logo=slip.querySelector('img.receipt-logo')?.getAttribute('src');
   slip.querySelectorAll('img,script,style,link,iframe,svg').forEach(node=>node.remove());
   if(logo?.startsWith('data:image/png;'))pictures.push(await logoPicture(logo,dots).catch(()=>null));
@@ -178,7 +196,7 @@ function base64(bytes) {
 
 export async function sendReceipt(device,printer,html) {
   const pictures=await receiptPictures(html,printerWidths[printer.width]);
-  const problem=await device.print(printer.address,base64(escposJob(pictures,{cut:printer.cut})));
+  const problem=await device.print(printer.address,base64(escposJob(pictures,{cut:printer.cut})),printTiming(pictures));
   if(problem)throw new Error(printerProblem(problem));
 }
 

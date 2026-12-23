@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {connectReceiptPrinting,escposJob,packBits,savePrinter,savedPrinter,trimBlankRows} from './app/bluetooth-printer.mjs';
+import {readdir,readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
+import {connectReceiptPrinting,escposJob,packBits,printTiming,savePrinter,savedPrinter,trimBlankRows} from './app/bluetooth-printer.mjs';
 
 const pixels=(width,height,black)=>{
   const data=new Uint8ClampedArray(width*height*4).fill(255);
@@ -61,4 +63,54 @@ test('without a saved printer, or on A4, printing stays with Android',t=>{
   assert.equal(android.receiptPrinter({paper:undefined}),false);
   const browser={};connectReceiptPrinting(browser,()=>{});
   assert.equal(browser.receiptPrinter,undefined);
+});
+
+test('long receipts keep the printer connected until a slow one can finish',()=>{
+  const seconds=(rows,stride)=>{
+    const {pauseMs,printMs}=printTiming([{rows:100,stride},{rows:rows-100,stride}]);
+    return {sending:Math.ceil(rows*stride/1024)*pauseMs/1000,connected:printMs/1000,paper:rows/8};
+  };
+  for(const stride of [48,72]){
+    const bill=seconds(4223,stride);
+    assert.ok(bill.paper/bill.sending<=61,'never sent faster than about 60 mm a second');
+    assert.ok(bill.paper/bill.connected<=40.1,'a printer at 40 mm a second finishes in time');
+  }
+});
+
+const bridge=await readFile(new URL('./android/app/src/main/assets/native/bridge.js',import.meta.url),'utf8');
+
+test('the bridge passes the timing to Android and returns its answer',async()=>{
+  const sent=[],window={EromartNative:{version:()=>'1',printBytes:(...job)=>sent.push(job)}};
+  window.top=window;
+  runInNewContext(bridge,{window,URL:class{static createObjectURL(){}static revokeObjectURL(){}},
+    HTMLAnchorElement:class{click(){}},document:{createElement:()=>({}),addEventListener(){}},MutationObserver:class{}});
+  const answer=window.eromartAndroid.printer.print('A','data',{pauseMs:45,printMs:9000});
+  assert.deepEqual(sent,[['1','A','data',45,9000]]);
+  window.eromartAndroid.printerDone('1','connect');
+  assert.equal(await answer,'connect');
+});
+
+test('an unpaid bill can still use the Android print screen after its hidden frame is gone',()=>{
+  let offered;const printed=[];
+  const top={EromartNative:{printHtml:(...page)=>printed.push(page)},eromartAndroid:{receiptPrinter:job=>{offered=job;return true;}}};
+  let removed=false;
+  const window={top,frameElement:{dataset:{receiptPaper:'58 mm'}},dispatchEvent(){},
+    EromartNative:{printHtml(){assert.ok(!removed,'the removed frame cannot reach Android');}}};
+  runInNewContext(bridge,{window,Event,setTimeout:()=>{},
+    document:{title:'Unpaid bill',body:{innerHTML:'<p>Bill</p>'},documentElement:{outerHTML:'<html>Bill</html>'}}});
+  window.print();removed=true;
+  assert.equal(offered.html(),'<p>Bill</p>');
+  offered.system();
+  assert.deepEqual(printed,[['<!doctype html><html>Bill</html>','Unpaid bill']]);
+});
+
+test('every page that fills the printout says which paper it is for',async()=>{
+  const app=new URL('./app/',import.meta.url);
+  for(const name of (await readdir(app)).filter(file=>file.endsWith('.mjs'))){
+    const source=await readFile(new URL(name,app),'utf8');
+    for(const [line] of source.matchAll(/^.*#printout'\).*$/gm)){
+      if(!/innerHTML=/.test(line))continue;
+      assert.match(line,/dataset\.paper=/,name+' prints without setting the paper, so the last receipt decides it');
+    }
+  }
 });

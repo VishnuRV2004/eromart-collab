@@ -12,8 +12,10 @@
       const html = document.body.innerHTML;
       const page = '<!doctype html>' + document.documentElement.outerHTML;
       const title = document.title;
+      // This frame is removed once printing starts, and its own connection to Android goes with it.
+      const main = window.top.EromartNative;
       const sent = paper && window.top.eromartAndroid?.receiptPrinter?.({
-        paper, html: () => html, system: () => native.printHtml(page, title),
+        paper, html: () => html, system: () => main.printHtml(page, title),
       });
       if (!sent) native.printHtml('<!doctype html>' + document.documentElement.outerHTML, document.title);
       setTimeout(() => window.dispatchEvent(new Event('afterprint')), 0);
@@ -77,10 +79,10 @@
     openBluetooth: () => native.openBluetoothSettings(),
     openPermissions: () => native.openAppSettings(),
     // Resolves to '' once sent, or to a problem code from BluetoothPrinter.kt.
-    print: (address, base64) => new Promise(resolve => {
+    print: (address, base64, { pauseMs, printMs }) => new Promise(resolve => {
       const job = String(++lastJob);
       jobs.set(job, resolve);
-      native.printBytes(job, address, base64);
+      native.printBytes(job, address, base64, pauseMs, printMs);
     }),
   };
   window.open = url => { native.openLink(new URL(url, location.href).href); return null; };
