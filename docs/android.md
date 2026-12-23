@@ -9,6 +9,7 @@
 | `MainActivity.kt` | Window, Back button, links and file prompts |
 | `WebAssets.kt` | Serves the bundled register at a private HTTPS origin |
 | `WebBridge.kt`, `assets/native/bridge.js` | Connect printing, downloads and backup folders to Android |
+| `BluetoothPrinter.kt` | Sends receipts to a paired Bluetooth thermal printer |
 | `assets/native/app.css` | Bottom tab bar and bill shortcut for small screens |
 
 The register code checks `window.eromartAndroid` in the few places where Android differs.
@@ -91,8 +92,13 @@ This is a debug test build with application ID `com.eromart.pos.debug`, separate
 from the release register. Its data starts separately from the computer's
 browser data. Use **Settings → Backup and restore** to transfer a register.
 GitHub runners generate a debug signing key for each fresh build environment;
-future test APKs may require reinstalling, so keep a backup before updating.
-Use the permanently signed app above for updates that retain the same identity.
+another runner's test APK may therefore be incompatible with the installed test app.
+If printer setup must be retained, do not uninstall or clear data to get around that
+mismatch: register backups exclude the saved printer. Identify the installed APK
+and have the developer sign a compatible update using its original key. Permanently
+signed releases support later updates within their own application ID and certificate;
+switching from the debug app to the release app is a separate data migration.
+See [printer update compatibility](printer-updates.md).
 
 ### Build on your computer
 
@@ -136,4 +142,20 @@ Separate several origins with commas. The owner, staff and shop pages open in th
 
 ## Printing
 
-Receipts and reports go to Android's print dialog, which includes **Save as PDF**. A thermal printer needs its maker's print service app. Choose the matching paper size in the dialog.
+### Bluetooth receipt printer
+
+**Hardware verification pending:** the source developer reports truncated long receipts on an MPT-II 58 mm printer. Preserve the saved setup and printer implementation during unrelated app corrections; see [printer update compatibility and release checks](printer-updates.md).
+
+The app prints directly to 58 mm and 80 mm ESC/POS printers over Bluetooth Classic (Serial Port Profile).
+
+1. Switch the printer on and pair it in Android's Bluetooth settings. The PIN is usually `0000` or `1234`.
+2. In **Receipt printing** (or **Settings → Receipt printing**), choose **Connect printer** and pick it.
+3. Check the paper width and print a test receipt.
+
+From then on, bills, kitchen tickets, estimates and other receipts on 58 mm or 80 mm paper print without a dialog. If the printer cannot be reached, the app offers to try again or open Android's print dialog. The chosen printer is stored on the phone, not in register backups.
+
+`app/bluetooth-printer.mjs` draws each receipt as a black-and-white picture, so ₹, Indian scripts and the shop logo print on printers without those fonts. `BluetoothPrinter.kt` only sends the finished bytes. Bluetooth Low Energy-only, USB and Wi-Fi printers are not supported here.
+
+### Android print dialog
+
+A4 pages and reports, and all receipts when no Bluetooth printer is connected, go to Android's print dialog, which includes **Save as PDF**. Choose the matching paper size in the dialog.
