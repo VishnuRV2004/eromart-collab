@@ -16,6 +16,7 @@ import {
   reportDrawer,
   changeReportShift,
   moneyInput,
+  reportMoney,
 } from "./reports-model.mjs";
 
 const esc = (value) =>
@@ -26,12 +27,7 @@ const esc = (value) =>
         char
       ],
   );
-const money = (value) =>
-  "₹" +
-  (value / 100).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+const money = reportMoney;
 const dateLabel = (day) =>
   new Date(day + "T12:00:00").toLocaleDateString((globalThis.document?.documentElement?.lang||"en-IN"), {
     day: "numeric",
@@ -460,7 +456,10 @@ export function mountSalesReports(
             onClosing ? btn("Daily closing", "daily-closing") : "",
             btn("Close shift", "cash", "primary", 'data-value="close"'),
           ].join("");
-    return `<div class="callout">Cash drawer operations apply to the current register shift, independently of the sales report filters.</div><div class="overviewgrid">${panel("Cash reconciliation", "Counter 01 · current register", body(lineRow("Opening cash", money(d.opening)) + lineRow("Cash sales", money(d.sales)) + lineRow("Credit collections", money(d.collections)) + lineRow("Cake advances / advance refunds", money(d.advances)) + (d.corrections ? lineRow("Payment corrections", money(d.corrections)) : "") + lineRow("Cash refunds", "− " + money(d.refunds)) + lineRow("Cash in", money(d.cashIn)) + lineRow("Cash out", "− " + money(d.cashOut)) + lineRow("Expected cash", money(d.expected), "total") + (closed ? lineRow("Counted cash", money(shift.counted)) + lineRow("Variance", money(shift.counted - d.expected)) : "")))}${panel("Shift actions", "Record drawer movements or reconcile counted cash", body(`<div class="row">${actions}</div><p class="muted" style="margin-top:12px">Cash movements require an amount and reason. Closing preserves the reconciled shift.</p>`))}</div>${panel(
+    const outside = d.unassigned.count
+      ? `<div class="callout" role="status"><strong>Cash outside shifts</strong>: ${money(d.unassigned.expected)} · ${d.unassigned.count} <span>transactions</span>. <span>${shift ? "Review separately; not included in this shift." : "Included in the reconciliation below."}</span></div>`
+      : "";
+    return `${outside}<div class="callout">Cash drawer operations apply to the current register shift, independently of the sales report filters.</div><div class="overviewgrid">${panel("Cash reconciliation", "Counter 01 · current register", body(lineRow("Opening cash", money(d.opening)) + lineRow("Cash sales", money(d.sales)) + lineRow("Credit collections", money(d.collections)) + lineRow("Cake advances / advance refunds", money(d.advances)) + (d.corrections ? lineRow("Payment corrections", money(d.corrections)) : "") + lineRow("Cash refunds", "− " + money(d.refunds)) + lineRow("Cash in", money(d.cashIn)) + lineRow("Cash out", "− " + money(d.cashOut)) + lineRow("Expected cash", money(d.expected), "total") + (closed ? lineRow("Counted cash", money(shift.counted)) + lineRow("Variance", money(shift.counted - d.expected)) : "")))}${panel("Shift actions", "Record drawer movements or reconcile counted cash", body(`<div class="row">${actions}</div><p class="muted" style="margin-top:12px">Cash movements require an amount and reason. Closing preserves the reconciled shift.</p>`))}</div>${panel(
       "Cash movement history",
       "Current shift · opening float and payments shown in reconciliation",
       table(
@@ -703,6 +702,7 @@ export function mountSalesReports(
             row("Opening cash", money(drawer.opening)), row("Cash sales", money(drawer.sales)),
             row("Credit collections", money(drawer.collections)), row("Cash in", money(drawer.cashIn)),
             row("Cash out", money(drawer.cashOut)), row("Expected cash", money(drawer.expected)),
+            ...(drawer.unassigned.count ? [row("Cash outside shifts", money(drawer.unassigned.expected), "Transactions outside shifts: " + drawer.unassigned.count)] : []),
           ] },
           { title: "Cash movements", rows: (drawer.shift?.movements ?? []).map(item =>
             row(item.reason || (item.amount >= 0 ? "Cash in" : "Cash out"), money(item.amount), dateTime(item.createdAt))) },

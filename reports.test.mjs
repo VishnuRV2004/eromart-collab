@@ -21,6 +21,7 @@ import {
   validReportDay,
   presetReportRange,
   moneyInput,
+  reportMoney,
   buildSalesReport,
   filterReportLedger,
   reportProducts,
@@ -392,6 +393,61 @@ test("staff activity preserves signed-in history, date filters, order types and 
   assert.equal(state.shifts[0].closedBy, member.name);
   const drawerRows = reportExportRows(state, options, 5);
   assert.equal(drawerRows.find((row) => row[0] === "Closed by")[1], member.name);
+});
+
+test("cash outside shifts remains visible before, during and after a reconciled shift", () => {
+  const state = shop();
+  const first = sale(state, ["A"], "Cash");
+  sale(state, ["A"], "UPI");
+  assert.equal(first.shiftId, undefined);
+  let drawer = reportDrawer(state);
+  assert.equal(drawer.shift, null);
+  assert.equal(drawer.sales, first.total);
+  assert.equal(drawer.expected, first.total);
+  assert.equal(drawer.unassigned.count, 1);
+  changeReportShift(state, "open", "50");
+  const shift = state.shifts[0];
+  const within = sale(state, ["B"], "Cash");
+  drawer = reportDrawer(state);
+  assert.equal(drawer.sales, within.total);
+  assert.equal(drawer.expected, 5000 + within.total);
+  assert.equal(drawer.unassigned.expected, first.total);
+  assert.equal(first.shiftId, undefined);
+  changeReportShift(state, "close", ((5000 + within.total) / 100).toFixed(2), "", shift.id);
+  const later = sale(state, ["A"], "Cash");
+  drawer = reportDrawer(state);
+  assert.equal(drawer.expected, shift.expected);
+  assert.equal(drawer.unassigned.expected, first.total + later.total);
+  assert.equal(drawer.unassigned.count, 2);
+  const rows = reportExportRows(state, options, 5);
+  assert.equal(rows.find(row => row[0] === "Cash outside shifts")[1], (first.total + later.total) / 100);
+  assert.equal(rows.find(row => row[0] === "Transactions outside shifts")[1], 2);
+});
+
+test("unassigned cash includes collections, advances, refunds and signed payment corrections", () => {
+  const state = shop();
+  const receipt = sale(state, ["A"], "Cash");
+  state.collections.push({id:"collection", method:"Cash", total:1500});
+  state.advances.push({id:"advance", kind:"Advance", method:"Cash", total:2000});
+  state.advances.push({id:"advance-refund", kind:"Refund", method:"Cash", total:-500});
+  state.refunds.push({id:"refund", method:"Cash", total:1000});
+  receipt.edits = [{id:"edit", createdAt:stamp(), paymentChange:{returned:[{method:"Cash",amount:700}],method:"UPI",collected:700}}];
+  const drawer = reportDrawer(state);
+  assert.equal(drawer.unassigned.count, 6);
+  assert.equal(drawer.sales, receipt.total);
+  assert.equal(drawer.collections, 1500);
+  assert.equal(drawer.advances, 1500);
+  assert.equal(drawer.refunds, 1000);
+  assert.equal(drawer.corrections, -700);
+  assert.equal(drawer.expected, receipt.total + 1300);
+});
+
+test("report money normalizes negative zero and preserves real negative adjustments", () => {
+  assert.equal(reportMoney(0), "₹0.00");
+  assert.equal(reportMoney(-0), "₹0.00");
+  assert.equal(reportMoney(-1), "₹-0.01");
+  assert.equal(reportMoney(-500), "₹-5.00");
+  assert.equal(reportMoney(123456), "₹1,234.56");
 });
 
 test("cash drawer actions preserve exact cents, guard overdrafts and stale shifts, and keep closed snapshots", () => {
