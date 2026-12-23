@@ -2,6 +2,7 @@ import {modernIcon} from './ui-icons.mjs';
 import theme from "./billing-theme.mjs";
 import {receiptWhatsapp,whatsappPhone} from "./sharing.mjs";
 import {indianMobile} from './mobile-number.mjs';
+import {watchPhoneFields} from './phone-fields.mjs';
 import { amount, modes, tenders, customerDue, confirmPreparation, saveCustomer } from "./pos.mjs";
 import { categoryNames } from "./categories.mjs";
 import { listPhotoIds, loadVisiblePhotos, starterPhoto } from "./photos.mjs";
@@ -67,6 +68,7 @@ export function mountBilling(host, ctx) {
     prefs = ctx.preferences ?? {};
   const quick = ctx.quickBill;
   if (quick) host.setAttribute("data-quick-billing", "");
+  if (quick) watchPhoneFields(root);
   const activeOrderKey = ctx.activeOrderKey ?? 'eromart.billing.active-order';
   const availableOrders = () => state().orders.filter(row => !quick || (
     row.mode === 'Quick bill' && !row.gateway && !row.external && !row.billRequested &&
@@ -87,14 +89,13 @@ export function mountBilling(host, ctx) {
     toastTimer,
     dialogReturn,
     submitAction,
-    amountClickFocus,
     priceScrollFrame,
     paymentMethod = "Cash",
     paymentTotal;
   const $ = (id) => root.getElementById(id),
     state = () => ctx.getState(),
     order = () => availableOrders().find((row) => row.id === selected);
-  root.innerHTML = `<style>${theme}</style><div class="cashier${quick ? " quick-billing" : ""}"><main class="main" aria-label="Billing workspace" id="billing-main"></main></div><dialog id="billing-dialog" class="dialog-shell" aria-labelledby="billing-dialog-title"></dialog><div id="billing-toast" class="toast hidden" role="status"></div>`;
+  root.innerHTML = `<style>${theme}\n.qb-phone-field{position:relative;display:block;width:100%}.qb-phone-field>input{padding-left:55px!important}.qb-phone-prefix{position:absolute;left:13px;top:50%;transform:translateY(-50%);z-index:1;color:var(--muted);font:600 14px/1 system-ui,sans-serif;pointer-events:none;border-right:1px solid var(--line);padding-right:8px}@media(max-width:700px){.quick-billing~.toast{left:50%!important;right:auto!important;transform:translateX(-50%)!important;bottom:calc(92px + env(safe-area-inset-bottom))!important;text-align:center;width:max-content;max-width:calc(100vw - 32px)}}</style><div class="cashier${quick ? " quick-billing" : ""}"><main class="main" aria-label="Billing workspace" id="billing-main"></main></div><dialog id="billing-dialog" class="dialog-shell" aria-labelledby="billing-dialog-title"></dialog><div id="billing-toast" class="toast hidden" role="status"></div>`;
   const dialog = $("billing-dialog");
   function remember() {
     Object.assign(prefs, ui, { selectedId: selected });
@@ -676,13 +677,13 @@ export function mountBilling(host, ctx) {
       return;
     }
     const customer = state().customers.find(row => row.id === account.value);
-    const available = customer?.limit===null ? null : customer ? Math.max(0, customer.limit - customerDue(state(), customer.id)) : null;
-    const exceedsLimit = Boolean(customer && available!==null && creditAmount > available);
-    const approved = Boolean((newCustomer?dialog.querySelector('[name=creditNewName]').value.trim():customer) && creditAmount>0 && !exceedsLimit);
+    const available=customer?.limit==null?null:Math.max(0,customer.limit-customerDue(state(),customer.id));
+    const withinLimit=available===null||creditAmount<=available;
+    const approved = Boolean((newCustomer?dialog.querySelector('[name=creditNewName]').value.trim():customer) && creditAmount>0 && withinLimit);
     $("credit-summary").textContent = newCustomer ? "The new customer will be saved with this bill."
       : !customer ? "Choose a customer or add a new one."
-      : exceedsLimit ? "Available " + M(available) + " · Reduce the credit amount to continue."
-      : available===null ? "No credit limit set." : "Available credit " + M(available);
+      : available===null ? "Credit limit: Not set"
+      : "Available credit "+M(available)+(withinLimit?"":" · Reduce the credit amount to continue.");
     enablePayment(validAmount && approved);
   }
   function paymentFields() {
@@ -1100,23 +1101,15 @@ export function mountBilling(host, ctx) {
   }
   root.addEventListener("focusin", (event) => {
     if (event.target.matches("[data-price]")) {
-      event.target.select();
       keepPriceVisible();
     }
     if (event.target.matches("[data-quick-amount]")) {
       selectQuickPayment(event.target.dataset.quickAmount);
-      event.target.select();
     }
   });
   window.addEventListener("resize", keepPriceVisible);
   window.visualViewport?.addEventListener("resize", keepPriceVisible);
-  root.addEventListener("pointerdown", (event) => {
-    amountClickFocus = event.target.matches("[data-price], [data-quick-amount]") && root.activeElement !== event.target
-      ? event.target : null;
-  });
   root.addEventListener("click", (event) => {
-    if (event.target === amountClickFocus) event.target.select();
-    amountClickFocus = null;
     const button = event.target.closest("[data-billing]");
     if (!button || button.disabled) return;
     event.preventDefault();
@@ -1218,7 +1211,7 @@ export function mountBilling(host, ctx) {
       }
       if (updatePrice(active, true)) {
         if (host.clientWidth <= 740) active.blur();
-        else active.select();
+        else active.focus();
       }
       return;
     }

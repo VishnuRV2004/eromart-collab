@@ -235,5 +235,8 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
 @container billing (max-width:740px) {
   .quick-billing .catalog-remove { right: 49px; bottom: 29px; width: 34px; height: 34px; min-height: 34px !important; }
 }
+.quick-billing .products.list .quick-list-body { grid-template-columns: minmax(0, 1fr) 76px; padding-right: 8px; }
+.quick-billing .products.list .add { width: 34px; height: 34px; min-height: 34px; line-height: 1; }
+.quick-billing .products.list .catalog-remove { top: 50%; bottom: auto; right: 49px; transform: translateY(-50%); display: grid; place-items: center; width: 34px; height: 34px; min-height: 34px; line-height: 1; }
 .quick-billing .pname { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; font-weight: 640; letter-spacing: -.012em; }
 `;

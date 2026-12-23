@@ -9,7 +9,7 @@ export const badge=(label,color='')=>`<span class="qb-badge ${color}">${E(label)
 export const field=(label,content,full=false)=>`<label class="qb-field ${full?'full':''}"><span>${E(label)}</span>${content}</label>`;
 export const input=(name,value='',attrs='')=>`<input name="${name}" id="qb-${name}" value="${E(value)}" ${attrs}>`;
 export const formError='<p class="qb-form-error" role="alert" hidden></p>';
-export const brand=(compact=false)=>`<div class="qb-brand"><img src="/eromart-official-logo.png" alt="Eromart">${compact?'':`<span class="qb-brand-divider"></span><span class="qb-brand-plan">Quickbill<span>Simple billing. Every day.</span></span>`}</div>`;
+export const brand=(compact=false,className='')=>`<div class="qb-brand${className?' '+className:''}"><img src="/eromart-official-logo.png" alt="Eromart">${compact?'':`<span class="qb-brand-divider"></span><span class="qb-brand-plan">Quickbill<span>Simple billing. Every day.</span></span>`}</div>`;
 
 export function planCards(){return `<div class="qb-plan-grid">${subscriptionPlans.map((p,i)=>`<article class="qb-plan ${i===0?'selected':''}"><div class="qb-plan-symbol">${icon(['billing','spark','store'][i])}</div><div>${badge(i===0?'Available now':'Coming soon',i===0?'green':'')}<h3>${p.name}</h3><strong>${p.tagline}</strong><p>${p.description}</p></div>${i===0?button('Choose Quick bill','choose-plan',{kind:'primary',icon:'arrow'}):'<span class="qb-plan-coming">In the works</span>'}</article>`).join('')}</div><p class="qb-note">Plan names are ready. Paid subscriptions and pricing are not enabled in this version.</p>`;}
 

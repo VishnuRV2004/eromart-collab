@@ -21,8 +21,9 @@ export function createSampleRegister(menu,now=new Date()) {
   state.menu=structuredClone(menu);
   state.demoSeeded=true;
   state.sampleCatalogVersion=2;
+  state.sampleCreditDefaultsVersion=1;
   for(const product of state.menu)if(!product.id.startsWith('SR')&&Number.isSafeInteger(product.stock))product.stock=Math.max(40,product.stock);
-  const customers=[['Arun Kumar','9876500101'],['Meena R','9876500102'],['Priya S','9876500103'],['Rahul N','9876500104']].map(([name,phone])=>saveCustomer(state,{name,phone,limit:0}));
+  const customers=[['Arun Kumar','9876500101'],['Meena R','9876500102'],['Priya S','9876500103'],['Rahul N','9876500104']].map(([name,phone])=>saveCustomer(state,{name,phone,limit:null}));
   for(let i=17;i>=0;i--) {
     const order=newBillingOrder(state);
     const products=state.menu.filter(p=>p.active&&(p.stock===undefined||p.stock>2));
@@ -40,6 +41,11 @@ export function createSampleRegister(menu,now=new Date()) {
 }
 export function expandSampleCatalog(state,menu) {
   if(!state.demoSeeded)return state;
+  if(!state.sampleCreditDefaultsVersion){
+    const samplePhones=new Set(['9876500101','9876500102','9876500103','9876500104']);
+    for(const customer of state.customers)if(customer.limit===0&&samplePhones.has(customer.phone))customer.limit=null;
+    state.sampleCreditDefaultsVersion=1;
+  }
   if(state.kitchen?.locations?.[0]?.name==='Main kitchen')state.kitchen.locations[0].name='Main stock';
   if(state.sampleCatalogVersion>=2)return state;
   const ids=new Set(state.menu.map(product=>product.id));

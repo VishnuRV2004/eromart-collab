@@ -1,4 +1,5 @@
 import {modernIcon} from './ui-icons.mjs';
+import {brand} from './quick-bill-ui.mjs';
 const E=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const appName='Eromart Quickbill';
 export const defaultMobileDock=Object.freeze(['Overview','Register','Receipts','Reports']);
@@ -40,7 +41,7 @@ export function mobileHome({business,net,collected,outstanding,receipts,pending,
  const shortcuts=homeActions.filter(action=>allowed(action.page)).map(action=>'<button type="button" data-action="home-create:'+action.id+'"'+(action.id==='bill'?' class="qb-home-primary"':'')+'><span class="qb-shortcut-icon">'+modernIcon(action.icon)+'</span><span>'+action.label+'</span></button>').join('');
  const recentRows=recent.map(r=>'<button type="button" data-action="receipt:'+E(r.id)+'"><span class="qb-home-receipt-icon">'+modernIcon('receipt')+'</span><span class="qb-home-bill-person"><b>'+E(r.customerName||'Walk-in customer')+'</b><small>'+E(r.id)+' · '+new Date(r.createdAt).toLocaleDateString((globalThis.document?.documentElement?.lang||"en-IN"),{day:'numeric',month:'short'})+'</small></span><span class="qb-home-bill-amount"><strong>'+money(r.total)+'</strong><small>'+E(r.method)+'</small></span></button>').join('');
  return '<div class="qb-home">'+
-  '<header class="qb-home-top"><div><span class="qb-home-logo"><img src="/eromart-official-logo.png" alt="Eromart"></span><span class="qb-home-name">Quickbill</span></div>'+(allowed('Settings')?'<button type="button" data-page="Settings" aria-label="Shop settings">'+modernIcon('settings')+'</button>':'')+'</header>'+
+  '<header class="qb-home-top">'+brand(false,'qb-home-brand')+(allowed('Settings')?'<button type="button" data-page="Settings" aria-label="Shop settings">'+modernIcon('settings')+'</button>':'')+'</header>'+
   '<div class="qb-home-title"><div><h1>Home</h1><p>'+E(business)+'</p></div><span class="qb-home-local"><i></i> Local register</span></div>'+
   '<section class="qb-home-shortcuts" aria-labelledby="qb-shortcuts-title"><h2 id="qb-shortcuts-title">Quick actions</h2><div>'+shortcuts+'</div></section>'+
   '<section class="qb-home-summary" aria-labelledby="qb-summary-title"><div class="qb-home-section-title"><h2 id="qb-summary-title">Sales overview</h2>'+(allowed('Reports')?'<button type="button" data-page="Reports">Reports '+modernIcon('chevron')+'</button>':'')+'</div>'+

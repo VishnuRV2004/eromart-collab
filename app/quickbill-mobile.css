@@ -188,12 +188,13 @@ body.quick-bill-register :is(.products-workspace,.settings-workspace,.receipts-w
 body.quick-bill-register :is(input,select,textarea):focus-visible,body.quick-app :is(input,select,textarea):focus-visible{outline:2px solid #73767b;outline-offset:2px;border-color:#73767b;box-shadow:none}
 .qb-home{max-width:1120px;margin:auto;padding:24px 30px 32px;color:#202124}
 .qb-home svg{width:21px;height:21px;flex:none}
-.qb-home-top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;margin-bottom:16px}
-.qb-home-top>div{grid-column:2;justify-self:center;display:flex;align-items:center;gap:6px;min-width:0}
-.qb-home-logo{display:grid;place-items:center;flex:none;width:128px;height:52px}
-.qb-home-logo img{display:block;width:128px;height:52px;object-fit:contain}
-.qb-home-name{font-size:16px;font-weight:700;line-height:1.2;white-space:nowrap;border-left:1px solid #e5e5e5;padding-left:8px}
-.qb-home-top>button{grid-column:3;justify-self:end;display:grid;place-items:center;width:42px;height:42px;border:1px solid #e5e5e5;border-radius:12px;background:#fff;color:#42454a}
+.qb-home-top{position:relative;display:flex;justify-content:center;align-items:center;min-height:52px;margin-bottom:16px}
+:is(.qb-home-top,.qb-auth-mobile-brand)>.qb-brand{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0;width:max-content;margin-inline:auto}
+:is(.qb-home-top,.qb-auth-mobile-brand)>.qb-brand>img{display:block;width:128px;height:52px;object-fit:contain;flex:none}
+:is(.qb-home-top,.qb-auth-mobile-brand) .qb-brand-divider{height:25px;width:1px;background:#dce4ee;flex:none}
+:is(.qb-home-top,.qb-auth-mobile-brand) .qb-brand-plan{font-size:17px;font-weight:700;line-height:1.4;white-space:nowrap}
+:is(.qb-home-top,.qb-auth-mobile-brand) .qb-brand-plan>span{display:block;font-size:8px;font-weight:500;letter-spacing:.25px;color:#67758d}
+.qb-home-top>button{position:absolute;right:0;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:42px;height:42px;border:1px solid #e5e5e5;border-radius:12px;background:#fff;color:#42454a}
 .qb-home-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
 .qb-home-title>div{min-width:0}
 .qb-home-title h1{font-size:30px;line-height:1.2;letter-spacing:-1px;font-weight:750;margin:0 0 5px}
@@ -260,8 +261,7 @@ body.quick-bill-register :is(input,select,textarea):focus-visible,body.quick-app
 @media(max-width:1100px){
  .qb-home{padding:14px 16px 24px}
  .qb-home-top{margin-bottom:14px}
- .qb-home-top>div{gap:4px}
- .qb-home-name{font-size:15px;padding-left:6px}
+ .qb-home-top>.qb-home-brand{gap:12px}
  .qb-home-top>button{width:40px;height:40px;border-radius:10px}
  .qb-home-title{margin-bottom:18px}
  .qb-home-title h1{font-size:28px}
@@ -291,10 +291,8 @@ body.quick-bill-register :is(input,select,textarea):focus-visible,body.quick-app
 }
 @media print{.qb-home-top,.qb-home-shortcuts,.qb-home-alerts,.qb-home button{display:none}.qb-home{padding:0}}
 @media(max-width:360px){
- .qb-home-logo{position:relative;width:110px;overflow:hidden}
- .qb-home-logo img{position:absolute;left:-9px;top:0}
- .qb-home-top>div{gap:4px}
- .qb-home-name{font-size:14px;padding-left:6px}
+ .qb-home-top{padding-bottom:50px}
+ .qb-home-top>button{top:auto;bottom:0;transform:none}
 }
 
 @media(min-width:1101px){
@@ -322,6 +320,11 @@ body.quick-bill-register{--navy:#18365f;--brand:#18365f}
 body.quick-app{--qb-navy:#18365f;--qb-deep:#122b4e}
 body.quick-app .qb-auth-copy h1 em{color:#c84255}
 body.quick-bill-register :is(.products-modal,.settings-modal,.receipts-modal){--navy:#18365f}
+body.quick-bill-register .qb-phone-field,body.quick-app .qb-phone-field{position:relative;display:block;min-width:0;width:100%}
+body.quick-bill-register .qb-phone-field>input,body.quick-app .qb-phone-field>input{padding-left:55px!important;width:100%}
+body.quick-bill-register .qb-phone-prefix,body.quick-app .qb-phone-prefix{position:absolute;left:13px;top:50%;transform:translateY(-50%);z-index:1;color:#53647a;font:600 14px/1 Inter,system-ui,sans-serif;pointer-events:none;border-right:1px solid #cbd3df;padding-right:8px}
+body.quick-bill-register .notice{left:50%;right:auto;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));z-index:25;text-align:center;width:max-content;max-width:calc(100vw - 32px)}
+@media(max-width:700px){html:has(body.quick-app),html:has(body.quick-bill-register){scrollbar-width:none}html:has(body.quick-app)::-webkit-scrollbar,html:has(body.quick-bill-register)::-webkit-scrollbar{display:none}}
 body.quick-bill-register :is(.products-workspace,.settings-workspace,.receipts-workspace,.products-modal,.settings-modal,.receipts-modal) .primary{background:#18365f;border-color:#18365f}
 .qb-side nav button[aria-current=page],body.quick-bill-register .qb-dock button[aria-current=page],.qb-module-list button[aria-current=page]{background:#edf3fa;color:#18365f}
 .qb-side nav button[aria-current=page]{box-shadow:inset 3px 0 #c84255}
