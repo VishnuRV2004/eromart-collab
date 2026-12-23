@@ -1,5 +1,6 @@
 import {modernIcon} from './ui-icons.mjs';
 import {receiptLogoMarkup,readReceiptLogo} from './receipt.mjs';
+import {printerWidths,savedPrinter,savePrinter} from './bluetooth-printer.mjs';
 import {settingsSnapshot,settingsSections,settingsLanguages,saveRegisterLanguage,saveTaxSettings,saveSettingsCategory,saveReceiptSettings,saveExpirySettings,portalAddress,settingsReceiptPreview} from './settings-model.mjs';
 export function createSettingsWorkspace({getState,commit,getLanguage,setLanguage,status,onBackupAction,getBackupInfo,onCheckBackup,getSyncInfo,onConnect,onSync,onLegacyAction,getInstallInfo,onInstall,onAfterSave,onStock,quickBill,getMobileDock,onMobileDockChange}) {
 const $=id=>document.getElementById('ss-'+id),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -19,10 +20,31 @@ function receiptPrintChoice(id,checked,label){return `<label class="receipt-prin
 function receiptOptionalField(label,id,value,type,attrs,toggle,enabled,accessible){return `<div class="formfield"><div class="receipt-field-heading"><label for="ss-${id}">${E(label)}</label>${receiptPrintChoice(toggle,enabled,accessible)}</div>${inp(id,value,type,attrs)}</div>`;}
 function receiptFields(){return `<div class="receipt-layout"><div class="formgrid">${quickBill?field('Receipt logo','<input id="ss-logo" type="file" accept="image/png,image/jpeg,image/webp">',true)+B('Remove logo','removeLogo','ghost') : ''}${field('Business name',inp('business',S.business,'text','maxlength="100"'),true)}${receiptOptionalField('Shop mobile number','mobile',S.mobile,'tel','maxlength="25" autocomplete="tel"','showMobile',S.showMobile,'Print shop mobile number')}${receiptOptionalField('FSSAI number','receiptFssai',S.receiptFssai,'text','maxlength="14" inputmode="numeric"','showFssai',S.showFssai,'Print FSSAI number')}${field('Address',`<textarea id="ss-address" maxlength="300" placeholder="Shop address">${E(S.address)}</textarea>`,true)}${field('Footer message',`<textarea id="ss-footer" maxlength="200">${E(S.footer)}</textarea>`,true)}${field('Paper size',sel('paper',['58 mm','80 mm','A4'],S.paper),true)}<div class="receipt-inline-print-settings full"><div class="receipt-setting-row"><span>Bill number</span>${receiptPrintChoice('showBillNumber',S.showBillNumber,'Print bill number')}</div><div class="receipt-setting-row"><span>HSN / SAC</span>${receiptPrintChoice('showHsn',S.showHsn,'Show HSN')}</div><div class="receipt-setting-row"><span>Payment breakdown</span>${receiptPrintChoice('showPayments',S.showPayments,'Print payment breakdown')}</div></div></div><div class="paper-preview"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b style="font-size:12px">Live preview</b><span class="tag" id="ss-paperTag">${E(S.paper)}</span></div><div class="paper" id="ss-preview"></div><button data-ss-act="testPrint" style="width:100%;margin-top:12px">${I('printer')} Print sample</button></div></div>`;}
 
-function receipt(){return panel('Receipt printing','printer','Set the details and paper format for customer receipts.',receiptFields(),foot('saveReceipt','Save print settings'));}
+function receipt(){return panel('Receipt printing','printer','Set the details and paper format for customer receipts.',receiptFields(),foot('saveReceipt','Save print settings'))+bluetoothPrinter();}
 function receiptPrintingInner(){
  return '<header class="header"><div><h1>Receipt printing</h1></div></header>'+
-  panel('Receipt layout','printer','Set your logo, business details and paper size.',receiptFields(),foot('saveReceipt','Save print settings'));
+  panel('Receipt layout','printer','Set your logo, business details and paper size.',receiptFields(),foot('saveReceipt','Save print settings'))+bluetoothPrinter();
+}
+const phone=()=>getInstallInfo().android?.printer;
+function bluetoothPrinter(){
+ if(!phone())return '';
+ const printer=savedPrinter(),paper=getState().receiptSettings?.paper;
+ const body=!printer?`<div class="backup-row"><div><b>No printer connected</b><p>Connect a paired 58 mm or 80 mm Bluetooth receipt printer to print without the Android print screen.</p></div>${B('Connect printer','choosePrinter','primary')}</div>`:
+  `<div class="backup-row"><div><b translate="no">${E(printer.name)}</b><p>Receipts and kitchen tickets print here.</p></div><div class="row">${B('Change','choosePrinter')}${B('Remove','removePrinter')}</div></div><div class="formgrid">${field('Printer paper width',sel('printerWidth',Object.keys(printerWidths),printer.width))}</div>${check('printerCut',printer.cut,'Cut paper after each receipt (only for printers with a cutter)')}${paper==='A4'?'<div class="callout">Paper size above is A4, so receipts open the Android print screen. Choose 58 mm or 80 mm and save to use this printer.</div>':''}<div class="linkrow">${B('Print test receipt','testPrinter','primary','','printer')}</div>`;
+ return `<div id="ss-printerPanel">${panel('Bluetooth printer','bluetooth','Print receipts directly from this phone.',body)}</div>`;
+}
+function refreshPrinter(){const current=$('printerPanel');if(current)current.outerHTML=bluetoothPrinter();}
+async function choosePrinter(){
+ const device=phone(),before=device.state();
+ if(!before.supported)throw Error('This device has no Bluetooth.');
+ if(!before.allowed&&!await device.allow()){
+  modal('Allow Bluetooth','<p class="sub">Eromart needs the Nearby devices permission to reach your printer. Open app settings, choose Permissions and allow Nearby devices.</p>',B('Cancel','close')+B('Open app settings','printerPermissions','primary'));return;
+ }
+ const {on,devices}=device.state();
+ modal('Connect printer',!on?'<p class="sub">Bluetooth is off. Turn it on, then choose Refresh.</p>':
+  '<p class="sub">Choose your printer. If it is not listed, switch it on, pair it in Bluetooth settings (the PIN is usually 0000 or 1234), then choose Refresh.</p>'+
+  (devices.length?'<div class="printer-list">'+devices.map(row=>`<button type="button" data-ss-act="usePrinter" data-id="${E(row.address)}">${I(row.printer?'printer':'bluetooth')}<span><b translate="no">${E(row.name)}</b><small translate="no">${E(row.address)}</small></span></button>`).join('')+'</div>':'<div class="callout">No paired devices yet.</div>'),
+  B('Refresh','choosePrinter')+B('Open Bluetooth settings','openBluetooth',devices.length?'':'primary'));
 }
 function renderReceiptPrinting(){
  read();draftLogo=getState().receiptSettings?.logo??'';
@@ -60,7 +82,7 @@ function decorateDialog(){
 }
 async function act(action,id){
  if(busy)return;
- const messageSection=action==='saveCategory'?'layers':action==='saveTax'?'receipt':action==='saveReceipt'?'printer':undefined;
+ const messageSection=action==='saveCategory'?'layers':action==='saveTax'?'receipt':action==='saveReceipt'?'printer':/Printer$/.test(action)?'bluetooth':undefined;
  try{
   switch(action){
    case 'section':active=id;render();if(quickBill)window.scrollTo({top:0,behavior:'instant'});else document.querySelector('.settings-workspace h1')?.scrollIntoView({block:'start'});break;
@@ -76,7 +98,18 @@ async function act(action,id){
     await saved('Print settings saved');break;
    case 'removeLogo':draftLogo='';$('logo').value='';$('err-printer').textContent='';preview();break;
    case 'signOut':await quickBill.signOut();break;
-   case 'testPrint':{preview();const result=settingsReceiptPreview({business:$('business').value,address:$('address').value,footer:$('footer').value,paper:$('paper').value,showHsn:$('showHsn').checked,mobile:$('mobile').value,receiptFssai:$('receiptFssai').value,showMobile:$('showMobile').checked,showFssai:$('showFssai').checked,showPayments:$('showPayments').checked,showBillNumber:$('showBillNumber').checked});document.querySelector('#printout').dataset.paper=result.paper;document.querySelector('#printout').innerHTML=`<div class="settings-print paper" style="max-width:${result.width}">${quickBill?receiptLogoMarkup(draftLogo):''}${result.html}</div>`;const logo=document.querySelector('#printout img.receipt-logo');if(logo)await logo.decode().catch(()=>{});window.print();break;}
+   case 'testPrint':{preview();const result=settingsReceiptPreview({business:$('business').value,address:$('address').value,footer:$('footer').value,paper:$('paper').value,showHsn:$('showHsn').checked,mobile:$('mobile').value,receiptFssai:$('receiptFssai').value,showMobile:$('showMobile').checked,showFssai:$('showFssai').checked,showPayments:$('showPayments').checked,showBillNumber:$('showBillNumber').checked});document.querySelector('#printout').dataset.paper=id||result.paper;document.querySelector('#printout').innerHTML=`<div class="settings-print paper" style="max-width:${result.width}">${quickBill?receiptLogoMarkup(draftLogo):''}${result.html}</div>`;const logo=document.querySelector('#printout img.receipt-logo');if(logo)await logo.decode().catch(()=>{});window.print();break;}
+   case 'choosePrinter':await choosePrinter();break;
+   case 'openBluetooth':phone().openBluetooth();break;
+   case 'printerPermissions':close();phone().openPermissions();break;
+   case 'usePrinter':{
+    const row=phone().state().devices.find(item=>item.address===id);if(!row)throw Error('This printer is no longer paired.');
+    const paper=/58/.test(row.name)?'58 mm':/80/.test(row.name)?'80 mm':$('paper')?.value; // Such as POS-5809DD
+    savePrinter({address:row.address,name:row.name,width:Object.hasOwn(printerWidths,paper)?paper:'58 mm',cut:false});
+    close();refreshPrinter();toast('Printer saved. Print a test receipt to check it.');break;
+   }
+   case 'removePrinter':savePrinter(null);refreshPrinter();toast('Printer removed.');break;
+   case 'testPrinter':await act('testPrint',savedPrinter().width);break;
    case 'manager':{const manager=getState().staff.find(row=>row.role==='Manager'&&row.active);await onLegacyAction(manager?'staff-edit:'+manager.id:'staff-new');break;}
    case 'staff-edit':await onLegacyAction('staff-edit:'+id);break;
    case 'staff-new':await onLegacyAction('staff-new');break;
@@ -101,6 +134,9 @@ async function act(action,id){
 document.addEventListener('click',event=>{const button=event.target.closest('[data-ss-act]');if(!button||button.disabled)return;event.preventDefault();act(button.dataset.ssAct,button.dataset.id)});
 document.addEventListener('input',event=>{if($('preview')&&['ss-business','ss-address','ss-footer','ss-paper','ss-showHsn','ss-mobile','ss-receiptFssai','ss-showMobile','ss-showFssai','ss-showPayments','ss-showBillNumber'].includes(event.target.id))preview();if(event.target.id==='ss-taxOn')$('taxNote').textContent=(event.target.checked?'Enabled':'Disabled')+' for new and open bills. Completed bills are not changed.'});
 document.addEventListener('change',async event=>{
+ if(event.target.id==='ss-printerWidth'||event.target.id==='ss-printerCut'){
+  savePrinter({...savedPrinter(),width:$('printerWidth').value,cut:$('printerCut').checked});toast('Printer settings saved.');return;
+ }
  if(event.target.matches('[data-mobile-dock]')){
   try{onMobileDockChange(event.target.dataset.mobileDock,event.target.checked);render();}
   catch(problem){event.target.checked=!event.target.checked;toast(problem.message);}

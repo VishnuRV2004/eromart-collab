@@ -12,6 +12,7 @@ import { locales, registerLanguage, translate, observeInterface, localizeInterfa
 import {createPayrollWorkspace} from './payroll-view.mjs';
 import {createSettingsWorkspace} from './settings-view.mjs';
 import {registerServerOrigin,registerAccessKey} from './settings-model.mjs';
+import { connectReceiptPrinting } from './bluetooth-printer.mjs';
 import { saleReceipt, receiptPrintConfig, collectionReceipt, kitchenReceipt, cakeReceipt } from './receipt.mjs';
 import {checkGstin,checkRate,setTaxOn,saveGst,saveCategoryTax,gstReport} from './gst.mjs';
 import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvance,sendCake,collectCake,cancelCake} from './cakes.mjs';
@@ -1541,7 +1542,7 @@ function printDiningEstimate(order) {
 function printUnpaidBilling(content, estimate=false) {
   document.querySelector('iframe[data-billing-print]')?.remove();
   const frame=document.createElement('iframe');
-  frame.dataset.billingPrint='true';frame.title=estimate?'Order estimate':'Unpaid customer bill';
+  frame.dataset.billingPrint='true';frame.dataset.receiptPaper=state.receiptSettings?.paper??'80 mm';frame.title=estimate?'Order estimate':'Unpaid customer bill';
   frame.style.cssText='position:fixed;left:-100000px;top:0;width:800px;height:900px;border:0';
   document.body.append(frame);
   const doc=frame.contentDocument;
@@ -2501,6 +2502,7 @@ const settingsWorkspace=createSettingsWorkspace({getState:()=>state,commit:save,
   onStock:()=>{stockView='on-hand';navigate('Stock');},
   quickBill:quickBill&&{demo:quickBill.account.id==='demo',signOut:quickBill.signOut}
 });
+connectReceiptPrinting(window.eromartAndroid,status);
 if(location.hash==='#settings')page='Settings';
 const quickRoutes=new Map(Object.entries({
   home:'Overview',dashboard:'Overview',billing:'Register',receipts:'Receipts',transactions:'Receipts',reports:'Reports',

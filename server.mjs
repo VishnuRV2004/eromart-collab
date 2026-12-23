@@ -63,6 +63,7 @@ const types = {
   '/shop': 'text/html; charset=utf-8',
   '/online-admin': 'text/html; charset=utf-8',
   '/receipt.mjs': 'text/javascript',
+  '/bluetooth-printer.mjs': 'text/javascript',
   '/accounts.mjs': 'text/javascript',
   '/photos.mjs': 'text/javascript',
   '/locale.mjs': 'text/javascript',
