@@ -151,6 +151,7 @@ The app prints directly to 58 mm and 80 mm ESC/POS printers over Bluetooth Class
 1. Switch the printer on and pair it in Android's Bluetooth settings. The PIN is usually `0000` or `1234`.
 2. In **Receipt printing** (or **Settings → Receipt printing**), choose **Connect printer** and pick it.
 3. Check the paper width and print a test receipt.
+4. If the receipt tears through its last line, choose more **Blank paper after receipt**. If too much paper is left, choose less. The default is 25 mm. Leave **Cut paper** off on printers without a cutter, such as the MPT-III.
 
 From then on, bills, kitchen tickets, estimates and other receipts on 58 mm or 80 mm paper print without a dialog. If the printer cannot be reached, the app offers to try again or open Android's print dialog. The chosen printer is stored on the phone, not in register backups.
 
