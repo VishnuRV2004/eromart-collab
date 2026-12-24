@@ -7,7 +7,17 @@
   if (window !== window.top) {
     // Report printing builds a hidden frame and prints that instead of the page.
     window.print = () => {
-      native.printHtml('<!doctype html>' + document.documentElement.outerHTML, document.title);
+      // Unpaid bills are printed from a hidden frame too, and belong on the receipt printer.
+      const paper = window.frameElement?.dataset.receiptPaper;
+      const html = document.body.innerHTML;
+      const page = '<!doctype html>' + document.documentElement.outerHTML;
+      const title = document.title;
+      // This frame is removed once printing starts, and its own connection to Android goes with it.
+      const main = window.top.EromartNative;
+      const sent = paper && window.top.eromartAndroid?.receiptPrinter?.({
+        paper, html: () => html, system: () => main.printHtml(page, title),
+      });
+      if (!sent) native.printHtml('<!doctype html>' + document.documentElement.outerHTML, document.title);
       setTimeout(() => window.dispatchEvent(new Event('afterprint')), 0);
     };
     return;
@@ -49,7 +59,32 @@
     send(blob).then(id => native.saveFile(id, name, blob.type.split(';')[0]), () => native.saveFailed());
   };
 
-  window.print = () => native.print(document.title);
+  window.print = () => {
+    const receipt = document.querySelector('#printout');
+    const sent = window.eromartAndroid.receiptPrinter?.({
+      paper: receipt.dataset.paper,
+      html: () => receipt.innerHTML,
+      system: html => { receipt.innerHTML = html; native.print(document.title); },
+    });
+    if (!sent) native.print(document.title);
+  };
+
+  // Bluetooth receipt printer. Android answers through printerAllowed and printerDone below.
+  let allowed;
+  let lastJob = 0;
+  const jobs = new Map();
+  const printer = {
+    state: () => JSON.parse(native.printerState()),
+    allow: () => new Promise(resolve => { allowed?.(false); allowed = resolve; native.allowPrinter(); }),
+    openBluetooth: () => native.openBluetoothSettings(),
+    openPermissions: () => native.openAppSettings(),
+    // Resolves to '' once sent, or to a problem code from BluetoothPrinter.kt.
+    print: (address, base64, { pauseMs, printMs }) => new Promise(resolve => {
+      const job = String(++lastJob);
+      jobs.set(job, resolve);
+      native.printBytes(job, address, base64, pauseMs, printMs);
+    }),
+  };
   window.open = url => { native.openLink(new URL(url, location.href).href); return null; };
 
   // Automatic backup folder, shaped like the browser's FileSystemDirectoryHandle.
@@ -138,9 +173,13 @@
   const roots = () => [document, ...[...document.querySelectorAll('main *')].map(node => node.shadowRoot).filter(Boolean)];
   window.eromartAndroid = {
     version: native.version(),
+    accountServer: native.accountServer(),
     backupFolder: async () => folder(native.backupFolderName()),
     forgetBackupFolder: async () => native.forgetBackupFolder(),
     folderPicked: name => folderPicked?.(name),
+    printer,
+    printerAllowed: granted => { allowed?.(granted); allowed = undefined; },
+    printerDone: (job, problem) => { jobs.get(job)?.(problem); jobs.delete(job); },
     // Back closes the topmost dialog, then returns to the first page. False means leave the app.
     back() {
       const escape = target => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));

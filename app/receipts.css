@@ -228,6 +228,8 @@ dialog:has(.receipts-modal)::backdrop{background:#13213866}
 
 .receipts-modal .return-heading{justify-content:space-between}
 .receipts-modal .returnform small{display:block;font-weight:400;font-size:10px;color:var(--muted)}
+.receipts-modal .returnform .return-line-refund{display:none}
+@media(max-width:650px){.receipts-modal .returnform .return-line-refund{display:block;white-space:normal}}
 .receipts-modal .returnform input.qtyinput{font:inherit;min-height:0;max-width:none}
 .receipts-modal .refund-confirm{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:400;margin:10px 0}
 .receipts-modal .refund-confirm input{width:14px;height:14px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--navy)}

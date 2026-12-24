@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { createCloud } from './cloud.mjs';
 import { razorpayGateway } from './razorpay.mjs';
 import {createCommerce} from './commerce.mjs';
+import {createSaas} from './saas.mjs';
 
 const types = {
   '/receipts-view.mjs': 'text/javascript; charset=utf-8',
@@ -63,6 +64,7 @@ const types = {
   '/shop': 'text/html; charset=utf-8',
   '/online-admin': 'text/html; charset=utf-8',
   '/receipt.mjs': 'text/javascript',
+  '/bluetooth-printer.mjs': 'text/javascript',
   '/accounts.mjs': 'text/javascript',
   '/photos.mjs': 'text/javascript',
   '/locale.mjs': 'text/javascript',
@@ -117,8 +119,14 @@ Object.assign(types,{'/settings-view.mjs':'text/javascript; charset=utf-8','/set
 for(const module of ['entry','plans','quick-bill-app','quick-bill-model','quick-bill-store','quick-bill-ui'])types['/'+module+'.mjs']='text/javascript; charset=utf-8';
 types['/quick-bill.css']=types['/quick-bill-register.css']='text/css; charset=utf-8';
 types['/eromart-official-logo.png']='image/png';
+for(const module of ['saas-client','saas-model','saas-admin','saas-account'])types['/'+module+'.mjs']='text/javascript; charset=utf-8';
+types['/saas-admin.css']='text/css; charset=utf-8';types['/saas']='text/html; charset=utf-8';
 
 export function eromartServer({ gateway, registerOrigin=process.env.EROMART_REGISTER_ORIGIN, ...config } = {}) {
+  const saasEnabled=config.saasEnabled??(process.env.QUICKBILL_SAAS==='1'||Boolean(process.env.QUICKBILL_ADMIN_EMAIL));
+  const saas=saasEnabled?createSaas({directory:resolve(config.directory||process.env.EROMART_DATA_DIR||'.eromart-data'),
+    adminEmail:config.saasAdminEmail??process.env.QUICKBILL_ADMIN_EMAIL,adminPassword:config.saasAdminPassword??process.env.QUICKBILL_ADMIN_PASSWORD,
+    secureCookies:config.saasSecureCookies??process.env.QUICKBILL_COOKIE_SECURE==='1',allowedOrigins:config.saasOrigins??['https://appassets.androidplatform.net',...(process.env.QUICKBILL_ALLOWED_ORIGINS||'').split(',').filter(Boolean)],log:config.log}):undefined;
   const registerOrigins=(Array.isArray(registerOrigin)?registerOrigin:String(registerOrigin||'').split(',')).map(value=>value.trim()).filter(Boolean);
   const commerce=createCommerce({directory:resolve(config.directory || process.env.EROMART_DATA_DIR || '.eromart-data'),
     registerKey:config.registerKey ?? process.env.EROMART_REGISTER_KEY,ownerKey:config.ownerKey ?? process.env.EROMART_OWNER_KEY,
@@ -132,6 +140,11 @@ export function eromartServer({ gateway, registerOrigin=process.env.EROMART_REGI
   return createServer(async (req, res) => {
   const path = (req.url || '/').split('?')[0];
   if (path.startsWith('/api/')) {
+    if(path.startsWith('/api/saas/')){
+      if(saas)await saas.handle(req,res,path);
+      else res.writeHead(path==='/api/saas/config'?200:503,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(path==='/api/saas/config'?{enabled:false}:{error:'The account server is not enabled.'}));
+      return;
+    }
     if (registerOrigins.includes(req.headers.origin)) {
       res.setHeader('Access-Control-Allow-Origin',req.headers.origin);
       res.setHeader('Vary','Origin');
@@ -148,7 +161,7 @@ export function eromartServer({ gateway, registerOrigin=process.env.EROMART_REGI
     return;
   }
   try {
-    const html={'/':'/index.html','/owner':'/owner.html','/staff':'/operations.html','/back-office':'/operations.html','/shop':'/shop.html','/online-admin':'/shop.html'};
+    const html={'/saas':'/index.html','/':'/index.html','/owner':'/owner.html','/staff':'/operations.html','/back-office':'/operations.html','/shop':'/shop.html','/online-admin':'/shop.html'};
     const content = await readFile(new URL('./app' + (html[path] ?? path), import.meta.url));
     res.writeHead(200, { 'Content-Type': types[path], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }).end(content);
   } catch {

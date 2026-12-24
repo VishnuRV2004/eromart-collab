@@ -12,6 +12,7 @@ import { locales, registerLanguage, translate, observeInterface, localizeInterfa
 import {createPayrollWorkspace} from './payroll-view.mjs';
 import {createSettingsWorkspace} from './settings-view.mjs';
 import {registerServerOrigin,registerAccessKey} from './settings-model.mjs';
+import { connectReceiptPrinting } from './bluetooth-printer.mjs';
 import { saleReceipt, receiptPrintConfig, collectionReceipt, kitchenReceipt, cakeReceipt } from './receipt.mjs';
 import {checkGstin,checkRate,setTaxOn,saveGst,saveCategoryTax,gstReport} from './gst.mjs';
 import {cakeTotal,cakePaid,cakeDue,cakeStatus,isOpenCake,saveCakeOrder,takeAdvance,sendCake,collectCake,cancelCake} from './cakes.mjs';
@@ -39,8 +40,16 @@ const modal = document.querySelector('#modal');
 const notice = document.querySelector('#notice');
 const staffDialog = document.querySelector('#staff-dialog');
 const quickBill=window.eromartQuickBill;
-const quickPages=quickBill?availablePlan('quick-bill').modules:undefined;
-if(quickBill) document.body.classList.add('quick-bill-register');
+const quickPages=quickBill?[...(quickBill.navigationModules?.()??availablePlan('quick-bill').modules)]:undefined;
+if(quickBill) {
+  document.body.classList.add('quick-bill-register');
+  const selectZero=event=>{
+    const input=event.composedPath()[0];
+    if(input instanceof HTMLInputElement&&input.type==='number'&&/^0+(?:\.0+)?$/.test(input.value)) input.select();
+  };
+  document.addEventListener('focusin',selectZero);
+  document.addEventListener('click',selectZero,true);
+}
 const storageKey=quickBill?.registerKey??'eromart.pos.v1';
 if(quickBill)usePhotoRegister(storageKey);
 let language=registerLanguage();
@@ -198,10 +207,13 @@ function persist(next) {
   try { localStorage.setItem(storageKey, JSON.stringify(next)); }
   catch { throw new Error('This device could not save the change. Check available browser storage and retry.'); }
   state = next;
+  quickBill?.onPersist?.(next,page);
 }
 function save(change, resolving) {
+  quickBill?.assertWrite?.(page);
   const next = structuredClone(state);
   const result = change(next);
+  quickBill?.assertWrite?.(page,state,next);
   assertOnlineBills(state,next);
   for (const pending of state.orders.filter(order=>order.gateway && order.id!==resolving)) {
     const updated=next.orders.find(order=>order.id===pending.id);
@@ -1473,6 +1485,7 @@ function render() {
     }
   }
   if(quickBill)localizeInterface();
+  quickBill?.paintBanner?.();
 }
 function navigate(destination,{history=false,returnFromHistory=false}={}) {
   if(quickBill&&!quickPages.includes(destination))return;
@@ -1541,7 +1554,7 @@ function printDiningEstimate(order) {
 function printUnpaidBilling(content, estimate=false) {
   document.querySelector('iframe[data-billing-print]')?.remove();
   const frame=document.createElement('iframe');
-  frame.dataset.billingPrint='true';frame.title=estimate?'Order estimate':'Unpaid customer bill';
+  frame.dataset.billingPrint='true';frame.dataset.receiptPaper=state.receiptSettings?.paper??'80 mm';frame.title=estimate?'Order estimate':'Unpaid customer bill';
   frame.style.cssText='position:fixed;left:-100000px;top:0;width:800px;height:900px;border:0';
   const configured=state.receiptSettings?.paper??'80 mm',paper=configured.includes('58')?'58mm':configured==='A4'?'A4':'80mm';
   // Android's print support only reaches a frame that loads a page, not one filled in with document.write.
@@ -2500,8 +2513,9 @@ const settingsWorkspace=createSettingsWorkspace({getState:()=>state,commit:save,
   getInstallInfo:()=>({available:Boolean(installEvent),installed:matchMedia('(display-mode: standalone)').matches,android:window.eromartAndroid}),
   onInstall:async()=>{if(!installEvent)return false;const prompt=installEvent;installEvent=null;await prompt.prompt();await prompt.userChoice;render();return true;},
   onStock:()=>{stockView='on-hand';navigate('Stock');},
-  quickBill:quickBill&&{demo:quickBill.account.id==='demo',signOut:quickBill.signOut}
+  quickBill:quickBill&&{demo:quickBill.account.id==='demo',signOut:quickBill.signOut,managed:quickBill.managed,renderAccount:quickBill.renderAccount}
 });
+connectReceiptPrinting(window.eromartAndroid,status);
 if(location.hash==='#settings')page='Settings';
 const quickRoutes=new Map(Object.entries({
   home:'Overview',dashboard:'Overview',billing:'Register',receipts:'Receipts',transactions:'Receipts',reports:'Reports',
@@ -2561,3 +2575,12 @@ listPhotoIds().then(ids=>{
 if(!quickBill)backupFolder().then(folder=>{ backupDirectory=folder; return autoBackup(); }).catch(()=>{});
 onlineTick();
 online.sync();
+
+if(quickBill?.managed){
+  window.addEventListener('quickbill-access',()=>{
+    const assigned=quickBill.navigationModules();
+    if(JSON.stringify(assigned)!==JSON.stringify(quickPages)){quickPages.splice(0,quickPages.length,...assigned);if(modal.open)modal.close();if(!quickPages.includes(page))page='Overview';render();}
+    else if(document.querySelector('[data-saas-account]')&&!document.activeElement?.matches('input,select,textarea'))settingsWorkspace.refresh();
+    quickBill.paintBanner();
+  });
+}

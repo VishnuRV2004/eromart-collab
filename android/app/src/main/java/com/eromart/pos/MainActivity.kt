@@ -1,12 +1,16 @@
 package com.eromart.pos
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
+import android.util.Base64
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
@@ -18,8 +22,10 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -43,6 +49,7 @@ class MainActivity : AppCompatActivity(), WebBridge.Host {
     private val exports by lazy { ExportFiles(applicationContext) }
     private val backups by lazy { BackupFolder(applicationContext, exports) }
     private val printing = Printing(this)
+    private val printer by lazy { BluetoothPrinter(applicationContext) }
     private val picker = FilePicker(this)
     private var loaded = false
     private var lastBack = 0L
@@ -52,6 +59,8 @@ class MainActivity : AppCompatActivity(), WebBridge.Host {
         val name = tree?.let { runCatching { backups.remember(it) }.getOrNull() }.orEmpty()
         web?.evaluateJavascript("eromartAndroid.folderPicked(${JSONObject.quote(name)})", null)
     }
+
+    private val printerPermission = registerForActivityResult(RequestPermission()) { printerAllowed(it) }
 
     // Android 9 and older have no permission-free way into Downloads, so the user picks the place.
     private val documentCreator = registerForActivityResult(CreateDocument("*/*")) { target ->
@@ -63,7 +72,10 @@ class MainActivity : AppCompatActivity(), WebBridge.Host {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         val started = SystemClock.uptimeMillis()
         splash.setKeepOnScreenCondition { !loaded && SystemClock.uptimeMillis() - started < SPLASH_LIMIT_MS }
 
@@ -106,7 +118,7 @@ class MainActivity : AppCompatActivity(), WebBridge.Host {
             allowFileAccess = false
             allowContentAccess = false
         }
-        view.addJavascriptInterface(WebBridge(assets.text("native/app.css"), exports, backups, this), "EromartNative")
+        view.addJavascriptInterface(WebBridge(assets.text("native/app.css"), exports, backups, printer, this), "EromartNative")
         WebViewCompat.addDocumentStartJavaScript(view, assets.text("native/bridge.js"), setOf(WebAssets.ORIGIN))
         view.webViewClient = Client()
         view.webChromeClient = object : WebChromeClient() {
@@ -208,6 +220,37 @@ class MainActivity : AppCompatActivity(), WebBridge.Host {
         }
     }
 
+    override fun allowPrinter() = runOnUiThread {
+        // Android 11 and older grant Bluetooth when the app is installed.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || printer.allowed) printerAllowed(true)
+        else printerPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+    }
+
+    private fun printerAllowed(granted: Boolean) {
+        web?.evaluateJavascript("eromartAndroid.printerAllowed($granted)", null)
+    }
+
+    override fun openBluetoothSettings() = openSettings(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+
+    override fun openAppSettings() =
+        openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
+
+    private fun openSettings(intent: Intent) = runOnUiThread {
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            message(R.string.no_app).show()
+        }
+    }
+
+    override fun printBytes(job: String, address: String, base64: String, pauseMs: Int, printMs: Int) {
+        printer.print(address, Base64.decode(base64, Base64.DEFAULT), pauseMs.toLong(), printMs.toLong()) { problem ->
+            runOnUiThread {
+                web?.evaluateJavascript("eromartAndroid.printerDone(${JSONObject.quote(job)}, ${JSONObject.quote(problem)})", null)
+            }
+        }
+    }
+
     private fun message(text: Int) = Snackbar.make(root, text, Snackbar.LENGTH_LONG)
 
     private fun askForWebViewUpdate() {
@@ -223,6 +266,7 @@ class MainActivity : AppCompatActivity(), WebBridge.Host {
 
     override fun onDestroy() {
         printing.destroy()
+        printer.close()
         web?.let { root.removeView(it); it.destroy() }
         web = null
         super.onDestroy()

@@ -8,6 +8,7 @@ class WebBridge(
     private val styles: String,
     private val exports: ExportFiles,
     private val backups: BackupFolder,
+    private val printer: BluetoothPrinter,
     private val host: Host,
 ) {
     /** Work that needs the activity. Implementations switch to the main thread themselves. */
@@ -18,14 +19,26 @@ class WebBridge(
         fun saveFailed()
         fun openLink(url: String)
         fun pickBackupFolder()
+        fun allowPrinter()
+        fun openBluetoothSettings()
+        fun openAppSettings()
+        fun printBytes(job: String, address: String, base64: String, pauseMs: Int, printMs: Int)
     }
 
     @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
+    @JavascriptInterface fun accountServer(): String = BuildConfig.QUICKBILL_ACCOUNT_SERVER
     @JavascriptInterface fun styles(): String = styles
 
     @JavascriptInterface fun print(title: String) = host.print(title)
     @JavascriptInterface fun printHtml(html: String, title: String) = host.printHtml(html, title)
     @JavascriptInterface fun openLink(url: String) = host.openLink(url)
+
+    @JavascriptInterface fun printerState(): String = printer.state()
+    @JavascriptInterface fun allowPrinter() = host.allowPrinter()
+    @JavascriptInterface fun openBluetoothSettings() = host.openBluetoothSettings()
+    @JavascriptInterface fun openAppSettings() = host.openAppSettings()
+    @JavascriptInterface fun printBytes(job: String, address: String, base64: String, pauseMs: Int, printMs: Int) =
+        host.printBytes(job, address, base64, pauseMs, printMs)
 
     @JavascriptInterface fun beginFile(): String = attempt("") { exports.begin() }
     @JavascriptInterface fun appendFile(id: String, base64: String): Boolean = attempt(false) { exports.append(id, base64); true }
