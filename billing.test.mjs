@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFile } from "node:fs/promises";
 import {
   initialState,
   openOrder,
@@ -400,4 +401,15 @@ test("open bill tax overrides, notes and delivery addresses remain in register b
   assert.equal(restored.orders[0].billingTaxOverride, 500);
   assert.equal(restored.orders[0].note, "Front door");
   assert.equal(restored.orders[0].deliveryAddress, "10 Main Street");
+});
+
+test("unpaid bills print from a loaded page, the only kind of frame Android can reach", async () => {
+  const source = await readFile(new URL("./app/app.mjs", import.meta.url), "utf8");
+  const body = source.slice(
+    source.indexOf("function printUnpaidBilling"),
+    source.indexOf("function viewReceipt"),
+  );
+  assert.match(body, /frame\.srcdoc=/);
+  assert.match(body, /frame\.onload=/);
+  assert.doesNotMatch(body, /doc\.write/);
 });
