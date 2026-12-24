@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readdir,readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {connectReceiptPrinting,escposJob,packBits,printTiming,savePrinter,savedPrinter,trimBlankRows} from './app/bluetooth-printer.mjs';
+import {blankPaper,connectReceiptPrinting,escposJob,packBits,printTiming,savePrinter,savedPrinter,trimBlankRows} from './app/bluetooth-printer.mjs';
 
 const pixels=(width,height,black)=>{
   const data=new Uint8ClampedArray(width*height*4).fill(255);
@@ -31,8 +31,7 @@ test('print jobs reset the printer, split long receipts and cut only when asked'
   const picture={bits:new Uint8Array(48*300).fill(1),stride:48,rows:300};
   const job=escposJob([picture]);
   assert.deepEqual([...job.subarray(0,10)],[0x1b,0x40,0x1d,0x76,0x30,0,48,0,128,0]);
-  assert.deepEqual([...job.subarray(-3)],[0x1b,0x64,4]);
-  assert.equal(job.length,2+3*8+48*300+3);
+  assert.equal(job.length,2+3*8+48*300);
   const last=2+2*(8+48*128);
   assert.deepEqual([...job.subarray(last,last+8)],[0x1d,0x76,0x30,0,48,0,44,0]);
   assert.deepEqual([...escposJob([picture],{cut:true}).subarray(-4)],[0x1d,0x56,0x42,0]);
@@ -41,10 +40,10 @@ test('print jobs reset the printer, split long receipts and cut only when asked'
 test('the saved printer survives reloads and damaged settings are ignored',()=>{
   const storage=memory();
   assert.equal(savedPrinter(storage),null);
-  savePrinter({address:'00:11:22:33:44:55',name:'POS-58',width:'80 mm',cut:true},storage);
-  assert.deepEqual(savedPrinter(storage),{address:'00:11:22:33:44:55',name:'POS-58',width:'80 mm',cut:true});
+  savePrinter({address:'00:11:22:33:44:55',name:'POS-58',width:'80 mm',feed:'35 mm',cut:true},storage);
+  assert.deepEqual(savedPrinter(storage),{address:'00:11:22:33:44:55',name:'POS-58',width:'80 mm',feed:'35 mm',cut:true});
   storage.setItem('eromart.bluetooth.printer','{"address":"A","width":"toString"}');
-  assert.deepEqual(savedPrinter(storage),{address:'A',name:'A',width:'58 mm',cut:false});
+  assert.deepEqual(savedPrinter(storage),{address:'A',name:'A',width:'58 mm',feed:'25 mm',cut:false});
   storage.setItem('eromart.bluetooth.printer','{');
   assert.equal(savedPrinter(storage),null);
   savePrinter(null,storage);
@@ -122,4 +121,13 @@ test('unpaid bills print from a loaded page, the only kind of frame Android can 
   assert.match(body,/frame\.srcdoc=/);
   assert.match(body,/frame\.onload=/);
   assert.doesNotMatch(body,/doc\.write/);
+});
+
+test('blank paper carries the last line past the tear edge, whatever the printer does with line feeds',()=>{
+  const paper=blankPaper(72,'25 mm');
+  assert.equal(paper.rows,200);
+  assert.equal(paper.bits.length,72*200);
+  assert.ok(paper.bits.every(byte=>byte===0));
+  assert.equal(blankPaper(48,undefined).rows,200,'printers saved before this setting get the default');
+  assert.equal(blankPaper(48,'5 mm').rows,40);
 });

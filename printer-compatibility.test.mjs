@@ -28,7 +28,7 @@ test('an upgrade reads existing 58/80 mm printer selections without rewriting or
   for(const width of ['58 mm','80 mm'])for(const cut of [false,true]){
     const original=JSON.stringify({...JSON.parse(legacySetup),width,cut});
     storage.setItem(printerKey,original);storage.writes.length=0;
-    assert.deepEqual(upgraded.savedPrinter(),JSON.parse(original));
+    assert.deepEqual(upgraded.savedPrinter(),{...JSON.parse(original),feed:'25 mm'});
     const android={printer:{}};upgraded.connectReceiptPrinting(android,()=>{});
     assert.equal(android.receiptPrinter({paper:'A4'}),false);
     assert.equal(storage.getItem(printerKey),original);
@@ -65,7 +65,7 @@ test('receipt corrections, cloud sync, backup restore and switching tenant accou
   assert.notEqual(second.registerKey,first.registerKey);
   const restored=restoredState(JSON.parse(storage.getItem(second.registerKey)),snapshot.state);
   storage.setItem(second.registerKey,JSON.stringify(restored));
-  assert.deepEqual(savedPrinter(),JSON.parse(legacySetup));
+  assert.deepEqual(savedPrinter(),{...JSON.parse(legacySetup),feed:'25 mm'});
   await second.signOut();
   assert.equal(storage.getItem(printerKey),legacySetup);
   assert.ok(!storage.writes.includes(printerKey),'account and register workflows must never clear or rewrite device printer preferences');

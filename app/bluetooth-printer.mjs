@@ -5,6 +5,10 @@
 // built-in fonts, so sending text would garble them.
 
 export const printerWidths={'58 mm':384,'80 mm':576}; // Printable dots at 203 dpi.
+// Paper to feed after a receipt. The tear edge is 10 to 15 mm past the print head on portable printers,
+// so anything shorter tears through the last lines.
+export const paperFeeds={'5 mm':5,'15 mm':15,'25 mm':25,'35 mm':35};
+const defaultFeed='25 mm',dotsPerMm=8;
 const storageKey='eromart.bluetooth.printer';
 const scale=2; // Printer dots per CSS pixel, so 12px text prints 3 mm tall.
 const bandRows=128;
@@ -15,7 +19,8 @@ export function savedPrinter(storage=globalThis.localStorage) {
     const saved=JSON.parse(storage.getItem(storageKey));
     if(!saved||typeof saved.address!=='string'||!saved.address)return null;
     return {address:saved.address,name:String(saved.name||saved.address),
-      width:Object.hasOwn(printerWidths,saved.width)?saved.width:'58 mm',cut:saved.cut===true};
+      width:Object.hasOwn(printerWidths,saved.width)?saved.width:'58 mm',
+      feed:Object.hasOwn(paperFeeds,saved.feed)?saved.feed:defaultFeed,cut:saved.cut===true};
   }catch{return null;}
 }
 export function savePrinter(printer,storage=globalThis.localStorage) {
@@ -31,7 +36,7 @@ export function packBits({data,width,height},{dither=false}={}) {
     light[i]=255-alpha*(255-(data[i*4]*.299+data[i*4+1]*.587+data[i*4+2]*.114));
   }
   for(let y=0,i=0;y<height;y++)for(let x=0;x<width;x++,i++){
-    const black=light[i]<(dither?128:160);
+    const black=light[i]<128;
     if(black)bits[y*stride+(x>>3)]|=128>>(x&7);
     if(!dither)continue;
     const error=(light[i]-(black?0:255))/16;
@@ -53,6 +58,12 @@ export function trimBlankRows({bits,stride}) {
   return {bits:bits.slice(from*stride,to*stride),stride,rows:to-from};
 }
 
+/** Blank rows that move the receipt past the tear edge. Line-feed commands vary between printers. */
+export const blankPaper=(stride,feed)=>{
+  const rows=(paperFeeds[feed]??paperFeeds[defaultFeed])*dotsPerMm;
+  return {bits:new Uint8Array(stride*rows),stride,rows};
+};
+
 /** Builds the ESC/POS bytes for a list of pictures. */
 export function escposJob(pictures,{cut=false}={}) {
   const parts=[Uint8Array.of(0x1b,0x40)]; // Reset
@@ -62,7 +73,6 @@ export function escposJob(pictures,{cut=false}={}) {
       parts.push(Uint8Array.of(0x1d,0x76,0x30,0,stride&255,stride>>8,count&255,count>>8),bits.subarray(y*stride,(y+count)*stride));
     }
   }
-  parts.push(Uint8Array.of(0x1b,0x64,cut?1:4)); // Feed past the tear bar
   if(cut)parts.push(Uint8Array.of(0x1d,0x56,0x42,0));
   const job=new Uint8Array(parts.reduce((size,part)=>size+part.length,0));
   let offset=0;
@@ -80,10 +90,12 @@ export function printTiming(pictures) {
   return {pauseMs:Math.ceil(1024/stride/(60*8)*1000),printMs:Math.ceil(rows/(40*8)*1000)};
 }
 
-// Thermal paper has no grey, so everything here is solid black with slightly heavier text.
+// Thermal paper has no grey, so everything here is solid black. Heat spreads each dot a little, so text is
+// spaced out to keep the dot of an i, and the bars of ₹, from filling in.
 const styles=`
 *{box-sizing:border-box}
-.slip{margin:0;padding:0 1px;background:#fff;color:#000;font:500 12px/1.4 Roboto,"Noto Sans","Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:left}
+.slip{margin:0;padding:0 1px;background:#fff;color:#000;font:500 12px/1.4 Roboto,"Noto Sans","Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:left;letter-spacing:.25px}
+.wide{font-size:13px}
 .slip>*{max-width:none!important}
 .slip button,.slip .no-print{display:none}
 b,strong,th,h1,h2,h3,dd{font-weight:700}
@@ -149,6 +161,7 @@ export async function receiptPictures(html,dots) {
   // XML, which the picture below is made of, allows neither control characters nor broken emoji.
   slip.innerHTML=html.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/\p{Surrogate}/gu,'\ufffd');
   if(dots<=printerWidths['58 mm'])slip.classList.add('narrow');
+  else slip.classList.add('wide');
   const pictures=[],logo=slip.querySelector('img.receipt-logo')?.getAttribute('src');
   slip.querySelectorAll('img,script,style,link,iframe,svg').forEach(node=>node.remove());
   if(logo?.startsWith('data:image/png;'))pictures.push(await logoPicture(logo,dots).catch(()=>null));
@@ -196,6 +209,7 @@ function base64(bytes) {
 
 export async function sendReceipt(device,printer,html) {
   const pictures=await receiptPictures(html,printerWidths[printer.width]);
+  pictures.push(blankPaper(pictures[0].stride,printer.feed));
   const problem=await device.print(printer.address,base64(escposJob(pictures,{cut:printer.cut})),printTiming(pictures));
   if(problem)throw new Error(printerProblem(problem));
 }

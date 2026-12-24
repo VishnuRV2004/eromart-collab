@@ -1,6 +1,6 @@
 import {modernIcon} from './ui-icons.mjs';
 import {receiptLogoMarkup,readReceiptLogo} from './receipt.mjs';
-import {printerWidths,savedPrinter,savePrinter} from './bluetooth-printer.mjs';
+import {paperFeeds,printerWidths,savedPrinter,savePrinter} from './bluetooth-printer.mjs';
 import {settingsSnapshot,settingsSections,settingsLanguages,saveRegisterLanguage,saveTaxSettings,saveSettingsCategory,saveReceiptSettings,saveExpirySettings,portalAddress,settingsReceiptPreview} from './settings-model.mjs';
 export function createSettingsWorkspace({getState,commit,getLanguage,setLanguage,status,onBackupAction,getBackupInfo,onCheckBackup,getSyncInfo,onConnect,onSync,onLegacyAction,getInstallInfo,onInstall,onAfterSave,onStock,quickBill,getMobileDock,onMobileDockChange}) {
 const $=id=>document.getElementById('ss-'+id),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -30,7 +30,7 @@ function bluetoothPrinter(){
  if(!phone())return '';
  const printer=savedPrinter(),paper=getState().receiptSettings?.paper;
  const body=!printer?`<div class="backup-row"><div><b>No printer connected</b><p>Connect a paired 58 mm or 80 mm Bluetooth receipt printer to print without the Android print screen.</p></div>${B('Connect printer','choosePrinter','primary')}</div>`:
-  `<div class="backup-row"><div><b translate="no">${E(printer.name)}</b><p>Receipts and kitchen tickets print here.</p></div><div class="row">${B('Change','choosePrinter')}${B('Remove','removePrinter')}</div></div><div class="formgrid">${field('Printer paper width',sel('printerWidth',Object.keys(printerWidths),printer.width))}</div>${check('printerCut',printer.cut,'Cut paper after each receipt (only for printers with a cutter)')}${paper==='A4'?'<div class="callout">Paper size above is A4, so receipts open the Android print screen. Choose 58 mm or 80 mm and save to use this printer.</div>':''}<div class="linkrow">${B('Print test receipt','testPrinter','primary','','printer')}</div>`;
+  `<div class="backup-row"><div><b translate="no">${E(printer.name)}</b><p>Receipts and kitchen tickets print here.</p></div><div class="row">${B('Change','choosePrinter')}${B('Remove','removePrinter')}</div></div><div class="formgrid">${field('Printer paper width',sel('printerWidth',Object.keys(printerWidths),printer.width))}${field('Blank paper after receipt',sel('printerFeed',Object.keys(paperFeeds),printer.feed))}</div>${check('printerCut',printer.cut,'Cut paper after each receipt (only for printers with a cutter)')}${paper==='A4'?'<div class="callout">Paper size above is A4, so receipts open the Android print screen. Choose 58 mm or 80 mm and save to use this printer.</div>':''}<div class="linkrow">${B('Print test receipt','testPrinter','primary','','printer')}</div>`;
  return `<div id="ss-printerPanel">${panel('Bluetooth printer','bluetooth','Print receipts directly from this phone.',body)}</div>`;
 }
 function refreshPrinter(){const current=$('printerPanel');if(current)current.outerHTML=bluetoothPrinter();}
@@ -134,8 +134,8 @@ async function act(action,id){
 document.addEventListener('click',event=>{const button=event.target.closest('[data-ss-act]');if(!button||button.disabled)return;event.preventDefault();act(button.dataset.ssAct,button.dataset.id)});
 document.addEventListener('input',event=>{if($('preview')&&['ss-business','ss-address','ss-footer','ss-paper','ss-showHsn','ss-mobile','ss-receiptFssai','ss-showMobile','ss-showFssai','ss-showPayments','ss-showBillNumber'].includes(event.target.id))preview();if(event.target.id==='ss-taxOn')$('taxNote').textContent=(event.target.checked?'Enabled':'Disabled')+' for new and open bills. Completed bills are not changed.'});
 document.addEventListener('change',async event=>{
- if(event.target.id==='ss-printerWidth'||event.target.id==='ss-printerCut'){
-  savePrinter({...savedPrinter(),width:$('printerWidth').value,cut:$('printerCut').checked});toast('Printer settings saved.');return;
+ if(['ss-printerWidth','ss-printerFeed','ss-printerCut'].includes(event.target.id)){
+  savePrinter({...savedPrinter(),width:$('printerWidth').value,feed:$('printerFeed').value,cut:$('printerCut').checked});toast('Printer settings saved.');return;
  }
  if(event.target.matches('[data-mobile-dock]')){
   try{onMobileDockChange(event.target.dataset.mobileDock,event.target.checked);render();}
