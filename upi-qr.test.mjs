@@ -101,4 +101,3 @@ test('receipt QR print choice removes QR from receipts and previews while preser
   assert.equal(settingsSnapshot(state).showUpiQr,true);
   assert.equal(settingsSnapshot(normalizeState(initialState([]))).showUpiQr,true);
 });
-
