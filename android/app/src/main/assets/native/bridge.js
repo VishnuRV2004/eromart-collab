@@ -5,19 +5,24 @@
   if (!native) return;
 
   if (window !== window.top) {
-    // Report printing builds a hidden frame and prints that instead of the page.
+    // Reports and unpaid bills use a hidden frame.
     window.print = () => {
       // Unpaid bills are printed from a hidden frame too, and belong on the receipt printer.
       const paper = window.frameElement?.dataset.receiptPaper;
+      const roll = window.frameElement?.dataset.reportPaper;
       const html = document.body.innerHTML;
       const page = '<!doctype html>' + document.documentElement.outerHTML;
       const title = document.title;
       // This frame is removed once printing starts, and its own connection to Android goes with it.
       const main = window.top.EromartNative;
+      const system = () => {
+        if (roll === '58 mm' || roll === '80 mm') main.printRollHtml(page, title, roll);
+        else main.printHtml(page, title);
+      };
       const sent = paper && window.top.eromartAndroid?.receiptPrinter?.({
-        paper, html: () => html, system: () => main.printHtml(page, title),
+        paper, html: () => html, system,
       });
-      if (!sent) native.printHtml('<!doctype html>' + document.documentElement.outerHTML, document.title);
+      if (!sent) system();
       setTimeout(() => window.dispatchEvent(new Event('afterprint')), 0);
     };
     return;

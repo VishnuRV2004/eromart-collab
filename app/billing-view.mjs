@@ -8,7 +8,7 @@ import { categoryNames } from "./categories.mjs";
 import { listPhotoIds, loadVisiblePhotos, starterPhoto } from "./photos.mjs";
 import { mainKitchen, stockedDish } from "./kitchen.mjs";
 import { removeCombo } from "./combos.mjs";
-import { receiptUpiQr, staticUpiQr, validUpiId, saleUpiQr } from "./upi-qr.mjs";
+import { checkoutUpiRequest, upiAmountMarkup, validUpiId } from "./upi-qr.mjs";
 import {
   billingMoney,
   billingPaymentRows,
@@ -395,8 +395,7 @@ export function mountBilling(host, ctx) {
     const s = state(),
       customer = s.customers.find((row) => row.id === data.customerId),
       t = paid ? data : amount(data, s.taxBasisPoints);
-    const qr = paid ? saleUpiQr(data, s.receiptSettings) : "";
-    return `<div class="row spread"><div><h2>${E(s.receiptSettings?.name || "EROMART")}</h2><small>${E(s.receiptSettings?.address || "Bakery & restaurant · Counter 01")}</small>${(paid ? data.gstin : s.gst?.gstin) ? "<br><small>GSTIN " + E(paid ? data.gstin : s.gst.gstin) + "</small>" : ""}</div><span class="${paid ? "badge green" : "paystatus"}">${paid ? (data.method === "Credit" ? "CREDIT" : "PAID") : "UNPAID"}</span></div><div class="divider"></div><div class="row spread wrap"><div><strong>${paid ? "Receipt " + E(data.id) : "Bill " + data.number}</strong><br><small>${E(data.mode)}${data.table ? " · Table " + E(tableName(data.table)) + " · " + (data.guests ?? 1) + " guests" : ""}</small></div><small>${E(date(data.createdAt))}</small></div><p style="margin-top:8px">${E((paid ? data.customerName : customer?.name) || "Walk-in customer")}</p>${data.customerAddress || data.deliveryAddress ? "<small>" + E(data.customerAddress || data.deliveryAddress) + "</small>" : ""}<div class="receipt-table-wrap"><table class="receipt-table"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${data.lines.map((line) => `<tr><td>${E(line.printName || line.name)}</td><td>${line.qty}</td><td>${M(line.price)}</td><td>${M(line.price * line.qty)}</td></tr>`).join("")}</tbody></table></div><div class="stack" style="gap:7px"><div class="row spread"><span>Subtotal</span><strong>${M(t.subtotal)}</strong></div><div class="row spread"><span>Discount</span><strong>−${M(t.discount ?? 0)}</strong></div><div class="row spread"><span>Tax</span><strong>${M(t.tax)}</strong></div><div class="total row spread"><span>${paid ? (data.method === "Credit" ? "Amount on credit" : "Amount paid") : "Total payable"}</span><strong>${M(t.total)}</strong></div>${paid ? `<div class="row spread"><span>Payment</span><strong>${E(data.method)}</strong></div>${(data.tenders ?? []).length > 1 ? data.tenders.map((row) => `<div class="row spread"><span>${E(row.method)}</span><strong>${M(row.amount)}</strong></div>`).join("") : ""}${data.tenders?.some((row) => row.method === "Cash") ? `<div class="row spread"><span>Cash received</span><strong>${M(data.cashReceived ?? (data.tenders.find((row) => row.method === "Cash")?.amount ?? 0) + (data.change ?? 0))}</strong></div><div class="row spread"><span>Change</span><strong>${M(data.change ?? 0)}</strong></div>` : ""}${data.paymentReference ? `<div class="row spread"><span>Reference</span><strong>${E(data.paymentReference)}</strong></div>` : ""}` : ""}</div>${qr}`;
+    return `<div class="row spread"><div><h2>${E(s.receiptSettings?.name || "EROMART")}</h2><small>${E(s.receiptSettings?.address || "Bakery & restaurant · Counter 01")}</small>${(paid ? data.gstin : s.gst?.gstin) ? "<br><small>GSTIN " + E(paid ? data.gstin : s.gst.gstin) + "</small>" : ""}</div><span class="${paid ? "badge green" : "paystatus"}">${paid ? (data.method === "Credit" ? "CREDIT" : "PAID") : "UNPAID"}</span></div><div class="divider"></div><div class="row spread wrap"><div><strong>${paid ? "Receipt " + E(data.id) : "Bill " + data.number}</strong><br><small>${E(data.mode)}${data.table ? " · Table " + E(tableName(data.table)) + " · " + (data.guests ?? 1) + " guests" : ""}</small></div><small>${E(date(data.createdAt))}</small></div><p style="margin-top:8px">${E((paid ? data.customerName : customer?.name) || "Walk-in customer")}</p>${data.customerAddress || data.deliveryAddress ? "<small>" + E(data.customerAddress || data.deliveryAddress) + "</small>" : ""}<div class="receipt-table-wrap"><table class="receipt-table"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${data.lines.map((line) => `<tr><td>${E(line.printName || line.name)}</td><td>${line.qty}</td><td>${M(line.price)}</td><td>${M(line.price * line.qty)}</td></tr>`).join("")}</tbody></table></div><div class="stack" style="gap:7px"><div class="row spread"><span>Subtotal</span><strong>${M(t.subtotal)}</strong></div><div class="row spread"><span>Discount</span><strong>${t.discount > 0 ? "−" : ""}${M(t.discount ?? 0)}</strong></div><div class="row spread"><span>Tax</span><strong>${M(t.tax)}</strong></div><div class="total row spread"><span>${paid ? (data.method === "Credit" ? "Amount on credit" : "Amount paid") : "Total payable"}</span><strong>${M(t.total)}</strong></div>${paid ? `<div class="row spread"><span>Payment</span><strong>${E(data.method)}</strong></div>${(data.tenders ?? []).length > 1 ? data.tenders.map((row) => `<div class="row spread"><span>${E(row.method)}</span><strong>${M(row.amount)}</strong></div>`).join("") : ""}${data.tenders?.some((row) => row.method === "Cash") ? `<div class="row spread"><span>Cash received</span><strong>${M(data.cashReceived ?? (data.tenders.find((row) => row.method === "Cash")?.amount ?? 0) + (data.change ?? 0))}</strong></div><div class="row spread"><span>Change</span><strong>${M(data.change ?? 0)}</strong></div>` : ""}${data.paymentReference ? `<div class="row spread"><span>Reference</span><strong>${E(data.paymentReference)}</strong></div>` : ""}` : ""}</div>`;
   }
   function renderBill() {
     const o = order();
@@ -523,20 +522,6 @@ export function mountBilling(host, ctx) {
     commit((next) => issueBillingBill(next, id));
     ui.screen = "bill";
   }
-  function setCheckoutUpi({full = false, splitAmount = 0} = {}) {
-    const details = $("checkout-upi");
-    const o = order();
-    if (!details || !o) return;
-    const key = full ? `full-${paymentTotal}` : splitAmount ? `split-${splitAmount}` : "";
-    if (details.dataset.qrKey === key) return;
-    details.dataset.qrKey = key;
-    const config = state().receiptSettings;
-    const qr = full ? receiptUpiQr(config, paymentTotal, o.id)
-      : splitAmount ? staticUpiQr(config, splitAmount) : "";
-    details.hidden = !qr;
-    details.open = Boolean(qr);
-    $("checkout-upi-qr").innerHTML = qr;
-  }
   function payment() {
     const o = order();
     if (!o?.lines.length) return;
@@ -568,8 +553,7 @@ export function mountBilling(host, ctx) {
       : `<label>Payment method</label><div class="methods">${methods.map(name => B(E(name), "method", "", name)).join("")}</div><div id="billing-payfields"></div>${state().sync?.paymentMode && paymentTotal >= 100 ? B("Online payment link", "online-payment", "textbtn") : ""}`;
     modal(
       quick ? "Complete bill" : o.mode === "Dine-in" ? "Record payment" : "Take payment",
-      `<div class="total row spread"><span>Amount due</span><strong>${M(paymentTotal)}</strong></div>${controls}
-        <details id="checkout-upi" class="stepbox" hidden><summary>Show UPI QR</summary><div id="checkout-upi-qr"></div></details>`,
+      `<div class="total row spread"><span>Amount due</span><strong>${M(paymentTotal)}</strong></div>${controls}`,
       (data, delivery) => {
         if (quick && !paymentMethod) throw new Error("Choose a payment method.");
         const paymentAmounts = quick
@@ -634,6 +618,7 @@ export function mountBilling(host, ctx) {
         <label class="payment-entry"><span aria-hidden="true">₹</span>
           ${input("payment-" + name, "", "text", `id="quick-payment-${name}" data-quick-amount="${name}" aria-label="${name} amount (₹)" inputmode="decimal" autocomplete="off"`)}
         </label>
+        ${name === "UPI" ? '<div id="quick-upi-qr" class="checkout-upi-qr" hidden></div>' : ''}
       </div>`).join("");
     const accounts = state().customers.map(row =>
       `<option value="${E(row.id)}" ${row.id === customer?.id ? "selected" : ""}>${E(row.name + (row.phone ? " · " + row.phone : ""))}</option>`
@@ -644,9 +629,6 @@ export function mountBilling(host, ctx) {
       </div>
       <fieldset class="payment-rows" id="quick-payment-rows" aria-labelledby="quick-payment-label">${rows}</fieldset>
       <div id="quick-payment-status" class="payment-feedback" aria-live="polite" hidden></div>
-      <div id="upi-no-qr" class="stepbox" role="alert" hidden>
-        No shop UPI ID is set. This receipt will print without a QR.
-      </div>
       <div id="quick-credit-fields" class="quick-credit-fields" hidden>
         ${field("Customer for credit", `<select name="creditCustomer" id="credit-customer" disabled><option value="">Choose a registered customer</option>${accounts}<option value="__new__">+ Add new customer</option></select>`)}
         <div id="credit-new-fields" hidden>${field("Customer name",input("creditNewName","","text",'maxlength="100"'))}${field("Phone number",input("creditNewPhone","","tel",'maxlength="30"'))}</div>
@@ -684,12 +666,25 @@ export function mountBilling(host, ctx) {
   function quickPaymentAmounts() {
     return Object.fromEntries([...dialog.querySelectorAll("[data-quick-amount]")].map(entry => [entry.dataset.quickAmount, entry.value]));
   }
+  function updateUpiQr() {
+    const target = $("quick-upi-qr");
+    if (!target) return;
+    const config = state().receiptSettings;
+    const amounts = quickPaymentAmounts();
+    const request = checkoutUpiRequest(config, amounts, paymentTotal, order());
+    target.hidden = !request && !String(amounts.UPI || "").trim();
+    const key = request?.uri ?? (validUpiId(config?.upiId) ? "" : "missing");
+    if (target.dataset.request === key) return;
+    target.dataset.request = key;
+    target.innerHTML = request ? upiAmountMarkup(config, request, M)
+      : key === "missing" ? '<small>Set the shop UPI ID in Receipt printing to generate a QR.</small>' : '';
+  }
   function updateQuickPayment() {
-    $("upi-no-qr").hidden = true;
+    updateUpiQr();
     const feedback = $("quick-payment-status");
     const amounts = quickPaymentAmounts();
     const split = paymentMethod === "Split";
-    let paid, upiAmount = 0, creditAmount = 0, count = 0, validAmount = false, isCash = false;
+    let paid, creditAmount = 0, count = 0, validAmount = false, isCash = false;
     try {
       const payments = billingSplit(amounts);
       creditAmount = billingMoney(amounts.Credit || "0");
@@ -697,12 +692,8 @@ export function mountBilling(host, ctx) {
       paid = payments.reduce((sum, row) => sum + row.amount, 0) + creditAmount;
       isCash = count === 1 && payments[0]?.method === "Cash";
       const payment = billingPaymentRows(amounts, paymentTotal);
-      upiAmount = payments.find(row => row.method === "UPI")?.amount ?? 0;
       validAmount = Boolean(paymentMethod && (!split || payment.method === "Split"));
-      setCheckoutUpi({full:payment.method === "UPI",splitAmount:payment.method === "Split" ? upiAmount : 0});
     } catch {}
-    if (!validAmount) setCheckoutUpi();
-    $("upi-no-qr").hidden = !validAmount || !upiAmount || validUpiId(state().receiptSettings?.upiId);
     const difference = paid === undefined ? undefined : paid - paymentTotal;
     feedback.hidden = !paymentMethod;
     feedback.classList.toggle("error", !validAmount);
@@ -771,7 +762,6 @@ export function mountBilling(host, ctx) {
                   'maxlength="100" placeholder="Reference / last 4 digits"',
                 ),
               );
-    setCheckoutUpi({full:paymentMethod === "UPI"});
     enablePayment(paymentMethod !== "Cash" && paymentMethod !== "Split");
     [...dialog.querySelectorAll('[data-billing="method"]')].forEach(
       (button) => {
@@ -817,13 +807,11 @@ export function mountBilling(host, ctx) {
           ),
           remaining = paymentTotal - values.reduce((a, b) => a + b, 0),
           multiple = values.filter((value) => value > 0).length >= 2;
-        setCheckoutUpi({splitAmount:remaining === 0 && multiple ? values[tenders.indexOf("UPI")] : 0});
         remainingOutput.textContent = M(remaining);
         status.textContent = remaining < 0 ? "The split exceeds the total."
           : remaining === 0 && multiple ? "Payments match the total." : "Use at least two methods and cover the bill total.";
         enablePayment(remaining === 0 && multiple);
       } catch {
-        setCheckoutUpi();
         remainingOutput.textContent = "—";
         status.textContent = "Enter valid amounts with up to two decimal places.";
         enablePayment(false);

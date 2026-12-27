@@ -25,6 +25,8 @@ import {
   buildSalesReport,
   filterReportLedger,
   reportProducts,
+  reportItemLines,
+  reportProfitRows,
   reportDrawer,
   changeReportShift,
   reportExportRows,
@@ -71,6 +73,32 @@ function sale(state, ids = ["A"], method = "UPI", date = day) {
   receipt.createdAt = stamp(date);
   return receipt;
 }
+test("report profit uses recorded costs, return dates and GST-exclusive sales", () => {
+  const state = shop();
+  const prior = sale(state, ["A"], "Cash", "2026-12-14");
+  const receipt = sale(state, ["A"]);
+  receipt.mode = 'Pickup';
+  receipt.total = 11800;
+  receipt.tax = 1800;
+  const refund = refundBill(state, prior.id, "Returned today", false, true);
+  Object.assign(refund, {createdAt:stamp(), total:3000, tax:0});
+  state.stockMovements.push(
+    {createdAt:stamp(), channel:'Pickup', consumption:true, valueDelta:-4200},
+    {createdAt:stamp(), channel:'Quick bill', consumption:true, valueDelta:1200},
+    {createdAt:stamp(), channel:'Pickup', loss:'waste', valueDelta:-500},
+    {createdAt:stamp('2026-12-14'), consumption:true, valueDelta:-9000},
+  );
+  state.kitchen.expenses.push({from:day,to:'2026-12-16',channel:'Pickup',value:2000});
+  const all = Object.fromEntries(reportProfitRows(state, options));
+  assert.equal(all["Net sales excluding GST"], "₹70.00");
+  assert.equal(all["Cost of goods sold"], "₹30.00");
+  assert.equal(all["Gross profit"], "₹40.00");
+  assert.equal(all["Recorded expenses"], "₹10.00");
+  assert.equal(all["Estimated net profit"], "₹25.00");
+  const takeaway = Object.fromEntries(reportProfitRows(state, {...options,type:"Takeaway"}));
+  assert.equal(takeaway["Estimated net profit"], "₹43.00");
+  assert.ok(reportExportRows(state, options, 0).some(([label,value]) => label === "Estimated net profit" && value === "₹25.00"));
+});
 const cakeFields = {
   customerName: "Sample customer",
   phone: "9000012345",
@@ -104,6 +132,21 @@ test("returns use their posting date and order type, including refunds of older 
   );
   refund.createdAt = stamp("2026-12-16");
   assert.equal(buildSalesReport(state, options).stats.refund, 0);
+});
+
+test("bill-wise exports group by receipt and item-wise rows retain historical products and returns", () => {
+  const state = shop();
+  const receipt = sale(state, ["A", "B"]);
+  const returned = refundBill(state, receipt.id, "Return bread", false, true,
+    new Map([[receipt.lines[0].id, 1]]));
+  returned.createdAt = stamp(day, "11:00");
+  const report = buildSalesReport(state, options);
+  const bread = reportItemLines(report.documents, {search:"Bread"});
+  assert.deepEqual(bread.map(row => [row.document.id, row.qty, row.gross]), [
+    [returned.id, -1, -10001], [receipt.id, 1, 10001],
+  ]);
+  assert.equal(reportExportRows(state, options, 2, {mode:"Bill-wise"}).length, 3);
+  assert.equal(reportExportRows(state, options, 2, {mode:"Item-wise"}).length, 4);
 });
 
 test("gross, discounts, tax, partial returns and average orders reconcile to the saved bill", () => {

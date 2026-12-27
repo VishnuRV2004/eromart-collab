@@ -1,4 +1,4 @@
-import {saleUpiQr} from './upi-qr.mjs';
+import {checkoutUpiRequest, upiAmountMarkup} from './upi-qr.mjs';
 import { receiptTenders } from './pos.mjs';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -75,6 +75,10 @@ function footer(config) {
 export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}={}) {
   const payments=receiptTenders(receipt);
   const cash=payments.find(payment=>payment.method==='Cash');
+  const payee=receipt.upiPayee ?? config;
+  const upi=payments.filter(payment=>payment.method==='UPI').reduce((sum,payment)=>sum+payment.amount,0);
+  const request=config.showUpiQr!==false && !receipt.deletedAt && !refunded && !receipt.gateway
+    ? checkoutUpiRequest(payee,{UPI:(upi/100).toFixed(2)},receipt.total,{id:receipt.orderId ?? receipt.id}) : null;
   const units=receipt.lines.reduce((total,line)=>total+line.qty,0);
   return header({...config,gstin:receipt.gstin},saleTitle(receipt),receipt.id,receipt.createdAt,copy)+
     '<div><dt>Order type</dt><dd>'+text(receipt.mode)+'</dd></div>'+
@@ -96,7 +100,7 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
     (due>0?row('Current outstanding',money(due)):'')+
     (receipt.gateway?'<p class="receipt-reference">Payment reference '+text(receipt.gateway.paymentId)+'</p>':'')+'</section>':'')+
     (refunded?'<p class="receipt-refunds">Refunds recorded '+money(refunded)+'<span>Original sale totals shown above</span></p>':'')+
-    saleUpiQr(receipt,config,refunded)+footer(config);
+    (request?upiAmountMarkup(payee,request,money,true):'')+footer(config);
 }
 
 export function collectionReceipt(entry, receipt, config={}, due=0) {

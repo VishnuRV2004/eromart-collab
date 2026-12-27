@@ -45,3 +45,9 @@ timing, selected device, width, feed and cut settings are unchanged. Independent
 decoding passed on both 384-dot and 576-dot renderer output. Physical printer
 and phone scanning are not yet verified. The MPT-II 58 mm long-receipt footer/tail
 limitation remains open. See `upi-qr-review.md` for the baseline comparison and QA.
+
+## Reports on receipt printers
+
+In **Reports → Print**, choose a 2-inch (58 mm) or 3-inch (80 mm) roll. The default matches the paired printer width when one is saved. The matching roll prints to the saved Bluetooth printer. Other paper choices use the system print dialog. A4 and the PDF download remain available.
+
+Print an Overview report that includes profit, then a Bills report with more than 30 rows, on both widths. Check that the report starts with the shop and date range, the last row is legible, and the roll advances far enough to tear off the report. Also check the Android print dialog fallback with each roll size. The MPT-II 58 mm limitation still requires a physical retest.

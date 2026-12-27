@@ -42,6 +42,7 @@ const types = {
   '/reports-model.mjs': 'text/javascript',
   '/reports-theme.mjs': 'text/javascript',
   '/reports-chart.mjs': 'text/javascript',
+  '/reports-insights.mjs': 'text/javascript',
   '/reports-view.mjs': 'text/javascript',
   '/reports-pdf.mjs': 'text/javascript',
   '/mobile-number.mjs': 'text/javascript',
