@@ -73,7 +73,7 @@ export function mountBilling(host, ctx) {
   if (quick) watchPhoneFields(root);
   const activeOrderKey = ctx.activeOrderKey ?? 'eromart.billing.active-order';
   const availableOrders = () => state().orders.filter(row => !quick || (
-    row.mode === 'Quick bill' && !row.gateway && !row.external && !row.billRequested &&
+    row.mode === 'Quick bill' && !row.gateway && !row.external &&
     !row.lines.some(line => line.sent || line.prepared?.length)
   ));
   const ui = {
@@ -178,7 +178,6 @@ export function mountBilling(host, ctx) {
       cartScroll = $("cartItems")?.scrollTop ?? 0;
     if (
       order()?.billRequested &&
-      order().mode === "Dine-in" &&
       ui.screen !== "receipt"
     )
       ui.screen = "bill";
@@ -333,7 +332,7 @@ export function mountBilling(host, ctx) {
             "add",
             "product",
             product.id,
-            `aria-label="Add ${E(product.name)}" ${available === 0 || !editable(o) ? "disabled" : ""}`,
+            `aria-label="Add ${E(product.name)}" title="${E(product.name)}" ${available === 0 || !editable(o) ? "disabled" : ""}`,
           )}${quick&&qty?B('−','remove-catalog','catalog-remove',product.id,`aria-label="Remove one ${E(product.name)}"`):''}</div>`;
         })
         .join("") || '<div class="empty">No matching products.</div>';
@@ -519,6 +518,10 @@ export function mountBilling(host, ctx) {
     const o = order();
     ctx.onPrintUnpaid?.(billBody(o));
   }
+  function issueUnpaidBill(id) {
+    commit((next) => issueBillingBill(next, id));
+    ui.screen = "bill";
+  }
   function payment() {
     const o = order();
     if (!o?.lines.length) return;
@@ -553,6 +556,9 @@ export function mountBilling(host, ctx) {
       `<div class="total row spread"><span>Amount due</span><strong>${M(paymentTotal)}</strong></div>${controls}`,
       (data, delivery) => {
         if (quick && !paymentMethod) throw new Error("Choose a payment method.");
+        const paymentAmounts = quick
+          ? Object.fromEntries([...tenders, "Credit"].map(name => [name, data.get("payment-" + name)]))
+          : undefined;
         const phone = delivery === 'whatsapp' ? whatsappPhone(quick?indianMobile(data.get('whatsapp'),'WhatsApp mobile number'):data.get('whatsapp')) : undefined;
         const receipt = commit(next => {
           const newCredit=quick && data.get('creditCustomer')==='__new__' && billingMoney(data.get('payment-Credit')||'0')>0;
@@ -561,7 +567,7 @@ export function mountBilling(host, ctx) {
           method: paymentMethod,
           creditCustomerId: added?.id ?? (quick ? data.get("creditCustomer") : undefined),
           allowCreditOverLimit: false,
-          paymentAmounts: quick ? Object.fromEntries([...tenders, "Credit"].map(name => [name, data.get("payment-" + name)])) : undefined,
+          paymentAmounts,
           received: data.get("received"),
           split: {
             Cash: data.get("split-Cash"),
@@ -617,7 +623,11 @@ export function mountBilling(host, ctx) {
     const accounts = state().customers.map(row =>
       `<option value="${E(row.id)}" ${row.id === customer?.id ? "selected" : ""}>${E(row.name + (row.phone ? " · " + row.phone : ""))}</option>`
     ).join("");
-    return `<fieldset class="payment-rows" id="quick-payment-rows"><legend>Payment method</legend>${rows}</fieldset>
+    return `<div class="quick-payment-heading">
+        <span id="quick-payment-label">Payment method</span>
+        ${B("Split payment", "quick-split", "", "", 'id="quick-split-toggle" aria-pressed="false" aria-controls="quick-payment-rows"')}
+      </div>
+      <fieldset class="payment-rows" id="quick-payment-rows" aria-labelledby="quick-payment-label">${rows}</fieldset>
       <div id="quick-payment-status" class="payment-feedback" aria-live="polite" hidden></div>
       <div id="quick-credit-fields" class="quick-credit-fields" hidden>
         ${field("Customer for credit", `<select name="creditCustomer" id="credit-customer" disabled><option value="">Choose a registered customer</option>${accounts}<option value="__new__">+ Add new customer</option></select>`)}
@@ -626,7 +636,19 @@ export function mountBilling(host, ctx) {
       </div>
       ${field("WhatsApp number (optional)", input("whatsapp", phone ?? customer?.phone ?? "", "tel", 'maxlength="30" autocomplete="off"'))}`;
   }
+  function toggleQuickSplit() {
+    const split = paymentMethod !== "Split";
+    paymentMethod = split ? "Split" : "";
+    $("quick-split-toggle").setAttribute("aria-pressed", String(split));
+    for (const entry of dialog.querySelectorAll("[data-quick-amount]")) {
+      if (!split || entry.dataset.autoAmount !== undefined) entry.value = "";
+      delete entry.dataset.autoAmount;
+    }
+    $("billing-error").textContent = "";
+    updateQuickPayment();
+  }
   function selectQuickPayment(method) {
+    if (paymentMethod === "Split") return;
     const entries = [...dialog.querySelectorAll("[data-quick-amount]")];
     const automatic = Object.fromEntries(entries.filter(entry => entry.dataset.autoAmount !== undefined)
       .map(entry => [entry.dataset.quickAmount, entry.dataset.autoAmount]));
@@ -659,32 +681,30 @@ export function mountBilling(host, ctx) {
   }
   function updateQuickPayment() {
     updateUpiQr();
-    if (!paymentMethod) {
-      enablePayment(false);
-      return;
-    }
     const feedback = $("quick-payment-status");
-    let paid, validAmount = false, isCash = false;
+    const amounts = quickPaymentAmounts();
+    const split = paymentMethod === "Split";
+    let paid, creditAmount = 0, count = 0, validAmount = false, isCash = false;
     try {
-      const amounts = quickPaymentAmounts();
       const payments = billingSplit(amounts);
-      paid = payments.reduce((sum, row) => sum + row.amount, 0) + billingMoney(amounts.Credit || "0");
-      isCash = payments.length === 1 && payments[0].method === "Cash";
-      billingPaymentRows(amounts, paymentTotal);
-      validAmount = true;
+      creditAmount = billingMoney(amounts.Credit || "0");
+      count = payments.length + Number(creditAmount > 0);
+      paid = payments.reduce((sum, row) => sum + row.amount, 0) + creditAmount;
+      isCash = count === 1 && payments[0]?.method === "Cash";
+      const payment = billingPaymentRows(amounts, paymentTotal);
+      validAmount = Boolean(paymentMethod && (!split || payment.method === "Split"));
     } catch {}
     const difference = paid === undefined ? undefined : paid - paymentTotal;
-    feedback.hidden = false;
+    feedback.hidden = !paymentMethod;
     feedback.classList.toggle("error", !validAmount);
     feedback.textContent = difference === undefined
       ? "Enter an amount with up to two decimal places."
+      : split && count < 2 ? "Enter amounts for at least two payment methods."
       : difference < 0 ? "Remaining " + M(-difference)
       : difference === 0 ? "Payments match the total."
-      : isCash ? "Change to return " + M(difference)
+      : isCash && !split ? "Change to return " + M(difference)
       : "Payments exceed the total by " + M(difference) + ".";
 
-    let creditAmount=0;
-    try { creditAmount=billingMoney(quickPaymentAmounts().Credit||"0"); } catch { validAmount=false; }
     const account=$("credit-customer");
     const newCustomer=account.value === "__new__";
     $("quick-credit-fields").hidden = !creditAmount;
@@ -1007,8 +1027,8 @@ export function mountBilling(host, ctx) {
         return;
       }
       case "issue":
-        commit((next) => issueBillingBill(next, selected));
-        ui.screen = "bill";
+        issueUnpaidBill(selected);
+        closeModal();
         render();
         printUnpaid();
         toast("Unpaid bill issued");
@@ -1027,11 +1047,15 @@ export function mountBilling(host, ctx) {
         );
         return;
       case "back-order":
+        select(availableOrders().find((row) => !row.billRequested)?.id ?? null);
         ui.screen = "order";
         render();
         return;
       case "payment":
         payment();
+        return;
+      case "quick-split":
+        toggleQuickSplit();
         return;
       case "method":
         paymentMethod = id;

@@ -2519,7 +2519,8 @@ connectReceiptPrinting(window.eromartAndroid,status);
 if(location.hash==='#settings')page='Settings';
 const quickRoutes=new Map(Object.entries({
   home:'Overview',dashboard:'Overview',billing:'Register',receipts:'Receipts',transactions:'Receipts',reports:'Reports',
-  customers:'Customers',stock:'Stock',purchases:'Purchases',menu:'Menu',settings:'Settings','receipt-printing':'ReceiptPrinting'
+  customers:'Customers',stock:'Stock',purchases:'Purchases',menu:'Menu',settings:'Settings','receipt-printing':'ReceiptPrinting',
+  'profit-calculator':'Reports'
 }));
 function quickRoute() {
   if(!quickBill)return;

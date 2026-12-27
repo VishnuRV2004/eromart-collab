@@ -7,6 +7,14 @@ export const responsiveFixes = `
 .customer{min-width:195px}
 .customer>div{flex:1;min-width:150px;max-width:220px}
 .customer button{display:block;width:100%;white-space:normal;word-break:normal;overflow-wrap:break-word}
+.customer-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.customer-links .btn{display:flex;align-items:center;gap:5px;min-height:40px;padding:4px 7px;text-align:left;color:var(--navy);font-size:12px;line-height:1.3}
+.customer-links .ico{width:14px;height:14px;flex:none}
+.customer-link-value{display:block;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.customer-link-value.due{color:#a46a23}
+.history-items summary{color:var(--navy);font-weight:650;cursor:pointer}
+.history-items ul{margin:6px 0 0;padding-left:18px;white-space:normal;min-width:110px}
+@media(max-width:700px){.customer-links .btn{min-height:44px}}
 .initials{flex-shrink:0}
 .filter-disclosure{border-block:1px solid var(--line);padding:8px 12px;margin:0 0 8px}
 .filter-disclosure summary{cursor:pointer;color:var(--navy);font-weight:650;list-style:none;padding:7px 3px}

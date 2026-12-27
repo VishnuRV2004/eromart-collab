@@ -251,7 +251,7 @@ export function kitchenProfit(state,{from,to,location='',channel=''}) {
   const receipts=new Map(state.receipts.map(row=>[row.id,row]));
   const refunds=state.refunds.filter(row=>inPeriod(row.createdAt)&&matches(receipts.get(row.receiptId)??{})&&
     (!channel||receipts.get(row.receiptId)?.mode===channel));
-  const net=sales.reduce((total,row)=>total+row.total-row.tax,0)-refunds.reduce((total,row)=>total+row.total-row.tax,0);
+  const net=sales.reduce((total,row)=>total+row.total-(row.tax??0),0)-refunds.reduce((total,row)=>total+row.total-(row.tax??0),0);
   const ledger=state.stockMovements.filter(row=>matches(row)&&inPeriod(row.createdAt)&&(!channel||row.channel===channel));
   const foodCost=ledger.filter(row=>row.consumption).reduce((total,row)=>total-row.valueDelta,0);
   const waste=ledger.filter(row=>row.loss).reduce((total,row)=>total-row.valueDelta,0);

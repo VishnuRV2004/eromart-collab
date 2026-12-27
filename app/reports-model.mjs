@@ -1,6 +1,7 @@
 import { receiptTenders, receiptPaymentChanges, creditDue, drawerTotal, updateShift } from "./pos.mjs";
 import { gstReport } from "./gst.mjs";
 import { staffSales } from "./staff.mjs";
+import { kitchenProfit } from "./kitchen.mjs";
 
 export const reportTabs = [
   "Overview",
@@ -362,6 +363,28 @@ export function buildSalesReport(state, options) {
     ),
   };
 }
+export function reportProfit(state, options) {
+  const type = options.type;
+  const channel = type === "Takeaway" ? "Pickup" : !type || type === "All order types" ? "" : type;
+  return kitchenProfit(state, {
+    from: options.from, to: options.to, channel,
+  });
+}
+export function reportProfitRows(state, options, profitData) {
+  if (!validReportRange(options)) return [];
+  const {net, foodCost, waste, expenses, profit} = profitData ?? reportProfit(state, options);
+  return [
+    ["Net sales excluding GST", reportMoney(net)],
+    ["Cost of goods sold", reportMoney(foodCost)],
+    ["Gross profit", reportMoney(net - foodCost)],
+    ["Stock losses and waste", reportMoney(waste)],
+    ["Recorded expenses", reportMoney(expenses)],
+    ["Estimated net profit", reportMoney(profit)],
+    ["Net profit margin", net > 0 ? new Intl.NumberFormat("en-IN", {
+      style: "percent", maximumFractionDigits: 1,
+    }).format(profit / net) : "—"],
+  ];
+}
 export function filterReportLedger(
   documents,
   { search = "", payment = "All" } = {},
@@ -383,6 +406,24 @@ export function filterReportLedger(
         .join(" ")
         .toLocaleLowerCase()
         .includes(query),
+  );
+}
+export function reportItemLines(documents, { search = "" } = {}) {
+  const query = search.trim().toLocaleLowerCase();
+  return documents.flatMap(document =>
+    (document.source.lines ?? []).filter(line =>
+      !query || [line.name, line.printName, line.productId ?? line.id, document.id, document.receiptId, document.kind]
+        .join(" ").toLocaleLowerCase().includes(query),
+    ).map(line => {
+      const sign = document.kind === "Refund" ? -1 : 1;
+      return {
+        document,
+        name: line.printName || line.name,
+        code: line.productId ?? line.id,
+        qty: line.qty * sign,
+        gross: (line.subtotal ?? line.price * line.qty) * sign,
+      };
+    }),
   );
 }
 export function reportDrawer(state) {
@@ -487,9 +528,10 @@ export function reportExportRows(state, options, tab, controls = {}) {
       ["Net receipt sales", currency(s.total)],
       ["Orders", s.count],
       ["Average order value", currency(s.average)],
+      ...reportProfitRows(state, options),
       ...report.payments.map((row) => [row.name, currency(row.amount)]),
     ];
-  if (tab === 1)
+  if (tab === 1 || (tab === 2 && controls.mode === "Bill-wise"))
     return [
       [
         "Reference",
@@ -516,6 +558,13 @@ export function reportExportRows(state, options, tab, controls = {}) {
         row.kind,
         currency(row.total),
         row.source.staff ?? "",
+      ]),
+    ];
+  if (tab === 2 && controls.mode === "Item-wise")
+    return [
+      ["Reference", "Original receipt", "Date", "Record type", "Item", "Code", "Qty", "Gross sales (INR)"],
+      ...reportItemLines(report.documents, controls).map(({document, name, code, qty, gross}) => [
+        document.id, document.receiptId, document.date, document.kind, name, code, qty, currency(gross),
       ]),
     ];
   if (tab === 2) {
