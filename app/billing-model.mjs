@@ -1,3 +1,4 @@
+import {validUpiId} from './upi-qr.mjs';
 import {
   openOrder,
   addLine,
@@ -367,6 +368,9 @@ export function payBillingOrder(
     undefined,
     Boolean(paymentAmounts && hasCredit && allowCreditOverLimit),
   );
+  if (validUpiId(state.receiptSettings?.upiId) && receipt.tenders?.some(row => row.method === 'UPI' && row.amount > 0)) {
+    receipt.upiPayee = {upiId:state.receiptSettings.upiId, name:state.receiptSettings.name};
+  }
   receipt.cashReceived = cash;
   receipt.paymentReference = String(reference ?? "")
     .trim()

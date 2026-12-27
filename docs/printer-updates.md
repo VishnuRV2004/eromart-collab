@@ -36,3 +36,12 @@ Before merging to main (which automatically publishes a signed APK), physically 
 - Installing the update over the working APK retains the saved printer without reconnecting it.
 
 Record the phone, printer model, APK version and outcomes. Software tests verify compatibility contracts and routing, not successful paper output or the signing identity of a user's unknown installed build.
+
+## UPI amount QR integration
+
+QRs are generated locally for the UPI allocation and included on the printed
+bill when Print beside Shop UPI ID is enabled in Receipt printing. The renderer reconstructs generated QR SVG after sanitization; transport,
+timing, selected device, width, feed and cut settings are unchanged. Independent
+decoding passed on both 384-dot and 576-dot renderer output. Physical printer
+and phone scanning are not yet verified. The MPT-II 58 mm long-receipt footer/tail
+limitation remains open. See `upi-qr-review.md` for the baseline comparison and QA.
