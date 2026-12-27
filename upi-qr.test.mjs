@@ -10,15 +10,22 @@ import {saveReceiptSettings,settingsSnapshot,settingsReceiptPreview} from './app
 const config={name:'Test & Store',upiId:'test.shop@bank'},order={id:'O00001',number:1};
 const params=request=>new URL(request.uri).searchParams;
 
-test('UPI QR encodes only the entered UPI share and updates when amounts change',()=>{
+test('full UPI has an exact amount and a unique bill reference, while split UPI uses the static shop code',()=>{
   const request=checkoutUpiRequest(config,{Cash:'40',UPI:'60'},10000,order);
-  assert.equal(params(request).get('am'),'60.00');
+  assert.equal(params(request).has('am'),false);
+  assert.equal(params(request).has('tr'),false);
+  assert.equal(request.paise,6000);
   assert.equal(params(request).get('pa'),config.upiId);
   assert.equal(params(request).get('pn'),'Test & Store');
   assert.equal(params(request).get('cu'),'INR');
   const revised=checkoutUpiRequest(config,{Cash:'25',UPI:'75'},10000,order);
-  assert.equal(params(revised).get('am'),'75.00');
-  assert.notEqual(revised.uri,request.uri);
+  assert.equal(revised.paise,7500);
+  assert.equal(revised.uri,request.uri);
+  const full=checkoutUpiRequest(config,{UPI:'100'},10000,order);
+  const other=checkoutUpiRequest(config,{UPI:'100'},10000,{id:'O00002'});
+  assert.equal(params(full).get('am'),'100.00');
+  assert.notEqual(params(full).get('tr'),params(other).get('tr'));
+  assert.equal(checkoutUpiRequest(config,{UPI:'60'},10000,order),null);
   assert.equal(checkoutUpiRequest(config,{UPI:'0.29'},29,order).paise,29);
   assert.deepEqual(checkoutUpiRequest(config,{UPI:'60',Cash:'40'},10000,order),request);
 });
@@ -61,7 +68,7 @@ test('settings retain existing receipt options and permit clearing UPI without c
   assert.equal(state.receiptSettings.upiId,'');
 });
 
-test('QR generation leaves bills open; save captures payee and print uses the same UPI amount',()=>{
+test('QR generation leaves bills open; save captures the payee and print shows the split share next to the static QR',()=>{
   const state=normalizeState(initialState([{id:'item',name:'Item',category:'General',price:10000,active:true}]));
   state.receiptSettings={...config};
   const bill=newBillingOrder(state,'Quick bill');
@@ -75,6 +82,7 @@ test('QR generation leaves bills open; save captures payee and print uses the sa
   const html=saleReceipt(receipt,{...config,upiId:'new@bank',showPayments:false});
   assert.ok(html.includes('data-upi-qr="'+request.uri.replaceAll('&','&amp;')+'"'));
   assert.ok(html.includes('₹60.00'));
+  assert.ok(!html.includes(config.upiId));
   assert.deepEqual(receipt,saved);
   assert.equal(saleReceipt({...receipt,tenders:[{method:'Cash',amount:10000}]},config).includes('data-upi-qr'),false);
   assert.equal(saleReceipt({...receipt,deletedAt:'2026-12-27'},config).includes('data-upi-qr'),false);
@@ -97,6 +105,8 @@ test('receipt QR print choice removes QR from receipts and previews while preser
   saveReceiptSettings(state,{...fields,showUpiQr:true});
   assert.equal(saleReceipt(receipt,state.receiptSettings).includes('data-upi-qr'),true);
   assert.equal(settingsReceiptPreview({...fields,upiId:config.upiId,showUpiQr:true}).html.includes('data-upi-qr'),true);
+  const preview=settingsReceiptPreview({...fields,upiId:config.upiId,showUpiQr:true}).html;
+  assert.equal(params({uri:preview.match(/data-upi-qr="([^"]+)"/)[1].replaceAll('&amp;','&')}).get('am'),'190.00');
   saveReceiptSettings(state,{...fields,showUpiQr:undefined});
   assert.equal(settingsSnapshot(state).showUpiQr,true);
   assert.equal(settingsSnapshot(normalizeState(initialState([]))).showUpiQr,true);

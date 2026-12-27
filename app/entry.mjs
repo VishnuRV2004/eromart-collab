@@ -29,7 +29,20 @@ async function openRegister(quickBill) {
       if(mobileStyles)document.head.append(mobileStyles);
       window.eromartQuickBill=quickBill;
     }
-    await import('./app.mjs');
+    try {
+      await import('./app.mjs');
+    } catch (error) {
+      // A browser update can switch cached modules while a previous page is still opening.
+      const retryKey = 'eromart.reload-for-module-update';
+      if (window.eromartAndroid || !navigator.onLine || !navigator.serviceWorker?.controller ||
+          !(error instanceof SyntaxError) || !error.message.includes('does not provide an export') ||
+          sessionStorage.getItem(retryKey)) throw error;
+      sessionStorage.setItem(retryKey, '1');
+      location.reload();
+      // Leave the current login flow pending while the fresh document loads.
+      await new Promise(() => {});
+    }
+    sessionStorage.removeItem('eromart.reload-for-module-update');
     quickBill?.finish();
   }finally{
     loading?.remove();

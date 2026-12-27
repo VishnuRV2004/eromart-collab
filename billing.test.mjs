@@ -98,6 +98,23 @@ test("billing amounts reject nondecimal, negative, fractional-paise and unsafe i
     assert.throws(() => billingMoney(value));
   assert.deepEqual(billingCashOptions(10001), [10001, 20000, 50000, 100000]);
 });
+test("explicit split checkout leaves the bill open until at least two tenders cover it", () => {
+  const state = shop();
+  const order = bill(state);
+  const settle = paymentAmounts => payBillingOrder(state, order.id, {
+    method: "Split", paymentAmounts, expectedTotal: 10001,
+  });
+  assert.throws(() => settle({UPI:"100.01"}), /at least two payment methods/);
+  assert.throws(() => settle({Cash:"50",UPI:"40"}), /add up/);
+  assert.equal(state.receipts.length,0);
+  assert.equal(state.orders.length,1);
+  const receipt = settle({Cash:"50",UPI:"50.01"});
+  assert.equal(receipt.method,"Split");
+  assert.deepEqual(receipt.tenders,[{method:"Cash",amount:5000},{method:"UPI",amount:5001}]);
+  assert.equal(state.orders.length,0);
+  assert.throws(() => settle({Cash:"50",UPI:"50.01"}), /no longer open/);
+  assert.equal(state.receipts.length,1);
+});
 test("catalogue filters use saved barcodes, print names, categories, availability and diets", () => {
   const state = shop();
   assert.equal(billingProducts(state).length, 4);

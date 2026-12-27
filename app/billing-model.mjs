@@ -316,6 +316,8 @@ export function payBillingOrder(
     throw new Error("The bill total changed. Review the payment again.");
   if (paymentAmounts) {
     const payment = billingPaymentRows(paymentAmounts, total);
+    if (method === "Split" && payment.method !== "Split")
+      throw new Error("Enter amounts for at least two payment methods.");
     method = payment.method;
     split = payment.split ?? {};
     paymentAmount = payment.paymentAmount;
