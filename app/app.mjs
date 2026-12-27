@@ -2480,7 +2480,7 @@ document.addEventListener('submit', async event=>{
     } else if (form.id==='receipt-settings') {
       const name=data.get('name').trim();
       if (!name) throw new Error('Enter the business name.');
-      save(next=>{next.receiptSettings={name,address:data.get('address').trim(),footer:data.get('footer').trim(),paper:data.get('paper'),hsn:data.has('hsn')};});
+      save(next=>{next.receiptSettings={...next.receiptSettings,name,address:data.get('address').trim(),footer:data.get('footer').trim(),paper:data.get('paper'),hsn:data.has('hsn')};});
       status('Receipt settings saved.');
     } else if (form.id==='tax-form') {
       save(next=>saveGst(next,{rate:data.get('tax'),gstin:data.get('gstin')??next.gst?.gstin??'',fssai:data.get('fssai')??next.gst?.fssai??''}));

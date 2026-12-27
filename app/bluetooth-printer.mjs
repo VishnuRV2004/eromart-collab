@@ -1,3 +1,4 @@
+import {upiQrSvg} from './upi-qr.mjs';
 // Prints receipts straight to a paired Bluetooth thermal printer. Only the Android app can reach
 // one, through window.eromartAndroid.printer (see android/app/src/main/assets/native/bridge.js).
 //
@@ -164,6 +165,8 @@ export async function receiptPictures(html,dots) {
   else slip.classList.add('wide');
   const pictures=[],logo=slip.querySelector('img.receipt-logo')?.getAttribute('src');
   slip.querySelectorAll('img,script,style,link,iframe,svg').forEach(node=>node.remove());
+  // Recreate trusted, local QR paths after removing arbitrary SVG from receipt HTML.
+  for(const code of slip.querySelectorAll('[data-upi-qr]'))code.innerHTML=upiQrSvg(code.dataset.upiQr,150);
   if(logo?.startsWith('data:image/png;'))pictures.push(await logoPicture(logo,dots).catch(()=>null));
 
   const width=dots/scale,host=document.createElement('div'),root=host.attachShadow({mode:'open'});

@@ -8,6 +8,9 @@ import {createCommerce} from './commerce.mjs';
 import {createSaas} from './saas.mjs';
 
 const types = {
+  '/upi-qr.mjs':'text/javascript; charset=utf-8',
+  '/vendor/qrcode-generator.mjs':'text/javascript; charset=utf-8',
+  '/vendor/qrcode-generator.LICENSE.txt':'text/plain; charset=utf-8',
   '/receipts-view.mjs': 'text/javascript; charset=utf-8',
   '/receipts-model.mjs': 'text/javascript; charset=utf-8',
   '/receipts.css': 'text/css; charset=utf-8',
