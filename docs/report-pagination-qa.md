@@ -12,4 +12,4 @@ Verification:
 - Downloaded all seven report sections for the full-month sample and rendered their first pages. Products, Bills, Credit, Drawer and Deleted bills had one page; Overview and Payments had two. No unwanted leading page was observed. Empty Credit/Deleted bills sections contained their ordinary headings.
 - No physical Android printer was available. Its final paper output still requires device confirmation. The existing MPT-II 58 mm long-receipt limitation remains unverified; this change does not modify Bluetooth transport, cutting or paper feed.
 
-This correction is local pending the next requested PR/release, alongside the separately committed payment-row switching correction.
+Validated alongside the payment-row switching correction; both changes preserve the existing app layout and register data.
