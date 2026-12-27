@@ -11,6 +11,7 @@ import { removeCombo } from "./combos.mjs";
 import {
   billingMoney,
   billingPaymentRows,
+  selectBillingPayment,
   billingSplit,
   billingProducts,
   billingOrder,
@@ -624,15 +625,16 @@ export function mountBilling(host, ctx) {
       ${field("WhatsApp number (optional)", input("whatsapp", phone ?? customer?.phone ?? "", "tel", 'maxlength="30" autocomplete="off"'))}`;
   }
   function selectQuickPayment(method) {
-    const entry = dialog.querySelector(`[data-quick-amount="${method}"]`);
-    if (entry.dataset.entered && paymentMethod) return;
+    const entries = [...dialog.querySelectorAll("[data-quick-amount]")];
+    const automatic = Object.fromEntries(entries.filter(entry => entry.dataset.autoAmount !== undefined)
+      .map(entry => [entry.dataset.quickAmount, entry.dataset.autoAmount]));
+    const selected = selectBillingPayment(quickPaymentAmounts(), automatic, method, paymentTotal);
     paymentMethod = method;
-    entry.dataset.entered = "true";
-    if (method === "Credit") entry.value = "0";
-    else if (method !== "Cash" && !entry.value) {
-      const current=quickPaymentAmounts();
-      const used=Object.entries(current).filter(([name])=>name!==method).reduce((sum,[,value])=>sum+billingMoney(value||"0"),0);
-      entry.value=(Math.max(0,paymentTotal-used)/100).toFixed(2);
+    for (const entry of entries) {
+      const name = entry.dataset.quickAmount;
+      entry.value = selected.amounts[name];
+      delete entry.dataset.autoAmount;
+      if (selected.automatic[name] !== undefined) entry.dataset.autoAmount = selected.automatic[name];
     }
     $("billing-error").textContent = "";
     updateQuickPayment();
@@ -1145,6 +1147,7 @@ export function mountBilling(host, ctx) {
     }
   });
   root.addEventListener("input", (event) => {
+    if (event.target.matches("[data-quick-amount]")) delete event.target.dataset.autoAmount;
     if (event.target.matches("[data-price]")) updatePrice(event.target);
     if (event.target.id === "billing-search") {
       ui.query = event.target.value;

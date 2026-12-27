@@ -30,6 +30,30 @@ export function billingMoney(value) {
 export const billingSplit = (amounts) => tenders
   .map((method) => ({ method, amount: billingMoney(amounts[method] || "0") }))
   .filter((row) => row.amount > 0);
+export function selectBillingPayment(amounts, automatic, method, total) {
+  const next = { ...amounts }, suggestions = {};
+  for (const name of Object.keys(next)) {
+    if (name === method) continue;
+    let value;
+    try { value = billingMoney(next[name] || "0"); } catch {}
+    if (automatic[name] === next[name] || value === 0 || value >= total) next[name] = "";
+  }
+  let current;
+  try { current = billingMoney(next[method] || "0"); } catch { return { amounts: next, automatic: suggestions }; }
+  if (!current || automatic[method] === next[method]) {
+    next[method] = "";
+    if (method === "Credit") next[method] = "0";
+    else if (method !== "Cash") {
+      try {
+        const used = Object.entries(next).filter(([name]) => name !== method)
+          .reduce((sum, [, value]) => sum + billingMoney(value || "0"), 0);
+        if (used < total) next[method] = ((total - used) / 100).toFixed(2);
+      } catch {}
+    }
+    if (next[method]) suggestions[method] = next[method];
+  }
+  return { amounts: next, automatic: suggestions };
+}
 export function billingPaymentRows(amounts, total) {
   const payments = billingSplit(amounts);
   const credit = billingMoney(amounts.Credit || "0");
