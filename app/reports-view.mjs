@@ -665,7 +665,7 @@ export function mountSalesReports(
       frame.contentWindow.focus();
       frame.contentWindow.print();
     };
-    printFrame.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Eromart ${esc(sectionName(ui.tab))}</title><style>${theme.replaceAll(":host", "body")} @page{size:A4;margin:12mm}body{container-type:normal}.main{width:100%;padding:0;max-width:none}.printonly{margin-bottom:14px}.no-print{display:none!important}@media print{button,input,select,textarea{display:none!important}}</style></head><body>${clone.outerHTML}</body></html>`;
+    printFrame.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Eromart ${esc(sectionName(ui.tab))}</title><style>${theme.replaceAll(":host", "body")} @page{size:A4;margin:12mm}body{container-type:normal}.main{width:100%;padding:0;max-width:none}.printonly{margin-bottom:14px}.no-print{display:none!important}@media print{button,input,select,textarea{display:none!important}.panel{break-inside:auto;page-break-inside:auto;overflow:visible}.tablewrap{overflow:visible}.panelhead{break-after:avoid;page-break-after:avoid}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}}</style></head><body>${clone.outerHTML}</body></html>`;
     document.body.append(printFrame);
   }
   async function pdfReport() {
