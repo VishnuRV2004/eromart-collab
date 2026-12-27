@@ -19,7 +19,7 @@ export function settingsSnapshot(state,language='en') {
   return {language:settingsLanguages.some(([code])=>code===state.registerPreferences?.language)?state.registerPreferences.language:language,taxOn:!state.taxOff,rate:state.taxBasisPoints/100,
     gstin:state.gst?.gstin??'',fssai:state.gst?.fssai??'',categoryTax,categories,business:receipt.name??'Eromart POS',
     address:receipt.address??'',footer:receipt.footer??'Thank you! Visit again.',paper:receipt.paper??'80 mm',showHsn:Boolean(receipt.hsn),
-    upiId:receipt.upiId??'',mobile:receipt.mobile??'',showMobile:Boolean(receipt.showMobile),
+    upiId:receipt.upiId??'',showUpiQr:receipt.showUpiQr!==false,mobile:receipt.mobile??'',showMobile:Boolean(receipt.showMobile),
     receiptFssai:receipt.fssai??state.gst?.fssai??'',showFssai:Boolean(receipt.showFssai),
     showPayments:receipt.showPayments??state.subscription?.plan!=='quick-bill',showBillNumber:receipt.showBillNumber!==false,
     manager:state.staff?.find(row=>row.role==='Manager'&&row.active)?.name??'',login:Boolean(state.staff?.length),
@@ -51,8 +51,8 @@ export function saveReceiptSettings(state,fields) {
   const upiId=clean(fields.upiId??state.receiptSettings?.upiId??'',100);
   if(upiId&&!validUpiId(upiId))throw Error('Enter a valid shop UPI ID, such as shop@bank.');
   const options={};
-  for(const key of ['showMobile','showFssai','showPayments','showBillNumber']){
-    const value=fields[key]??state.receiptSettings?.[key]??(key==='showBillNumber');
+  for(const key of ['showMobile','showFssai','showPayments','showBillNumber','showUpiQr']){
+    const value=fields[key]??state.receiptSettings?.[key]??(key==='showBillNumber'||key==='showUpiQr');
     if(typeof value!=='boolean')throw Error('Choose valid receipt options.');
     options[key]=value;
   }
@@ -80,9 +80,9 @@ export function registerAccessKey(value) {
   if(typeof value!=='string'||!value.trim())throw Error('Enter the register access key in Settings → Owner sync.');
   return value.trim();
 }
-export function settingsReceiptPreview({business,address,footer,paper,showHsn,mobile,showMobile,receiptFssai,showFssai,showPayments,showBillNumber=true,upiId=''}) {
+export function settingsReceiptPreview({business,address,footer,paper,showHsn,mobile,showMobile,receiptFssai,showFssai,showPayments,showBillNumber=true,showUpiQr=true,upiId=''}) {
   const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const qr=checkoutUpiRequest({name:business,upiId:upiId.trim()},{Cash:'100',UPI:'90'},19000,{id:'SAMPLE'});
+  const qr=showUpiQr&&checkoutUpiRequest({name:business,upiId:upiId.trim()},{Cash:'100',UPI:'90'},19000,{id:'SAMPLE'});
   return {paper:paperSizes.includes(paper)?paper:'80 mm',width:paper==='58 mm'?'50mm':paper==='A4'?'180mm':'76mm',
     html:`<h3>${e(business.trim()||'Business name')}</h3><p>${e(address)}</p>${showMobile&&mobile?`<p>Mobile ${e(mobile)}</p>`:''}${showFssai&&receiptFssai?`<p>FSSAI ${e(receiptFssai)}</p>`:''}<hr>${showBillNumber?'<div class="summaryrow"><span>Bill number</span><b>E00001</b></div>':''}<div class="summaryrow"><span>Filter coffee × 2 ${showHsn?'<small style="display:block">HSN / SAC: demo</small>':''}</span><b>₹130.00</b></div><div class="summaryrow"><span>Idli plate × 1</span><b>₹60.00</b></div><hr><div class="summaryrow"><b>Total</b><b>₹190.00</b></div>${showPayments?'<hr><div class="summaryrow"><span>Cash</span><b>₹100.00</b></div><div class="summaryrow"><span>UPI</span><b>₹90.00</b></div>':''}${qr?upiAmountMarkup({upiId},qr,value=>'₹'+(value/100).toFixed(2),true):''}<hr><p>${e(footer)}</p>`};
 }

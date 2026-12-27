@@ -77,7 +77,7 @@ export function saleReceipt(receipt, config={}, {copy=false, due=0, refunded=0}=
   const cash=payments.find(payment=>payment.method==='Cash');
   const payee=receipt.upiPayee ?? config;
   const upi=payments.filter(payment=>payment.method==='UPI').reduce((sum,payment)=>sum+payment.amount,0);
-  const request=!receipt.deletedAt && !refunded && !receipt.gateway
+  const request=config.showUpiQr!==false && !receipt.deletedAt && !refunded && !receipt.gateway
     ? checkoutUpiRequest(payee,{UPI:(upi/100).toFixed(2)},receipt.total,{id:receipt.orderId ?? receipt.id}) : null;
   const units=receipt.lines.reduce((total,line)=>total+line.qty,0);
   return header({...config,gstin:receipt.gstin},saleTitle(receipt),receipt.id,receipt.createdAt,copy)+

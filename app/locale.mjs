@@ -122,6 +122,7 @@ const labels=[
 ];
 const messages=new Map(labels.map(([key,...rest])=>[key,new Map([...locales.keys()].slice(1).map((language,index)=>[language,rest[index]]))]));
 const reviewed=new Map([
+  ["Print UPI QR", ["UPI QR-ஐ அச்சிடு", "UPI QR ప్రింట్ చేయండి", "UPI QR പ്രിന്റ് ചെയ്യുക", "UPI QR प्रिंट करें", "UPI QR ಮುದ್ರಿಸಿ", "UPI QR প্রিন্ট করুন", "UPI QR પ્રિન્ટ કરો"]],
   ["Shop UPI ID", ["கடை UPI ID", "షాప్ UPI ID", "കടയുടെ UPI ID", "दुकान की UPI ID", "ಅಂಗಡಿಯ UPI ID", "দোকানের UPI ID", "દુકાનની UPI ID"]],
   ["UPI QR", ["UPI QR", "UPI QR", "UPI QR", "UPI QR", "UPI QR", "UPI QR", "UPI QR"]],
   ["Set the shop UPI ID in Receipt printing to generate a QR.", ["QR உருவாக்க ரசீது அச்சிடலில் கடையின் UPI ID-ஐ அமைக்கவும்.", "QR కోసం రసీదు ప్రింటింగ్‌లో షాప్ UPI ID నమోదు చేయండి.", "QR സൃഷ്ടിക്കാൻ രസീത് പ്രിന്റിംഗിൽ കടയുടെ UPI ID നൽകുക.", "QR बनाने के लिए रसीद प्रिंटिंग में दुकान की UPI ID दर्ज करें।", "QR ರಚಿಸಲು ರಸೀದಿ ಮುದ್ರಣದಲ್ಲಿ ಅಂಗಡಿಯ UPI ID ನಮೂದಿಸಿ.", "QR তৈরি করতে রসিদ প্রিন্টিংয়ে দোকানের UPI ID দিন।", "QR બનાવવા રસીદ પ્રિન્ટિંગમાં દુકાનની UPI ID દાખલ કરો."]],

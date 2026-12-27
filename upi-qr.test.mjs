@@ -5,7 +5,7 @@ import {selectBillingPayment,newBillingOrder,addBillingItem,payBillingOrder} fro
 import {initialState} from './app/pos.mjs';
 import {normalizeState} from './app/backup.mjs';
 import {saleReceipt} from './app/receipt.mjs';
-import {saveReceiptSettings,settingsSnapshot} from './app/settings-model.mjs';
+import {saveReceiptSettings,settingsSnapshot,settingsReceiptPreview} from './app/settings-model.mjs';
 
 const config={name:'Test & Store',upiId:'test.shop@bank'},order={id:'O00001',number:1};
 const params=request=>new URL(request.uri).searchParams;
@@ -80,5 +80,25 @@ test('QR generation leaves bills open; save captures payee and print uses the sa
   assert.equal(saleReceipt({...receipt,deletedAt:'2026-12-27'},config).includes('data-upi-qr'),false);
   assert.equal(saleReceipt(receipt,config,{refunded:1000}).includes('data-upi-qr'),false);
   assert.match(upiQrSvg(request.uri),/shape-rendering="crispEdges"/);
+});
+
+test('receipt QR print choice removes QR from receipts and previews while preserving checkout QR and payee',()=>{
+  const state=normalizeState(initialState([]));
+  state.receiptSettings={...config};
+  const fields={business:config.name,address:'',footer:'',paper:'58 mm',showHsn:false,showUpiQr:false};
+  saveReceiptSettings(state,fields);
+  assert.equal(settingsSnapshot(state).showUpiQr,false);
+  assert.equal(state.receiptSettings.upiId,config.upiId);
+  assert.ok(checkoutUpiRequest(state.receiptSettings,{UPI:'100'},10000,order));
+  const receipt={id:'E00001',orderId:order.id,createdAt:'2026-12-27T00:00:00Z',mode:'Quick bill',
+    lines:[{name:'Item',price:10000,qty:1}],subtotal:10000,tax:0,total:10000,method:'UPI',upiPayee:config};
+  assert.equal(saleReceipt(receipt,state.receiptSettings).includes('data-upi-qr'),false);
+  assert.equal(settingsReceiptPreview({...fields,upiId:config.upiId}).html.includes('data-upi-qr'),false);
+  saveReceiptSettings(state,{...fields,showUpiQr:true});
+  assert.equal(saleReceipt(receipt,state.receiptSettings).includes('data-upi-qr'),true);
+  assert.equal(settingsReceiptPreview({...fields,upiId:config.upiId,showUpiQr:true}).html.includes('data-upi-qr'),true);
+  saveReceiptSettings(state,{...fields,showUpiQr:undefined});
+  assert.equal(settingsSnapshot(state).showUpiQr,true);
+  assert.equal(settingsSnapshot(normalizeState(initialState([]))).showUpiQr,true);
 });
 

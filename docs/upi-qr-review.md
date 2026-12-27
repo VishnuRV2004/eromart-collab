@@ -20,7 +20,10 @@ are present. Printer preferences, feed/cut settings and native transport are ret
 
 ## Final workflow
 
-- Configure Shop UPI ID in the existing Receipt printing form.
+- Configure Shop UPI ID in the existing Receipt printing form. The Print choice
+  next to it controls receipt QR printing independently of checkout QR display.
+  Disabling it removes QR from receipts and the live preview while retaining
+  the saved UPI ID. Existing QR printing stays enabled unless explicitly disabled.
 - Enter/select the UPI payment row. Its amount generates the QR automatically
   inside that row, without a new button, checkbox, or extra unpaid-bill screen.
 - Cash 40 + UPI 60 generates a request for 60, not the bill total of 100.
@@ -38,7 +41,7 @@ are present. Printer preferences, feed/cut settings and native transport are ret
 
 ## Verification
 
-289 automated tests pass. Added coverage exercises split amounts, switches,
+290 automated tests pass. Added coverage exercises split amounts, switches,
 invalid/missing payees, decimal precision, no settlement on QR generation,
 printed amount/payee consistency, and receipt settings retention.
 
@@ -56,3 +59,7 @@ after removing arbitrary SVG from print HTML. ESC/POS bytes, chunking, timing,
 paper feed, cut settings, storage keys, Kotlin, bridge and application identity
 are unchanged. Physical scan/print testing remains required. The existing MPT-II
 58 mm long-receipt footer/tail issue remains unverified on hardware.
+
+Receipt QR preference: browser verified that unchecking Print beside Shop UPI ID
+removes the QR from live preview, and Save print settings persists the choice.
+Automated coverage verifies printed receipts omit it while checkout still generates it.
