@@ -45,3 +45,7 @@ timing, selected device, width, feed and cut settings are unchanged. Independent
 decoding passed on both 384-dot and 576-dot renderer output. Physical printer
 and phone scanning are not yet verified. The MPT-II 58 mm long-receipt footer/tail
 limitation remains open. See `upi-qr-review.md` for the baseline comparison and QA.
+
+## Supplied reports-print v12 integration
+
+Reports use a top-level native report callback, matching saved roll width for direct Bluetooth printing and retaining Android roll/A4 fallback. Report raster chunks are combined into one job with feed/cut applied once. Existing device preferences, Bluetooth transport, ESC/POS byte generation and timing remain unchanged. Source/asset comparison, retained report access, 294 tests and browser checks are documented in reports-v12-integration.md. Physical 58/80 mm checks are still required; the MPT-II 58 mm long-receipt footer/tail issue remains unverified.

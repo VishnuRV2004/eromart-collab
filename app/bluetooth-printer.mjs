@@ -132,6 +132,12 @@ dd{margin:0;text-align:right}
 .receipt-footer,.paperend,.receipt-refunds,.receipt-note{border-top:1px dashed #000;padding-top:6px;margin-top:8px}
 .receipt-kitchen td{font-size:15px}
 .receipt-kitchen td:last-child{font-size:20px;font-weight:700}
+.report-slip-part h2{font-size:14px;border-bottom:1px solid #000;padding:4px 0}
+.report-print-row{border-bottom:1px dashed #000;padding:3px 0}
+.report-print-row div{display:flex;justify-content:space-between;gap:5px}
+.report-print-row div>*{min-width:0}
+.report-print-row span{text-align:right}
+.report-print-row small{display:block}
 `;
 
 const image=source=>new Promise((resolve,reject)=>{
@@ -211,7 +217,13 @@ function base64(bytes) {
 }
 
 export async function sendReceipt(device,printer,html) {
-  const pictures=await receiptPictures(html,printerWidths[printer.width]);
+  const dots=printerWidths[printer.width];
+  const report=html.includes('data-report-slip="true"')
+    ? new DOMParser().parseFromString(html,'text/html').querySelector('[data-report-slip="true"]')
+    : null;
+  const parts=report?.children.length ? [...report.children].map(node=>node.outerHTML) : [html];
+  const pictures=[];
+  for(const part of parts) pictures.push(...await receiptPictures(part,dots));
   pictures.push(blankPaper(pictures[0].stride,printer.feed));
   const problem=await device.print(printer.address,base64(escposJob(pictures,{cut:printer.cut})),printTiming(pictures));
   if(problem)throw new Error(printerProblem(problem));

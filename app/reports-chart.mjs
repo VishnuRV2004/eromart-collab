@@ -12,6 +12,36 @@ const money = (n) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+export function profitWaterfall({ net, foodCost, waste, expenses, profit }) {
+  if (![net, foodCost, waste, expenses, profit].some(Boolean)) {
+    return '<p class="muted">No sales or recorded costs in this period.</p>';
+  }
+
+  let balance = net;
+  const steps = [{ label: "Net sales", start: 0, end: net, value: net }];
+  for (const [label, cost] of [["Stock cost", foodCost], ["Waste", waste], ["Expenses", expenses]]) {
+    steps.push({ label, start: balance, end: balance - cost, value: -cost });
+    balance -= cost;
+  }
+  steps.push({ label: profit < 0 ? "Net loss" : "Net profit", start: 0, end: profit, value: profit });
+  const endpoints = steps.flatMap(step => [step.start, step.end]);
+  const low = Math.min(0, ...endpoints);
+  const high = Math.max(0, ...endpoints);
+  const position = value => 100 * (value - low) / (high - low);
+  return `<div class="profit-waterfall">
+    <div class="profit-waterfall-plot">
+      <i class="profit-waterfall-zero" aria-hidden="true" style="bottom:${position(0)}%"></i>
+      ${steps.map((step, index) => `<div class="profit-waterfall-slot">
+        ${step.value ? `<span class="profit-waterfall-bar ${step.value < 0 ? "loss" : index === steps.length - 1 ? "gain" : ""}"
+          aria-hidden="true" style="bottom:${position(Math.min(step.start, step.end))}%;height:${Math.abs(position(step.end) - position(step.start))}%"></span>` : ""}
+      </div>`).join("")}
+    </div>
+    <div class="profit-waterfall-labels">
+      ${steps.map(step => `<div><span>${step.label}</span><strong>${money(step.value)}</strong></div>`).join("")}
+    </div>
+  </div>`;
+}
+
 export function columnChart(data, unit = "items") {
   if (!data.length) return '<div class="empty">No sales in this period.</div>';
   const values = data.map((a) => a.sales),

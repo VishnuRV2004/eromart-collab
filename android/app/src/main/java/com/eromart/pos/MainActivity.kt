@@ -171,6 +171,9 @@ class MainActivity : AppCompatActivity(), WebBridge.Host {
 
     override fun printHtml(html: String, title: String) = runOnUiThread { printing.printHtml(html, title) }
 
+    override fun printRollHtml(html: String, title: String, paper: String) =
+        runOnUiThread { printing.printHtml(html, title, paper) }
+
     override fun openLink(url: String) = runOnUiThread {
         val uri = url.toUri()
         when {

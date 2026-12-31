@@ -18,13 +18,6 @@ export const workspaceTheme=String.raw`
 .qb-mobile-dialog :is(input,select,textarea){font-family:inherit;font-size:16px;min-height:46px}
 .qb-mobile-dialog :is(button,.btn){min-height:44px}
 .qb-mobile-screen :is(.tabs,.seg){scrollbar-width:none}
-.mobile-report-total{padding:22px 0 24px;border-bottom:1px solid #e5e5e5;margin-bottom:20px}
-.mobile-report-total>span{display:block;color:#62656b;font-size:13px}
-.mobile-report-total>strong{display:block;font-size:36px;font-weight:750;letter-spacing:-1.3px;color:#27292d;margin:9px 0 12px;overflow-wrap:anywhere}
-.mobile-report-total>div{display:flex;gap:22px;color:#62656b;font-size:12px}
-.mobile-payments>div{position:relative;display:flex;justify-content:space-between;gap:12px;padding:15px 0 19px;border-bottom:1px solid #e5e5e5;font-size:14px}
-.mobile-payments>div i{position:absolute;bottom:0;left:0;height:3px;border-radius:2px;background:#27292d;max-width:100%}
-.mobile-payments>div:nth-child(2) i{background:#ed1c2e}
 .qb-mobile-screen .tabs::-webkit-scrollbar{display:none}
 .qb-mobile-screen .qb-mobile-sort{display:none}
 .qb-mobile-screen .qb-section-picker{display:none}
@@ -65,7 +58,7 @@ export const workspaceTheme=String.raw`
 .qb-mobile-screen :is(.rtitle,.header>div:first-child){flex:1 1 auto}
 .qb-mobile-screen[data-surface=reports] .toolbar{padding:0;display:block}
 .qb-mobile-screen[data-surface=reports] .filters{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%}
-.qb-mobile-screen[data-surface=reports] .quick{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:4px;gap:2px;border-radius:12px}
+.qb-mobile-screen[data-surface=reports] #presets{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:4px;gap:2px;border-radius:12px}
 .qb-mobile-screen[data-surface=reports] .quick button{padding:10px 4px;font-size:11px;min-height:40px;white-space:normal}
 .qb-mobile-screen[data-surface=reports] .field{display:grid;gap:6px;min-width:0;font-size:11px}
 .qb-mobile-screen[data-surface=reports] .field input{width:100%;min-width:0}
@@ -201,7 +194,6 @@ export const workspaceTheme=String.raw`
  .qb-mobile-screen[data-surface=customers] .rsummary .value{font-size:21px}
  .qb-mobile-screen[data-surface=customers] .customer button{font-size:13px}
  .qb-mobile-screen[data-surface=billing] .cart .orderline .price-edit input{font-size:14px}
- .mobile-report-total>strong{font-size:var(--qb-font-metric,32px);color:#18365f}
  .qb-mobile-dialog :is(.modalhead,.dialog-heading) h2{font-size:17px}
  .qb-mobile-dialog .total strong{font-size:20px}
  .qb-mobile-screen[data-surface=customers] .rsummary .kpi:nth-child(2) .value{color:#99631e}
@@ -236,8 +228,6 @@ export const workspaceTheme=String.raw`
 .qb-mobile-screen .product-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .qb-mobile-dialog .product-detail .summaryrow{gap:16px}
 
-.quick-reports .header-actions .refresh-only{display:grid;place-items:center;width:40px;min-width:40px;height:40px;padding:0}
-.quick-reports .header-actions .refresh-only svg{width:18px;height:18px}
 .quick-reports .toolbar>.right{display:none}
 @media(max-width:600px){
  .qb-mobile-screen[data-surface=reports] .header{margin-bottom:8px;padding-bottom:8px}
@@ -250,8 +240,6 @@ export const workspaceTheme=String.raw`
  .qb-mobile-screen[data-surface=reports] .field input{min-height:40px}
  .qb-mobile-screen[data-surface=reports] .qb-section-picker{gap:4px;margin-bottom:5px}
  .qb-mobile-screen[data-surface=reports] .qb-section-picker select{min-height:40px;padding:8px 11px}
- .qb-mobile-screen[data-surface=reports] .mobile-report-total{padding:10px 0 14px;margin-bottom:10px}
- .qb-mobile-screen[data-surface=reports] .mobile-report-total>strong{margin:4px 0 6px}
  .qb-mobile-screen[data-surface=reports] .panel{margin-bottom:12px}
 }
 @media(max-width:370px){.qb-mobile-screen[data-surface=reports] .header h1{font-size:21px}}
@@ -287,6 +275,7 @@ export function polishWorkspace(host,kind){
     select.replaceChildren(...buttons.map((button,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=button.textContent.replace(/\s+/g,' ').trim();option.selected=button.classList.contains('active')||button.getAttribute('aria-selected')==='true'||button.getAttribute('aria-pressed')==='true';return option;}));picker.dataset.signature=signature;
    }
   });
+  if(kind==='reports')return;
   root.querySelectorAll('.tablewrap table').forEach(table=>{
    if(table.closest('.modalbody')||table.closest('.paper'))return;
    table.dataset.mobileTable='';

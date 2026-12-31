@@ -1,6 +1,7 @@
 import { receiptTenders, receiptPaymentChanges, creditDue, drawerTotal, updateShift } from "./pos.mjs";
 import { gstReport } from "./gst.mjs";
 import { staffSales } from "./staff.mjs";
+import { kitchenProfit } from "./kitchen.mjs";
 
 export const reportTabs = [
   "Overview",
@@ -362,6 +363,12 @@ export function buildSalesReport(state, options) {
     ),
   };
 }
+export function reportProfit(state, { from, to, type }) {
+  if (!validReportRange({ from, to, type })) return {net:0,foodCost:0,waste:0,expenses:0,profit:0,units:0};
+  const channel = type === "Takeaway" ? "Pickup" : !type || type === "All order types" ? "" : type;
+  return kitchenProfit(state, { from, to, channel });
+}
+
 export function filterReportLedger(
   documents,
   { search = "", payment = "All" } = {},
