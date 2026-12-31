@@ -244,10 +244,10 @@ export default "\n:host{--brand:#193a6a;--ink:#18263b;--muted:#657184;--line:#e2
 .quick-billing .products.list .catalog-remove { top: 50%; bottom: auto; right: 49px; transform: translateY(-50%); display: grid; place-items: center; width: 34px; height: 34px; min-height: 34px; line-height: 1; }
 .quick-billing .pname { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; font-weight: 640; letter-spacing: -.012em; }
 
-.quick-billing .products:not(.list) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.quick-billing .products:not(.list) .pbody { padding-inline: 6px; }
-.quick-billing .products:not(.list) .pbody > .row { gap: 4px; }
-.quick-billing .products:not(.list) .pbody > .row:nth-last-child(2) { flex-wrap: wrap; }
+.cashier .products:not(.list) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cashier .products:not(.list) .pbody { padding-inline: 6px; }
+.cashier .products:not(.list) .pbody > .row { gap: 4px; }
+.cashier .products:not(.list) .pbody > .row:nth-last-child(2) { flex-wrap: wrap; }
 .quick-billing .products:not(.list) .price { min-width: 0; max-width: 100%; font-size: 12px !important; overflow-wrap: anywhere; }
 .quick-billing .products:not(.list) .add { flex: none; width: 28px !important; min-width: 28px !important; height: 28px !important; min-height: 28px !important; margin-left: auto; line-height: 1; }
 .quick-billing .products:not(.list) .catalog-remove { top: 6px; left: 6px; right: auto; bottom: auto; width: 28px; height: 28px; min-height: 28px !important; display: grid; place-items: center; line-height: 1; }
