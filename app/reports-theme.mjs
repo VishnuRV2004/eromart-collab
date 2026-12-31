@@ -39,55 +39,103 @@ export default `
 .payrow strong{min-width:0;overflow-wrap:anywhere;text-align:right}.trend-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}.chartsummary{gap:8px}.trend-scroll:focus-visible{outline:2px solid #193a6a;outline-offset:2px}
 @container(max-width:600px){.trend-scroll .chart{min-width:480px}}
 
+.quick-reports .header { margin-bottom: 16px; }
+.quick-reports .toolbar { margin-bottom: 14px; }
+.quick-reports .toolbar > .right { display: none; }
+.report-dates { color: var(--ink); font-size: 12px; }
+.report-dates summary, .report-detail summary { cursor: pointer; font-weight: 600; }
+.report-dates summary { padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; }
+.report-dates summary span { color: var(--muted); font-weight: 400; margin-left: 5px; }
+.report-date-fields { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0 0; }
+.quick-reports #report-reset { justify-self: end; }
+.report-stack { display: grid; gap: 12px; }
+.report-stack > .callout, .quick-reports .report-stack > .panel { margin: 0; }
+.report-view-picker .quick { width: fit-content; }
+.report-summary-grid { display: grid; gap: 8px; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; }
+.report-summary-grid > div, .report-profit-result {
+  min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--side);
+}
+.report-summary-grid dt, .report-profit-result :is(span, small) { color: var(--muted); }
+.report-summary-grid dd, .report-profit-result strong {
+  display: block; margin: 4px 0 0; font-weight: 700; color: var(--brand);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.report-summary-grid dd { font-size: clamp(17px, 2cqi, 23px); }
+.report-profit-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; gap: 14px; }
+.report-profit-result { display: grid; align-content: center; gap: 2px; padding: 14px 16px; }
+.report-profit-result strong { font-size: 25px; }
+.report-profit-chart { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.report-profit-chart h3 { font-size: 13px; margin-bottom: 10px; }
+.profit-waterfall-plot, .profit-waterfall-labels {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); text-align: center;
+}
+.profit-waterfall-plot { position: relative; height: 98px; border-block: 1px solid var(--line); }
+.profit-waterfall-slot { position: relative; }
+.profit-waterfall-zero { position: absolute; inset-inline: 0; border-top: 1px solid var(--line); }
+.profit-waterfall-bar {
+  position: absolute; width: 55%; max-width: 85px; left: 50%; transform: translateX(-50%);
+  border-radius: 3px; min-height: 2px; background: #7595b5;
+}
+.profit-waterfall-bar.loss { background: #b27a70; }
+.profit-waterfall-bar.gain { background: #588876; }
+.profit-waterfall-labels { font-size: 11px; color: var(--muted); padding-top: 6px; }
+.profit-waterfall-labels > div { padding-inline: 2px; overflow-wrap: anywhere; }
+.profit-waterfall-labels strong { display: block; color: var(--ink); font-variant-numeric: tabular-nums; }
+@container(max-width:850px) { .report-summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container(max-width:480px) {
+  .report-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-profit-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .report-profit-result strong { font-size: 22px; }
+  .report-view-picker .quick button { white-space: normal; }
+}
+.report-detail { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); min-width: 0; }
+.report-detail summary { padding: 12px 16px; }
+.report-detail summary > :is(span, strong) { margin-left: 8px; }
+.report-detail summary:focus-visible, .report-dates summary:focus-visible {
+  outline: 2px solid var(--brand); outline-offset: -3px; border-radius: 8px;
+}
+.report-detail-body { padding: 0 16px 12px; }
+.report-detail-body:has(> .tablewrap) { padding: 0; }
+.quick-reports .report-filters input, .quick-reports .report-filters select { min-height: 38px; }
+.quick-reports .report-filters input[type=search] { width: min(220px, 100%); }
+.quick-reports #report .tablewrap { overflow: auto; }
+.quick-reports #report :is(th,td) { padding: 9px 12px; white-space: normal; }
+.quick-reports #report :is(th,td).num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.quick-reports #report td { overflow-wrap: anywhere; }
+.quick-reports #report td > .link { white-space: normal; text-align: left; }
+.quick-reports #report td > small { margin-top: 2px; }
+.quick-reports .chart { height: 143px; }
+.quick-reports .trend-scroll .chart { min-width: 0; }
+
 @container(max-width:600px) {
   .quick-reports.main { padding: 12px 10px 18px; }
-  .quick-reports .header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    margin-bottom: 12px;
-  }
+  .quick-reports .header { flex-direction: row; align-items: center; gap: 8px; margin-bottom: 12px; }
   .quick-reports .header h1 { font-size: 24px; }
   .quick-reports .header-right { max-width: none; }
-  .quick-reports .register-label { margin-bottom: 6px; }
-  .quick-reports .header-actions, .quick-reports .filters {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+  .quick-reports .header-actions { gap: 5px; }
+  .quick-reports .header-actions button { min-height: 40px; white-space: normal; }
+  .quick-reports .filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .quick-reports #presets {
+    display: grid; grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 3px;
   }
-  .quick-reports .header-actions button { min-height: 44px; padding: 6px; }
-  .quick-reports .toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 12px; }
-  .quick-reports .quick {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    width: 100%;
-    gap: 3px;
-  }
-  .quick-reports .quick button {
-    min-width: 0;
-    min-height: 40px;
-    padding: 5px 3px;
-    font-size: 11px;
-    line-height: 1.2;
-    white-space: normal;
-  }
-  .quick-reports .filters .field {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-  }
-  .quick-reports .field input { width: 100%; max-width: 100%; padding: 6px 7px; }
-  .quick-reports .filters input, .quick-reports .toolbar .right > * { min-height: 44px; }
-  .quick-reports .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 14px; }
-  .quick-reports .metric { padding: 10px; border-right: 0!important; }
-  .quick-reports .metric:nth-child(odd):not(:last-child) { box-shadow: inset -1px 0 var(--line); }
-  .quick-reports .metric:first-child { box-shadow: inset -1px 0 var(--line), inset 0 -3px var(--brand); }
-  .quick-reports .metric:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .quick-reports .metric strong { font-size: 20px; }
+  .quick-reports #presets button { min-height: 36px; padding: 5px 3px; line-height: 1.2; white-space: normal; }
+  .quick-reports .report-dates[open] { grid-column: 1 / -1; }
+  .report-date-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quick-reports .field input { width: 100%; min-width: 0; }
+  .quick-reports .report-filters { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+  .quick-reports .report-filters .quick { display: flex; width: auto; }
+  .quick-reports .report-filters input[type=search] { flex: 1 1 125px; width: auto; }
+  .quick-reports .report-filters select { max-width: 100%; }
+  .quick-reports #report :is(th,td) { padding: 8px; }
+  .quick-reports #report th.num { white-space: normal; }
+  .quick-reports #report td > .link { width: auto; }
+  .quick-reports .chartcol { gap: 4px; }
+  .quick-reports .chartcol small { font-size: 9px; }
+  .quick-reports .trend-scroll .chart { min-width: 270px; }
 }
-@container(max-width:600px) {
-  .quick-reports .header-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 44px; }
-  .quick-reports .header-actions button { white-space: nowrap; font-size: 12px; }
+@media print {
+  .report-detail, .report-summary-grid, .report-profit-chart { break-inside: avoid; }
+  .report-detail-body { padding-bottom: 6px; }
+  .report-detail summary { list-style: none; }
 }
 `;

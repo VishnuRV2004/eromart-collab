@@ -15,6 +15,7 @@ class WebBridge(
     interface Host {
         fun print(title: String)
         fun printHtml(html: String, title: String)
+        fun printRollHtml(html: String, title: String, paper: String)
         fun save(id: String, name: String, type: String)
         fun saveFailed()
         fun openLink(url: String)
@@ -31,6 +32,7 @@ class WebBridge(
 
     @JavascriptInterface fun print(title: String) = host.print(title)
     @JavascriptInterface fun printHtml(html: String, title: String) = host.printHtml(html, title)
+    @JavascriptInterface fun printRollHtml(html: String, title: String, paper: String) = host.printRollHtml(html, title, paper)
     @JavascriptInterface fun openLink(url: String) = host.openLink(url)
 
     @JavascriptInterface fun printerState(): String = printer.state()

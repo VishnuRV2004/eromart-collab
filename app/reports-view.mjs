@@ -1,8 +1,9 @@
 import {modernIcon} from './ui-icons.mjs';
 import theme from "./reports-theme.mjs";
-import { columnChart } from "./reports-chart.mjs";
+import { columnChart, profitWaterfall } from "./reports-chart.mjs";
 import { receiptTenders } from "./pos.mjs";
 import { downloadReportPdf } from "./reports-pdf.mjs";
+import { savedPrinter } from "./bluetooth-printer.mjs";
 import {
   reportTabs,
   reportDay,
@@ -12,6 +13,7 @@ import {
   buildSalesReport,
   filterReportLedger,
   reportProducts,
+  reportProfit,
   reportCreditBills,
   reportDrawer,
   changeReportShift,
@@ -58,47 +60,135 @@ const btn = (label, command, cls = "", attrs = "") =>
   `<button type="button" class="${cls}" data-command="${command}" ${attrs}>${label}</button>`;
 const td = (value, numeric = false) =>
   `<td${numeric ? ' class="num"' : ""}>${value}</td>`;
+const reportReference = (label, command, id) =>
+  btn(esc(label), command, "link", `data-id="${esc(id)}"`) +
+  `<span class="printonly">${esc(label)}</span>`;
 const tr = (...cells) => `<tr>${cells.join("")}</tr>`;
 const table = (heads, rows, label = "Report records") =>
   `<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(label)}"><table><thead><tr>${heads.map((head) => `<th scope="col" class="${head.startsWith("#") ? "num" : ""}">${head.replace(/^#/, "")}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.join("") : `<tr><td colspan="${heads.length}" class="empty">No records for this selection.</td></tr>`}</tbody></table></div>`;
 const panel = (title, description, content, action = "") =>
   `<section class="panel"><div class="panelhead"><div><h2>${title}</h2>${description ? `<p>${description}</p>` : ""}</div>${action}</div>${content}</section>`;
+const reportDetails = (label, content, key, note = "") =>
+  `<details class="report-detail" data-report-detail="${key}">
+    <summary>${label}${note}</summary>
+    <div class="report-detail-body">${content}</div>
+  </details>`;
 const body = (content) => `<div class="panelbody">${content}</div>`;
 const tag = (text, color = "") =>
   `<span class="tag ${color}">${esc(text)}</span>`;
 const lineRow = (label, value, cls = "") =>
   `<div class="summaryline ${cls}"><span>${label}</span><strong>${value}</strong></div>`;
+const paperSizes = new Map([
+  ["58 mm", "2-inch roll (58 mm)"],
+  ["80 mm", "3-inch roll (80 mm)"],
+  ["A4", "A4"],
+]);
+const profitNote = "Uses recorded costs and expenses. Missing costs can overstate profit.";
+const reportRow = (label, value, detail = "") => ({ label: String(label), value: String(value), detail });
 const jump = (index, label) =>
   btn(label, "tab", "link", `data-value="${index}"`);
 
 export function mountSalesReports(
   host,
-  { getState, commit, preferences = {}, onClosing, quickBill = false, ownerAccess=()=>true },
+  { getState, commit, preferences = {}, onClosing, quickBill = false, ownerAccess = () => true },
 ) {
   const root = host.attachShadow({ mode: "open" }),
     today = reportDay();
   const ui = {
     ...presetReportRange("Today", today),
     type: "All order types",
-    tab: quickBill ? 2 : 0,
+    tab: 0,
     preset: "Today",
     search: "",
     payment: "All",
     mode: "Products",
+    productView: preferences.mode === "Categories" ? "categories" : "items",
     sort: "sales",
     page: 1,
     ...preferences,
   };
-  if(ui.tab===6&&!ownerAccess())ui.tab=0;
+  const quickSections = new Map([
+    [0, "Overview"], [1, "Bills"], [2, "Products sold"], [3, "Payments"],
+    [4, "Credit"], [5, "Drawer"], [6, "Deleted bills"],
+  ]);
+  const productViews = new Map([["items", "Item wise"], ["bills", "Bill wise"], ["categories", "Category wise"]]);
+  const tabOrder = () => quickBill
+    ? [...quickSections.keys()].filter(index => index !== 6 || ownerAccess())
+    : reportTabs.map((_, index) => index);
+  if (!tabOrder().includes(ui.tab)) ui.tab = 0;
+  if (!productViews.has(ui.productView)) ui.productView = "items";
   let report, modalFocus, toastTimer, printFrame;
-  const sectionName = index => quickBill
-    ? ["Overview", "Bills", "Products sold", "Payments", "Credit", "Drawer", "Deleted bills"][index]
-    : reportTabs[index];
+  const sectionName = index => quickBill ? quickSections.get(index) : reportTabs[index];
+  const printTitle = () => {
+    if (ui.tab === 2) {
+      if (quickBill && ui.productView === "bills") return "Bill wise";
+      return (quickBill ? ui.productView === "categories" : ui.mode === "Categories")
+        ? "Category wise" : "Product wise";
+    }
+    return ui.tab === 5 ? "Cash drawer" : sectionName(ui.tab);
+  };
+  const reportTitle = () => `Sales report - ${printTitle()}`;
+  const invalidDate = () => !report.valid && (ui.tab < 4 || ui.tab === 6);
+  const requireReportAccess = () => {
+    if (!tabOrder().includes(ui.tab)) throw new Error("This report is not available for the current staff member.");
+  };
   const $ = (id) => root.getElementById(id);
-  root.innerHTML = `<style>${theme}</style><main class="main${quickBill ? " quick-reports" : ""}"><header class="header"><div><h1>${quickBill?'Reports':'Sales reports'}</h1></div><div class="header-right"><div class="register-label"><span class="dot" style="color:#3973a3"></span> Local register · Counter 01</div><div class="header-actions">${btn(icon("receipt") + " Print", "print", "", 'id="print" aria-label="Print selected report section"')}${btn("Download PDF", "pdf", "", 'id="report-pdf" aria-label="Download selected report section as PDF"')}${quickBill?btn(icon("refresh"),"reset","refresh-only",'title="Reset filters" aria-label="Reset filters"'):""}</div></div></header><div class="toolbar"><div class="filters"><div class="quick" id="presets" role="group" aria-label="Date presets"></div><label class="field">From <input type="date" id="from" aria-label="From date" data-change="range" value="${esc(ui.from)}"></label><label class="field">To <input type="date" id="to" aria-label="To date" data-change="range" value="${esc(ui.to)}"></label></div><div class="right"><select ${quickBill?'hidden':''} id="orderType" aria-label="Order type" data-change="type">${["All order types", "Quick bill", "Dine-in", "Takeaway", "Delivery"].map((type) => `<option ${type === ui.type ? "selected" : ""}>${type}</option>`).join("")}</select>${quickBill?"":btn(icon("refresh") + " Reset", "reset", "", 'title="Reset filters"')}</div></div><div id="period" class="period" aria-live="polite"></div><div class="tabs" id="tabs" role="tablist" aria-label="Sales report views"></div><div id="report" role="tabpanel"></div><div class="foot">Local register · Sales amounts in INR · Drawer and credit balances are separate from sales filters.</div></main><div class="overlay" id="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="mt" tabindex="-1"><div class="modalhead"><div><h2 id="mt"></h2><p class="muted" id="ms"></p></div>${btn("✕", "close", "", 'aria-label="Close dialog"')}</div><div class="modalbody" id="mb"></div><div class="modalfoot" id="mf"></div></section></div><div class="toast" id="toast" role="status" hidden></div>`;
+  const dates = `<label class="field">From <input type="date" id="from" aria-label="From date" data-change="range" value="${esc(ui.from)}"></label>
+    <label class="field">To <input type="date" id="to" aria-label="To date" data-change="range" value="${esc(ui.to)}"></label>`;
+  root.innerHTML = `<style>${theme}</style>
+    <main class="main${quickBill ? " quick-reports" : ""}">
+      <header class="header">
+        <h1>${quickBill ? "Reports" : "Sales reports"}</h1>
+        <div class="header-right">
+          ${quickBill ? "" : '<div class="register-label"><span class="dot" style="color:#3973a3"></span> Local register · Counter 01</div>'}
+          <div class="header-actions">
+            ${btn(icon("receipt") + " Print", "print", "", 'id="print" aria-label="Print selected report section"')}
+            ${btn("Download PDF", "pdf", "", 'id="report-pdf" aria-label="Download selected report section as PDF"')}
+          </div>
+        </div>
+      </header>
+      <div class="toolbar" id="report-toolbar">
+        <div class="filters">
+          <div class="quick" id="presets" role="group" aria-label="Date presets"></div>
+          ${quickBill ? `<details id="custom-dates" class="report-dates"${ui.preset === "Custom" ? " open" : ""}>
+            <summary>Custom dates<span id="report-date-label"></span></summary><div class="report-date-fields">${dates}</div>
+          </details>${btn("Reset filters", "reset", "link", 'id="report-reset" hidden')}` : dates}
+        </div>
+        <div class="right">
+          <select ${quickBill ? "hidden" : ""} id="orderType" aria-label="Order type" data-change="type">${["All order types", "Quick bill", "Dine-in", "Takeaway", "Delivery"].map(type =>
+            `<option ${type === ui.type ? "selected" : ""}>${type}</option>`
+          ).join("")}</select>
+          ${quickBill ? "" : btn(icon("refresh") + " Reset", "reset", "", 'title="Reset filters"')}
+        </div>
+      </div>
+      <div id="period" class="period" role="status"></div>
+      <div class="tabs" id="tabs" role="tablist" aria-label="Sales report views"></div>
+      <div id="report" role="tabpanel"></div>
+      ${quickBill ? "" : '<div class="foot">Local register · Sales amounts in INR · Drawer and credit balances are separate from sales filters.</div>'}
+    </main>
+    <div class="overlay" id="overlay" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="mt" tabindex="-1">
+        <div class="modalhead"><div><h2 id="mt"></h2><p class="muted" id="ms"></p></div>${btn("✕", "close", "", 'aria-label="Close dialog"')}</div>
+        <div class="modalbody" id="mb"></div><div class="modalfoot" id="mf"></div>
+      </section>
+    </div>
+    <div class="toast" id="toast" role="status" hidden></div>`;
 
   function render() {
+    const tabs = tabOrder();
+    if (!tabs.includes(ui.tab)) ui.tab = 0;
+    const activeTab = "report-tab-" + ui.tab;
+    const openDetails = $("report").getAttribute("aria-labelledby") === activeTab
+      ? new Set([...$("report").querySelectorAll("[data-report-detail][open]")].map(item => item.dataset.reportDetail))
+      : new Set();
     report = buildSalesReport(getState(), ui);
+    if (quickBill) {
+      $("report-date-label").textContent = ui.preset === "Custom" && report.valid
+        ? dateLabel(ui.from) + (ui.from === ui.to ? "" : " – " + dateLabel(ui.to))
+        : "";
+      $("report-reset").hidden = ui.preset === "Today" && !ui.search && ui.payment === "All" &&
+        (ui.tab !== 2 || ui.productView === "bills" || ui.sort === "sales");
+    }
     $("presets").innerHTML = ["Today", "Yesterday", "7 days", "This month"]
       .map((preset) =>
         btn(
@@ -109,11 +199,11 @@ export function mountSalesReports(
         ),
       )
       .join("");
-    $("period").innerHTML = report.valid
+    $("period").innerHTML = report.valid || quickBill
       ? ""
       : '<span class="error">Choose a valid date range.</span>';
-    $("tabs").innerHTML = (quickBill&&ownerAccess()?[...reportTabs,"Deleted bills"]:reportTabs)
-      .map((name, i) =>
+    $("tabs").innerHTML = tabs
+      .map(i =>
         btn(
           sectionName(i),
           "tab",
@@ -122,12 +212,15 @@ export function mountSalesReports(
         ),
       )
       .join("");
-    $("report").setAttribute("aria-labelledby", "report-tab-" + ui.tab);
+    $("report").setAttribute("aria-labelledby", activeTab);
     $("report").innerHTML =
-      !report.valid && (ui.tab < 4 || ui.tab === 6)
-        ? '<div class="callout">Select a valid date range to view reports.</div>'
-        : [overview, ledger, products, payments, credit, drawer, deletedBills][ui.tab]();
-    $("print").disabled = !report.valid && (ui.tab < 4 || ui.tab === 6);
+      invalidDate()
+        ? '<div class="callout" role="status">Select a valid date range to view reports.</div>'
+        : [overview, ledger, quickBill ? productsWorkspace : products, payments, credit, drawer, deletedBills][ui.tab]();
+    for (const item of $("report").querySelectorAll("[data-report-detail]")) {
+      item.open = openDetails.has(item.dataset.reportDetail);
+    }
+    $("print").disabled = invalidDate();
     $("report-pdf").disabled = $("print").disabled;
     Object.assign(preferences, ui);
   }
@@ -178,7 +271,7 @@ export function mountSalesReports(
         });
       }
     }
-    const heading = `<div class="chartsummary"><span class="bignum">${money(report.stats.total)}</span><span class="muted">${single ? "3-hour intervals" : "By date"}</span></div>`;
+    const heading = quickBill ? "" : `<div class="chartsummary"><span class="bignum">${money(report.stats.total)}</span><span class="muted">${single ? "3-hour intervals" : "By date"}</span></div>`;
     if (points.some((row) => row.sales < 0))
       return heading + columnChart(points, "orders");
     const max = Math.max(1, ...points.map((row) => row.sales));
@@ -190,7 +283,6 @@ export function mountSalesReports(
   function payChart() {
     const ps = report.payments,
       total = sum(ps, (row) => Math.max(0, row.amount));
-    if(quickBill)return '<div class="mobile-payments">'+ps.filter(row=>row.amount||['Cash','UPI','Card'].includes(row.name)).map(row=>'<div><span>'+esc(row.name)+'</span><strong>'+money(row.amount)+'</strong><i style="width:'+Math.max(0,total?row.amount/total*100:0)+'%"></i></div>').join('')+'</div>';
     let position = 0;
     const stops = ps
       .filter((row) => row.amount > 0)
@@ -242,13 +334,46 @@ export function mountSalesReports(
         ),
       ),
     );
+  function overviewSummary() {
+    const s = report.stats;
+    return [
+      ["Net sales", money(s.total)], ["Bills", s.count], ["Items sold", s.qty],
+      ["Total collected", money(report.reconciliation.collected)],
+      ["Credit outstanding", money(sum(report.credit.bills, "due"))],
+      ["Refunds", money(s.refund)],
+    ];
+  }
+  function profitSummary(costs) {
+    const margin = costs.net > 0 ? new Intl.NumberFormat("en-IN", {
+      style: "percent", maximumFractionDigits: 1,
+    }).format(costs.profit / costs.net) : "—";
+    const breakdown = [
+      ["Net sales excluding GST", costs.net], ["Cost of goods sold", costs.foodCost],
+      ["Gross profit", costs.net - costs.foodCost], ["Stock losses and waste", costs.waste],
+      ["Recorded expenses", costs.expenses],
+    ].map(([label, value]) => reportRow(label, money(value)));
+    return { breakdown, margin };
+  }
   function overview() {
-    if(quickBill){
-      const s=report.stats;
-      const top=reportProducts(report.receipts,{mode:'Products'}).slice(0,8);
-      return '<section class="mobile-report-total"><span>Net sales</span><strong>'+money(s.total)+'</strong><div><span>'+s.count+' '+(s.count===1?'bill':'bills')+'</span><span>Average '+money(s.average)+'</span></div></section>'+
-        panel('Products sold','',table(['Product','#Qty','#Sales'],top.map(row=>tr(td(esc(row.name)),td(row.qty,true),td(money(row.sales),true))), 'Products sold'),jump(2,'View all products →'))+
-        panel('Sales totals','',body(lineRow('Gross sales',money(s.gross))+lineRow('Discounts','− '+money(s.discount))+lineRow('Tax',money(s.tax))+lineRow('Refunds','− '+money(s.refund))+lineRow('Net sales',money(s.total),'total')));
+    if (quickBill) {
+      const sales = panel("Sales summary", "", body(`<dl class="report-summary-grid">
+        ${overviewSummary().map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}
+      </dl>`));
+      const costs = reportProfit(getState(), ui);
+      const { breakdown, margin } = profitSummary(costs);
+      const profit = panel("Profit calculator", profitNote,
+        body(`<div class="report-profit-grid">
+          <div>${breakdown.map(({ label, value }) => lineRow(label, value)).join("")}</div>
+          <div class="report-profit-result">
+            <span>Estimated net profit</span><strong>${money(costs.profit)}</strong>
+            <small>Net profit margin · ${margin}</small>
+          </div>
+        </div>
+        <section class="report-profit-chart" aria-labelledby="profit-chart-title">
+          <h3 id="profit-chart-title">Sales to estimated profit</h3>
+          ${profitWaterfall(costs)}
+        </section>`));
+      return `<div class="report-stack">${sales}${profit}</div>`;
     }
     const categories = reportProducts(report.receipts, { mode: "Categories" }),
       types = ["Quick bill", "Dine-in", "Takeaway", "Delivery"].map((name) => ({
@@ -264,15 +389,45 @@ export function mountSalesReports(
       d = reportDrawer(getState());
     return `<div class="overviewgrid">${panel("Sales trend", "Net receipt sales over the selected period", body(trend()))}${panel("Payment breakdown", "Net tender amounts, including split payments", body(payChart()), jump(3, "View payments →"))}</div><div class="overviewgrid">${panel("Top selling categories", "Gross item sales before adjustments", body(columnChart(categories.slice(0, 5))), jump(2, "View product sales →"))}${panel("Sales summary", "Reconciliation of sales amounts", body(lineRow("Gross item sales", money(s.gross)) + lineRow("Discounts", "− " + money(s.discount)) + lineRow("Tax", "+ " + money(s.tax)) + lineRow("Refunds", "− " + money(s.refund)) + lineRow("Net receipt sales", money(s.total), "total")))}</div><div class="overviewgrid">${panel("Recent receipts", "Latest sales and returns in this period", table(["Receipt", "Order type", "Date & time", "Payment", "Status", "#Total", ""], documentRows(report.documents.slice(0, 5))), jump(1, "View ledger →"))}${panel("Sales by order type", "Net sales and number of receipts", body(columnChart(types, "orders")))}</div><div class="two">${panel("Customer credit", "Current outstanding balance · all dates", body(`<div class="bignum">${money(report.credit.outstanding)}</div><div class="muted">${money(report.credit.collected)} collected in selected period</div>`), jump(4, "View credit →"))}${panel("Cash drawer", "Counter 01 · current shift", body(`<div class="bignum">${money(d.expected)}</div><div class="muted">Expected cash · ${!d.shift ? "No shift" : d.shift.closedAt ? "Closed" : "Open"} shift</div>`), jump(5, "View shift →"))}</div>`;
   }
-  function ledger() {
-    const rows = filterReportLedger(report.documents, ui),
-      pages = Math.max(1, Math.ceil(rows.length / 12));
+  const reportPageSize = 12;
+  function reportPage(rows, showSinglePage = false) {
+    const pages = Math.max(1, Math.ceil(rows.length / reportPageSize));
     ui.page = Math.max(1, Math.min(ui.page, pages));
+    const start = (ui.page - 1) * reportPageSize;
+    const pager = showSinglePage || pages > 1
+      ? `<div class="panelhead no-print"><span class="muted" aria-live="polite">Page ${ui.page} of ${pages}</span>
+          <div class="row">${btn("Previous", "previous", "", ui.page === 1 ? "disabled" : "")}${btn("Next", "next", "", ui.page === pages ? "disabled" : "")}</div></div>`
+      : "";
+    return { visible: rows.slice(start, start + reportPageSize), pager };
+  }
+  function ledger(forPrint = false) {
+    const rows = filterReportLedger(report.documents, ui);
+    const { visible, pager } = reportPage(rows, !quickBill);
+    const paymentFilter = `<select data-change="payment" aria-label="Payment filter">${["All", "Cash", "UPI", "Card", "Credit", "Split", "Online", "Bank transfer", "Marketplace", "Advance"].map((method) => `<option ${method === ui.payment ? "selected" : ""} value="${method}">${method === "All" ? "All payments" : method}</option>`).join("")}</select>`;
+    const filters = `<div class="panelbody report-filters row no-print">
+      <input type="search" id="ledgerSearch" aria-label="Search receipts" placeholder="Search receipts" data-input="search" value="${esc(ui.search)}">
+      ${paymentFilter}
+    </div>`;
+    const description = `${rows.length} matching records · Net ${money(sum(rows, "total"))}`;
+    const staff = staffActivity();
+    if (quickBill) {
+      const billRows = (forPrint ? rows : visible).map(row => tr(
+        td(reportReference(row.id, "receipt", row.receiptId) + `<small>${esc(dateTime(row.createdAt))}</small>` +
+          (row.kind === "Refund" ? `<small>Return · ${esc(row.receiptId)}</small>` : "")),
+        td(documentStatus(row) + (row.method === "Credit" && row.kind !== "Refund" &&
+          !getState().refunds.some(refund => refund.receiptId === row.id) ? "" : `<small>${esc(row.method)}</small>`)),
+        td(`<strong>${money(row.total)}</strong>`, true),
+      ));
+      return `<div class="report-stack">${panel("Bill wise", description,
+        filters + table(["Receipt", "Payment", "#Net total"], billRows, "Sales ledger") + pager)}
+        ${staff ? reportDetails("Staff activity", staff, "staff") : ""}</div>`;
+    }
     return panel(
       "Sales ledger",
-      `${rows.length} matching records · Net ${money(sum(rows, "total"))}`,
-      `<div class="panelbody no-print row"><input type="search" id="ledgerSearch" aria-label="Search receipts" placeholder="Search receipts" data-input="search" value="${esc(ui.search)}"><select data-change="payment" aria-label="Payment filter">${["All", "Cash", "UPI", "Card", "Credit", "Split", "Online", "Bank transfer", "Marketplace", "Advance"].map((method) => `<option ${method === ui.payment ? "selected" : ""} value="${method}">${method === "All" ? "All payments" : method}</option>`).join("")}</select></div>${table(["Receipt", "Order type", "Date & time", "Payment", "Status", "#Net total", ""], documentRows(rows.slice((ui.page - 1) * 12, ui.page * 12)), "Sales ledger")}<div class="panelhead"><span class="muted" aria-live="polite">Page ${ui.page} of ${pages}</span><div class="row no-print">${btn("Previous", "previous", "", ui.page === 1 ? "disabled" : "")}${btn("Next", "next", "", ui.page === pages ? "disabled" : "")}</div></div>`,
-    ) + staffActivity();
+      description,
+      filters + table(["Receipt", "Order type", "Date & time", "Payment", "Status", "#Net total", ""],
+        documentRows(visible), "Sales ledger") + pager,
+    ) + staff;
   }
   function staffActivity() {
     const activity = report.staffActivity;
@@ -303,35 +458,52 @@ export function mountSalesReports(
       ),
     )}</div>`;
   }
+  function productsWorkspace(forPrint = false) {
+    const content = ui.productView === "bills" ? ledger(forPrint) : products();
+    return `<div class="report-stack">
+      <div class="report-view-picker no-print">
+        <div class="quick" role="group" aria-label="Products sold view">
+          ${[...productViews].map(([value, label]) => btn(label, "product-view", value === ui.productView ? "active" : "",
+            `data-value="${value}" aria-pressed="${value === ui.productView}"`)).join("")}
+        </div>
+      </div>
+      ${content}
+    </div>`;
+  }
   function products() {
-    const category = ui.mode === "Categories",
-      rows = reportProducts(report.receipts, ui);
-    return `${quickBill?'':`<div class="overviewgrid">${panel("Best sellers", "Top five products by gross sales", body(columnChart(reportProducts(report.receipts).slice(0, 5))))}${panel("Category performance", "Gross sales by category", body(columnChart(reportProducts(report.receipts, { mode: "Categories" }).slice(0, 5))))}</div>`}${panel(
-      quickBill ? "Products sold" : "Product & category sales",
-      quickBill ? `${sum(rows, 'qty')} items sold · ${money(sum(rows, 'sales'))} gross sales` : "Items sold before discounts, tax and refunds",
-      `<div class="panelbody row no-print"><div class="quick" role="group" aria-label="Product grouping">${["Products", "Categories"].map((mode) => btn(mode, "product-mode", mode === ui.mode ? "active" : "", `data-value="${mode}" aria-pressed="${mode === ui.mode}"`)).join("")}</div><input type="search" id="productSearch" aria-label="Search ${category ? "categories" : "products"}" placeholder="Search ${category ? "categories" : "products"}" data-input="search" value="${esc(ui.search)}"><select aria-label="Sort products" data-change="sort"><option value="sales" ${ui.sort === "sales" ? "selected" : ""}>Highest sales</option><option value="qty" ${ui.sort === "qty" ? "selected" : ""}>Highest quantity</option></select></div>${table(
-        category
-          ? ["Category", "#Qty", "#Gross sales"]
-          : quickBill ? ["Product", "#Qty", "#Sales"] : ["Item", "Code", "Category", "HSN", "#Qty", "#Gross sales"],
-        rows.map((row) =>
-          category
-            ? tr(
-                td(esc(row.name)),
-                td(row.qty, true),
-                td(money(row.sales), true),
-              )
-            : quickBill ? tr(td(esc(row.name)), td(row.qty, true), td(money(row.sales), true)) : tr(
-                td(esc(row.name)),
-                td(esc(row.code)),
-                td(esc(row.cat)),
-                td(esc(row.hsn || "—")),
-                td(row.qty, true),
-                td(money(row.sales), true),
-              ),
-        ),
-        "Product sales",
-      )}<div class="panelhead"><strong>Total</strong><strong>${sum(rows, "qty")} items · ${money(sum(rows, "sales"))}</strong></div>`,
-    )}`;
+    const category = quickBill ? ui.productView === "categories" : ui.mode === "Categories";
+    const rows = reportProducts(report.receipts, { ...ui, mode: category ? "Categories" : "Products" });
+    const searchLabel = category ? "Search categories" : quickBill ? "Search items" : "Search products";
+    const controls = `<div class="report-filters row no-print">
+      ${quickBill ? "" : `<div class="quick" role="group" aria-label="Product grouping">
+        ${["Products", "Categories"].map(mode => btn(mode, "product-mode", mode === ui.mode ? "active" : "",
+          `data-value="${mode}" aria-pressed="${mode === ui.mode}"`)).join("")}
+      </div>`}
+      <input type="search" id="productSearch" aria-label="${searchLabel}" placeholder="${searchLabel}" data-input="search" value="${esc(ui.search)}">
+      <select aria-label="Sort products" data-change="sort">
+        <option value="sales" ${ui.sort === "sales" ? "selected" : ""}>Highest sales</option>
+        <option value="qty" ${ui.sort === "qty" ? "selected" : ""}>Highest quantity</option>
+      </select>
+    </div>`;
+    const quantity = sum(rows, "qty");
+    const sales = money(sum(rows, "sales"));
+    const compact = category || quickBill;
+    const results = table(
+      compact ? [category ? "Category" : "Item", "#Qty", "#Gross sales"] : ["Item", "Code", "Category", "HSN", "#Qty", "#Gross sales"],
+      rows.map(row => tr(
+        td(esc(row.name)),
+        ...(compact ? [] : [td(esc(row.code)), td(esc(row.cat)), td(esc(row.hsn || "—"))]),
+        td(row.qty, true),
+        td(money(row.sales), true),
+      )), "Product sales",
+    );
+    if (quickBill) return panel(productViews.get(ui.productView),
+      rows.length ? `${quantity} items sold · ${sales} gross sales` : "", results, controls);
+    return `<div class="overviewgrid">
+      ${panel("Best sellers", "Top five products by gross sales", body(columnChart(reportProducts(report.receipts).slice(0, 5))))}
+      ${panel("Category performance", "Gross sales by category", body(columnChart(reportProducts(report.receipts, { mode: "Categories" }).slice(0, 5))))}
+    </div>${panel("Product & category sales", "Items sold before discounts, tax and refunds",
+      body(controls) + results + `<div class="panelhead"><strong>Total</strong><strong>${quantity} items · ${sales}</strong></div>`)}`;
   }
   function gstPanel() {
     if (!report.showGst) return "";
@@ -390,58 +562,46 @@ export function mountSalesReports(
         "Difference",
         `<span class="${r.difference ? "error" : ""}">${money(r.difference)}</span>`,
       );
-    return `<div class="overviewgrid">${quickBill?'':panel("Payment mix", "Actual collections and refunds by payment method", body(payChart()))}${panel("Payment reconciliation", "Credit and previously paid advances are reconciled separately", body(report.payments.map((row) => lineRow(row.name, money(row.amount))).join("") + lineRow("Total collected", money(r.collected), "total") + bridge))}</div>${panel(
-      "Payment transactions",
+    const transactions = panel("Payment transactions",
       "One row per tender, collection, advance or refund",
-      table(
-        ["Receipt / reference", "Date", "Method", "#Amount"],
-        report.movements.map((row) =>
-          tr(
-            td(
-              btn(
-                esc(row.reference),
-                row.receiptId ? "receipt" : "movement",
-                "link",
-                `data-id="${esc(row.receiptId || row.id)}"`,
-              ) + `<small>${row.kind}</small>`,
-            ),
-            td(esc(dateLabel(row.date))),
-            td(esc(row.method)),
-            td(money(row.amount), true),
-          ),
-        ),
-        "Payment transactions",
+      table(["Receipt / reference", "Date", "Method", "#Amount"],
+        report.movements.map(row => tr(
+          td(reportReference(row.reference, row.receiptId ? "receipt" : "movement", row.receiptId || row.id) +
+            `<small>${esc(row.kind)}</small>`),
+          td(esc(dateLabel(row.date))),
+          td(esc(row.method)),
+          td(money(row.amount), true),
+        )), "Payment transactions",
       ),
-    )}${report.showGst ? `<div style="margin-top:14px">${gstPanel()}</div>` : ""}`;
+    );
+    const totals = report.payments.map(row => lineRow(row.name, money(row.amount))).join("");
+    return `<div class="overviewgrid">
+      ${panel("Payment mix", "Actual collections and refunds by payment method", body(payChart()))}
+      ${panel("Payment reconciliation", "Credit and previously paid advances are reconciled separately",
+        body(totals + lineRow("Total collected", money(r.collected), "total") + bridge))}
+    </div>${transactions}${report.showGst ? `<div style="margin-top:14px">${gstPanel()}</div>` : ""}`;
   }
   function credit() {
     const bills = reportCreditBills(report, ui.search);
-    return `${panel(
-      "Customer credit",
-      "Bills in the selected period with current balances",
-      `<div class="panelbody row no-print"><input type="search" id="creditSearch" aria-label="Search customer or receipt" placeholder="Search customer or receipt" data-input="search" value="${esc(ui.search)}"></div>` + table(
-        ["Bill date", "Receipt", "Customer", "#Billed", "#Collected", "#Credit returned", "#Outstanding"],
-        bills.map(({ receipt, billed, due, paid, returned }) =>
-          tr(
-            td(esc(dateLabel(reportDay(receipt.createdAt)))),
-            td(
-              btn(
-                esc(receipt.id),
-                "receipt",
-                "link",
-                `data-id="${esc(receipt.id)}"`,
-              ),
-            ),
-            td(esc(receipt.customerName || "Customer account")),
-            td(money(billed), true),
-            td(money(paid), true),
-            td(money(returned), true),
-            td(money(due), true),
-          ),
-        ),
-        "Credit bills",
-      ),
-    )}`;
+    const creditRows = bills.map(({ receipt, billed, due, paid, returned }) => {
+      const reference = reportReference(receipt.id, "receipt", receipt.id);
+      const date = esc(dateLabel(reportDay(receipt.createdAt)));
+      const customer = esc(receipt.customerName || "Customer account");
+      if (quickBill) return tr(
+        td(reference + `<small>${date}</small>`),
+        td(customer),
+        td(money(billed) + (paid ? `<small>Collected ${money(paid)}</small>` : "") +
+          (returned ? `<small>Credit returned ${money(returned)}</small>` : ""), true),
+        td(`<strong>${money(due)}</strong>`, true),
+      );
+      return tr(td(date), td(reference), td(customer), td(money(billed), true),
+        td(money(paid), true), td(money(returned), true), td(money(due), true));
+    });
+    const columns = quickBill ? ["Receipt", "Customer", "#Billed", "#Outstanding"]
+      : ["Bill date", "Receipt", "Customer", "#Billed", "#Collected", "#Credit returned", "#Outstanding"];
+    return panel("Customer credit", "Bills in the selected period with current balances",
+      `<div class="panelbody report-filters row no-print"><input type="search" id="creditSearch" aria-label="Search customer or receipt" placeholder="Search customer or receipt" data-input="search" value="${esc(ui.search)}"></div>`
+      + table(columns, creditRows, "Credit bills"));
   }
   function drawer() {
     const d = reportDrawer(getState()),
@@ -459,61 +619,55 @@ export function mountSalesReports(
     const outside = d.unassigned.count
       ? `<div class="callout" role="status"><strong>Cash outside shifts</strong>: ${money(d.unassigned.expected)} · ${d.unassigned.count} <span>transactions</span>. <span>${shift ? "Review separately; not included in this shift." : "Included in the reconciliation below."}</span></div>`
       : "";
-    return `${outside}<div class="callout">Cash drawer operations apply to the current register shift, independently of the sales report filters.</div><div class="overviewgrid">${panel("Cash reconciliation", "Counter 01 · current register", body(lineRow("Opening cash", money(d.opening)) + lineRow("Cash sales", money(d.sales)) + lineRow("Credit collections", money(d.collections)) + lineRow("Cake advances / advance refunds", money(d.advances)) + (d.corrections ? lineRow("Payment corrections", money(d.corrections)) : "") + lineRow("Cash refunds", "− " + money(d.refunds)) + lineRow("Cash in", money(d.cashIn)) + lineRow("Cash out", "− " + money(d.cashOut)) + lineRow("Expected cash", money(d.expected), "total") + (closed ? lineRow("Counted cash", money(shift.counted)) + lineRow("Variance", money(shift.counted - d.expected)) : "")))}${panel("Shift actions", "Record drawer movements or reconcile counted cash", body(`<div class="row">${actions}</div><p class="muted" style="margin-top:12px">Cash movements require an amount and reason. Closing preserves the reconciled shift.</p>`))}</div>${panel(
-      "Cash movement history",
-      "Current shift · opening float and payments shown in reconciliation",
-      table(
-        ["Date & time", "Type", "Reason", "#Amount"],
-        (shift?.movements ?? []).map((row) =>
-          tr(
-            td(esc(dateTime(row.createdAt))),
-            td(
-              tag(
-                row.amount > 0 ? "Cash in" : "Cash out",
-                row.amount > 0 ? "green" : "amber",
-              ),
-            ),
-            td(esc(row.reason)),
-            td(money(row.amount), true),
-          ),
-        ),
-        "Cash movements",
-      ),
-    )}${
-      getState().shifts.some((row) => row.closedAt)
-        ? `<div style="margin-top:14px">${panel(
-            "Closed shifts",
-            "Saved cash reconciliations",
-            table(
-              ["Opened", "Closed", "#Expected", "#Counted", "#Variance"],
-              getState()
-                .shifts.filter((row) => row.closedAt)
-                .map((row) =>
-                  tr(
-                    td(esc(dateTime(row.openedAt)) + (row.openedBy ? `<div class="muted">${esc(row.openedBy)}</div>` : "")),
-                    td(esc(dateTime(row.closedAt)) + (row.closedBy ? `<div class="muted">${esc(row.closedBy)}</div>` : "")),
-                    td(money(row.expected), true),
-                    td(money(row.counted), true),
-                    td(money(row.counted - row.expected), true),
-                  ),
-                ),
-              "Closed shifts",
-            ),
-          )}</div>`
-        : ""
-    }`;
+    const cashLines = lineRow("Opening cash", money(d.opening)) +
+      lineRow("Cash sales", money(d.sales)) +
+      lineRow("Credit collections", money(d.collections)) +
+      lineRow("Cake advances / advance refunds", money(d.advances)) +
+      (d.corrections ? lineRow("Payment corrections", money(d.corrections)) : "") +
+      lineRow("Cash refunds", "− " + money(d.refunds)) +
+      lineRow("Cash in", money(d.cashIn)) +
+      lineRow("Cash out", "− " + money(d.cashOut));
+    const counted = closed ? lineRow("Counted cash", money(shift.counted)) +
+      lineRow("Variance", money(shift.counted - d.expected)) : "";
+    const movements = table(["Date & time", "Type", "Reason", "#Amount"],
+      (shift?.movements ?? []).map(row => tr(
+        td(esc(dateTime(row.createdAt))),
+        td(tag(row.amount > 0 ? "Cash in" : "Cash out", row.amount > 0 ? "green" : "amber")),
+        td(esc(row.reason)),
+        td(money(row.amount), true),
+      )), "Cash movements");
+    const closedShifts = getState().shifts.filter(row => row.closedAt);
+    const history = closedShifts.length ? table(["Opened", "Closed", "#Expected", "#Counted", "#Variance"],
+      closedShifts.map(row => tr(
+        td(esc(dateTime(row.openedAt)) + (row.openedBy ? `<small>${esc(row.openedBy)}</small>` : "")),
+        td(esc(dateTime(row.closedAt)) + (row.closedBy ? `<small>${esc(row.closedBy)}</small>` : "")),
+        td(money(row.expected), true), td(money(row.counted), true), td(money(row.counted - row.expected), true),
+      )), "Closed shifts") : "";
+    return `${outside}<div class="callout">Cash drawer operations apply to the current register shift, independently of the sales report filters.</div>
+      <div class="overviewgrid">
+        ${panel("Cash reconciliation", "Counter 01 · current register",
+          body(cashLines + lineRow("Expected cash", money(d.expected), "total") + counted))}
+        ${panel("Shift actions", "Record drawer movements or reconcile counted cash",
+          body(`<div class="row">${actions}</div><p class="muted" style="margin-top:12px">Cash movements require an amount and reason. Closing preserves the reconciled shift.</p>`))}
+      </div>
+      ${panel("Cash movement history", "Current shift · opening float and payments shown in reconciliation", movements)}
+      ${history ? `<div style="margin-top:14px">${panel("Closed shifts", "Saved cash reconciliations", history)}</div>` : ""}`;
   }
   function deletedRows() {
-    return getState().receipts.filter(row=>row.deletedAt&&reportDay(row.deletedAt)>=ui.from&&reportDay(row.deletedAt)<=ui.to)
-      .sort((a,b)=>b.deletedAt.localeCompare(a.deletedAt));
+    requireReportAccess();
+    if (!ownerAccess()) throw new Error("Only an owner or manager can view deleted bills.");
+    return getState().receipts
+      .filter(row => row.deletedAt && reportDay(row.deletedAt) >= ui.from && reportDay(row.deletedAt) <= ui.to)
+      .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
   }
   function deletedBills() {
-    const rows=deletedRows();
-    return panel('Deleted bills',`${rows.length} deleted bill${rows.length===1?'':'s'} in this period`,rows.length
-      ? table(['Bill','Deleted on','Customer','#Total','Reason','Action'],rows.map(row=>tr(
-          td(esc(row.id)),td(esc(dateTime(row.deletedAt))),td(esc(row.customerName||'Walk-in customer')),
-          td(money(row.total),true),td(esc(row.deletedReason)),td(btn('View','receipt','','data-id="'+esc(row.id)+'"'))
-        )),'Deleted bills')
+    const rows = deletedRows();
+    return panel("Deleted bills", `${rows.length} deleted bill${rows.length === 1 ? "" : "s"} in this period`, rows.length
+      ? table(["Bill", "Deleted on", "Customer", "#Total", "Reason", "Action"], rows.map(row => tr(
+        td(esc(row.id)), td(esc(dateTime(row.deletedAt))), td(esc(row.customerName || "Walk-in customer")),
+        td(money(row.total), true), td(esc(row.deletedReason)),
+        td(btn("View", "receipt", "", `data-id="${esc(row.id)}"`)),
+      )), "Deleted bills")
       : '<div class="callout">No deleted bills in this period.</div>');
   }
   function modal(title, subtitle, content, footer) {
@@ -544,6 +698,7 @@ export function mountSalesReports(
   function receiptDetail(id) {
     const receipt = getState().receipts.find((row) => row.id === id);
     if (!receipt) throw new Error("This receipt is no longer available.");
+    if (receipt.deletedAt && !ownerAccess()) throw new Error("Only an owner or manager can view deleted bills.");
     const refunds = getState().refunds.filter((row) => row.receiptId === id),
       gross =
         receipt.subtotal ?? sum(receipt.lines, (row) => row.price * row.qty);
@@ -622,32 +777,90 @@ export function mountSalesReports(
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => ($("toast").hidden = true), 3000);
   }
-  function printReport() {
-    if (!report.valid && (ui.tab < 4 || ui.tab === 6))
-      throw new Error("Select a valid date range.");
+  function printPeriod() {
+    return report.valid ? dateLabel(ui.from) + " – " + dateLabel(ui.to) : "Current balances";
+  }
+  function printContext() {
+    return printPeriod() +
+      (quickBill ? "" : " · " + ui.type) +
+      (ui.search ? " · Search: " + ui.search : "") +
+      (ui.payment !== "All" ? " · Payment: " + ui.payment : "");
+  }
+  function printOptions() {
+    requireReportAccess();
+    const printer = window.eromartAndroid?.printer ? savedPrinter() : null;
+    const receiptPaper = getState().receiptSettings?.paper;
+    const preferred = printer?.width ?? (paperSizes.has(receiptPaper) ? receiptPaper : "A4");
+    modal("Print report", printTitle(),
+      `<div class="formgrid"><label>Paper size <select id="report-paper" aria-label="Paper size">
+        ${[...paperSizes].map(([value, label]) => `<option value="${value}" ${value === preferred ? "selected" : ""}>${label}</option>`).join("")}
+      </select></label></div>`,
+      btn("Cancel", "close") + btn("Print", "confirm-print", "primary"));
+  }
+  function thermalReport(paper) {
+    const width = paper === "58 mm" ? 58 : 80;
+    const title = esc(reportTitle());
+    const sections = reportSections().map(({ title, rows, note }) => {
+      const parts = [];
+      // Limit the height of each raster without interrupting the printer job.
+      for (let start = 0; start < Math.max(rows.length, 1); start += 16) {
+        parts.push(`<section class="report-slip-part">${start === 0 ? `<h2>${esc(title)}</h2>` : ""}
+          ${rows.slice(start, start + 16).map(({ label, value, detail }) => `<div class="report-print-row">
+            <div><strong>${esc(label)}</strong><span>${esc(value)}</span></div>
+            ${detail ? `<small>${esc(detail)}</small>` : ""}
+          </div>`).join("") || "<p>No records for this selection.</p>"}
+          ${note && start + 16 >= rows.length ? `<p><small>${esc(note)}</small></p>` : ""}
+        </section>`);
+      }
+      return parts.join("");
+    }).join("");
+    const html = `<article class="report-slip" data-report-slip="true">
+      <header class="receipt-business"><h1>${esc(getState().receiptSettings?.name || "Eromart")}</h1>
+        <strong>${title}</strong><p>${esc(printContext())}</p></header>
+      ${sections}
+    </article>`;
+    const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Eromart ${title}</title>
+      <style>@page{size:${width}mm 250mm;margin:3mm}
+        *{box-sizing:border-box}
+        body{margin:0;max-width:${width - 6}mm;color:#111;font:11px/1.4 Arial,sans-serif;overflow-wrap:anywhere}
+        header{text-align:center;margin-bottom:8px}h1{font-size:16px;margin:0}
+        h2{font-size:12px;margin:8px 0 4px;border-bottom:1px solid;padding-bottom:3px}
+        p{margin:4px 0}.report-print-row{border-bottom:1px dashed;padding:3px 0;break-inside:avoid}
+        .report-print-row div{display:flex;justify-content:space-between;gap:6px}
+        .report-print-row div>*{min-width:0}.report-print-row span{text-align:right}.report-print-row small{display:block}
+      </style></head><body>${html}</body></html>`;
+    return { page, html };
+  }
+  function a4Report() {
+    const clone = root.querySelector("main").cloneNode(true);
+    clone.querySelector(".header h1").textContent = reportTitle();
+    if (quickBill && ui.tab === 2) clone.querySelector("#report").innerHTML = productsWorkspace(true);
+    for (const item of clone.querySelectorAll("[data-report-detail]")) item.open = true;
+    clone.inert = false;
+    clone.removeAttribute("aria-hidden");
+    const context = document.createElement("p");
+    context.className = "printonly";
+    context.textContent = printTitle() + " · " + printContext();
+    clone.querySelector(".header").after(context);
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Eromart ${esc(reportTitle())}</title><style>${theme.replaceAll(":host", "body")} @page{size:A4;margin:12mm}body{container-type:normal}.main{width:100%;padding:0;max-width:none}.printonly{margin-bottom:14px}.no-print{display:none!important}@media print{button,input,select,textarea{display:none!important}.panel{break-inside:auto;page-break-inside:auto;overflow:visible}.tablewrap{overflow:visible}.panelhead{break-after:avoid;page-break-after:avoid}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}}</style></head><body>${clone.outerHTML}</body></html>`;
+  }
+  function printReport(paper) {
+    requireReportAccess();
+    if (invalidDate()) throw new Error("Select a valid date range.");
+    if (!paperSizes.has(paper)) throw new Error("Choose a paper size.");
+    const { page, html } = paper === "A4" ? { page: a4Report(), html: "" } : thermalReport(paper);
+    if (window.eromartAndroid?.printReport) {
+      const direct = paper !== "A4" && savedPrinter()?.width === paper;
+      window.eromartAndroid.printReport({ page, title: printTitle(), paper, receiptHtml: direct ? html : "" });
+      return;
+    }
     printFrame?.remove();
     printFrame = document.createElement("iframe");
     printFrame.name = "eromart-sales-report";
     printFrame.title = "Sales report print document";
     printFrame.setAttribute("aria-hidden", "true");
-    printFrame.style.cssText =
-      "position:fixed;left:-100000px;top:0;width:1100px;height:800px;border:0";
-    const clone = root.querySelector("main").cloneNode(true);
-    clone.inert = false;
-    clone.removeAttribute("aria-hidden");
-    const context = document.createElement("p");
-    context.className = "printonly";
-    context.textContent =
-      sectionName(ui.tab) +
-      " · " +
-      (report.valid
-        ? dateLabel(ui.from) + " – " + dateLabel(ui.to)
-        : "Current balances") +
-      " · " +
-      ui.type +
-      (ui.search ? " · Search: " + ui.search : "") +
-      (ui.payment !== "All" ? " · Payment: " + ui.payment : "");
-    clone.querySelector(".header").after(context);
+    printFrame.style.cssText = "position:fixed;left:-100000px;top:0;width:1100px;height:800px;border:0";
+    printFrame.srcdoc = page;
     printFrame.onload = async (event) => {
       const frame = event.currentTarget;
       await frame.contentDocument.fonts.ready;
@@ -665,16 +878,29 @@ export function mountSalesReports(
       frame.contentWindow.focus();
       frame.contentWindow.print();
     };
-    printFrame.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Eromart ${esc(sectionName(ui.tab))}</title><style>${theme.replaceAll(":host", "body")} @page{size:A4;margin:12mm}body{container-type:normal}.main{width:100%;padding:0;max-width:none}.printonly{margin-bottom:14px}.no-print{display:none!important}@media print{button,input,select,textarea{display:none!important}.panel{break-inside:auto;page-break-inside:auto;overflow:visible}.tablewrap{overflow:visible}.panelhead{break-after:avoid;page-break-after:avoid}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}}</style></head><body>${clone.outerHTML}</body></html>`;
     document.body.append(printFrame);
   }
-  async function pdfReport() {
-    if (!report.valid && (ui.tab < 4 || ui.tab === 6)) throw new Error("Select a valid date range.");
-    const period = report.valid ? `${dateLabel(ui.from)} – ${dateLabel(ui.to)}` : "Current balances";
-    const row = (label, value, detail = "") => ({ label: String(label), value: String(value), detail: String(detail) });
-    const products = () => reportProducts(report.receipts, ui).map(item =>
-      row(item.name, `${item.qty} sold · ${money(item.sales)}`, `${item.code} · ${item.cat}`));
-    const sections = [
+  function reportSections() {
+    requireReportAccess();
+    const row = reportRow;
+    const bills = () => filterReportLedger(report.documents, ui).map(item =>
+      row(item.id, money(item.total), `${dateTime(item.createdAt)} · ${item.method} · ${item.type}`));
+    const mode = quickBill ? (ui.productView === "categories" ? "Categories" : "Products") : ui.mode;
+    const products = () => reportProducts(report.receipts, { ...ui, mode }).map(item =>
+      row(item.name, `${item.qty} sold · ${money(item.sales)}`, mode === "Categories" ? "" : `${item.code} · ${item.cat}`));
+    if (quickBill && ui.tab === 0) {
+      const costs = reportProfit(getState(), ui);
+      const { breakdown, margin } = profitSummary(costs);
+      return [
+        { title: "Sales summary", rows: overviewSummary().map(([label, value]) => row(label, value)) },
+        { title: "Profit calculator", rows: [...breakdown, row("Estimated net profit", money(costs.profit)),
+          row("Net profit margin", margin)], note: profitNote },
+      ];
+    }
+    if (quickBill && ui.tab === 2) return [
+      { title: printTitle(), rows: ui.productView === "bills" ? bills() : products() },
+    ];
+    return [
       () => [
         { title: "Sales totals", rows: [
           row("Bills", report.stats.count), row("Net sales", money(report.stats.total)),
@@ -684,8 +910,7 @@ export function mountSalesReports(
         { title: "Products sold", rows: reportProducts(report.receipts).map(item =>
           row(item.name, `${item.qty} sold · ${money(item.sales)}`, `${item.code} · ${item.cat}`)) },
       ],
-      () => [{ title: "Bills", rows: filterReportLedger(report.documents, ui).map(item =>
-        row(item.id, money(item.total), `${dateTime(item.createdAt)} · ${item.method} · ${item.type}`)) }],
+      () => [{ title: "Bills", rows: bills() }],
       () => [{ title: ui.mode === "Categories" ? "Category sales" : "Products sold", rows: products() }],
       () => [
         { title: "Payment totals", rows: report.payments.map(item => row(item.name, money(item.amount))) },
@@ -708,14 +933,17 @@ export function mountSalesReports(
             row(item.reason || (item.amount >= 0 ? "Cash in" : "Cash out"), money(item.amount), dateTime(item.createdAt))) },
         ];
       },
-      () => [{ title: 'Deleted bills', rows: deletedRows().map(item=>
-        row(item.id, money(item.total), `${dateTime(item.deletedAt)} · ${item.customerName||'Walk-in customer'} · ${item.deletedReason}`)) }],
+      () => [{ title: "Deleted bills", rows: deletedRows().map(item =>
+        row(item.id, money(item.total), `${dateTime(item.deletedAt)} · ${item.customerName || "Walk-in customer"} · ${item.deletedReason || ""}`)) }],
     ][ui.tab]();
-    const pdfSection=ui.tab===2?(ui.mode==='Categories'?'Category wise':'Product wise')
-      :ui.tab===5?'Cash drawer':sectionName(ui.tab);
+  }
+  async function pdfReport() {
+    requireReportAccess();
+    if (invalidDate()) throw new Error("Select a valid date range.");
+    const title = printTitle();
     await downloadReportPdf({
-      title: `Sales report - ${pdfSection}`, period, sections,
-      filename: `eromart-${sectionName(ui.tab).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${ui.from}-${ui.to}.pdf`,
+      title: reportTitle(), period: printContext(), sections: reportSections(),
+      filename: `eromart-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${ui.from}-${ui.to}.pdf`,
     });
   }
   function command(button) {
@@ -738,7 +966,13 @@ export function mountSalesReports(
       return;
     }
     if (key === "print") {
-      printReport();
+      printOptions();
+      return;
+    }
+    if (key === "confirm-print") {
+      const paper = $("report-paper").value;
+      closeModal();
+      printReport(paper);
       return;
     }
     if (key === "pdf") {
@@ -749,6 +983,7 @@ export function mountSalesReports(
       onClosing?.();
       return;
     }
+    if ((key === "preset" || key === "reset") && quickBill) $("custom-dates").open = false;
     if (key === "preset") {
       Object.assign(ui, presetReportRange(value), { preset: value, page: 1 });
       $("from").value = ui.from;
@@ -767,7 +1002,14 @@ export function mountSalesReports(
       $("to").value = ui.to;
       $("orderType").selectedIndex = 0;
     } else if (key === "tab") {
-      ui.tab = Number(value);
+      const tab = Number(value);
+      if (!tabOrder().includes(tab)) throw new Error("This report is not available for the current staff member.");
+      ui.tab = tab;
+      ui.search = "";
+      ui.payment = "All";
+      ui.page = 1;
+    } else if (key === "product-view") {
+      ui.productView = value;
       ui.search = "";
       ui.payment = "All";
       ui.page = 1;
@@ -787,6 +1029,9 @@ export function mountSalesReports(
         value = button.dataset.value;
       try {
         command(button);
+        if (key === "reset" && quickBill && button.hidden) {
+          $("presets").querySelector(".active")?.focus({ preventScroll: true });
+        }
         if (!button.isConnected && $("overlay").hidden)
           [...root.querySelectorAll("[data-command]")]
             .find(
@@ -888,12 +1133,16 @@ export function mountSalesReports(
       ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
     ) {
       event.preventDefault();
-      const index =
+      const tabs = tabOrder();
+      const count = tabs.length;
+      const current = tabs.indexOf(ui.tab);
+      const position =
         event.key === "Home"
           ? 0
           : event.key === "End"
-            ? 5
-            : (ui.tab + (event.key === "ArrowRight" ? 1 : 5)) % 6;
+            ? count - 1
+            : (current + (event.key === "ArrowRight" ? 1 : count - 1)) % count;
+      const index = tabs[position];
       ui.tab = index;
       ui.search = "";
       ui.payment = "All";

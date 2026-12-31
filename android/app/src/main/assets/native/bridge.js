@@ -178,6 +178,14 @@
     forgetBackupFolder: async () => native.forgetBackupFolder(),
     folderPicked: name => folderPicked?.(name),
     printer,
+    printReport({page, title, paper, receiptHtml}) {
+      const system = () => {
+        if (paper === '58 mm' || paper === '80 mm') native.printRollHtml(page, title, paper);
+        else native.printHtml(page, title);
+      };
+      const sent = receiptHtml && this.receiptPrinter?.({paper, html: () => receiptHtml, system});
+      if (!sent) system();
+    },
     printerAllowed: granted => { allowed?.(granted); allowed = undefined; },
     printerDone: (job, problem) => { jobs.get(job)?.(problem); jobs.delete(job); },
     // Back closes the topmost dialog, then returns to the first page. False means leave the app.
