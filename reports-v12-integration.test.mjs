@@ -55,4 +55,7 @@ test('profit display handles empty activity and net losses with finite plot coor
   assert.match(profitWaterfall({net:0,foodCost:0,waste:0,expenses:0,profit:0}),/No sales/);
   const loss=profitWaterfall({net:1000,foodCost:1200,waste:100,expenses:100,profit:-400});
   assert.match(loss,/Net loss/);assert.doesNotMatch(loss,/NaN|Infinity/);
+  const zeroCosts=profitWaterfall({net:1000,foodCost:0,waste:0,expenses:0,profit:1000});
+  assert.doesNotMatch(zeroCosts,/₹-0\.00|−₹0\.00/);
+  assert.match(zeroCosts,/₹0\.00/);
 });

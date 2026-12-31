@@ -8,7 +8,7 @@ const esc = (s) =>
   );
 const money = (n) =>
   "₹" +
-  (n / 100).toLocaleString("en-IN", {
+  ((n === 0 ? 0 : n) / 100).toLocaleString("en-IN", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
